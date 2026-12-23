@@ -29,6 +29,7 @@
   /** How the link to the game is shown, if this device has one or is making one. */
   const status = $derived.by((): { readonly icon: IconName; readonly text: string } | undefined => {
     switch (mode.kind) {
+      case "start":
       case "hotSeat":
         return undefined;
       case "opening":
@@ -56,6 +57,7 @@
       case "hosting":
       case "guest":
         return mode.online.notices;
+      case "start":
       case "hotSeat":
       case "opening":
       case "joining":

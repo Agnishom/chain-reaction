@@ -1,6 +1,6 @@
 <!--
-  A match at this device: hot-seat, with every player here, or online, as the host or a guest of
-  a game (see `play`).
+  The page: the start screen, where the mode is chosen, or a match at this device: hot-seat, with
+  every player here, or online, as the host or a guest of a game (see `play`).
 -->
 <script lang="ts">
   import BoardView from "./lib/board/BoardView.svelte";
@@ -8,14 +8,14 @@
   import type { Player, Setup, SetupLimits, Vertex } from "./lib/engine";
   import { NO_VERTICES } from "./lib/frame";
   import GameOver from "./lib/GameOver.svelte";
+  import Invite from "./lib/Invite.svelte";
   import { type Match, winnerOf } from "./lib/match.svelte";
   import type { LocalSeat } from "./lib/moves.svelte";
-  import OnlineMenu from "./lib/OnlineMenu.svelte";
   import OnlineStatus from "./lib/OnlineStatus.svelte";
-  import type { Play } from "./lib/play.svelte";
+  import { type Play, screenOf } from "./lib/play.svelte";
   import { playerTitle } from "./lib/players";
   import Scoreboard from "./lib/Scoreboard.svelte";
-  import { setupQuery } from "./lib/setup";
+  import Start from "./lib/Start.svelte";
   import Toolbar from "./lib/Toolbar.svelte";
 
   let {
@@ -23,39 +23,33 @@
     local,
     limits,
     play,
-  }: { match: Match; local: LocalSeat; limits: SetupLimits; play: Play } = $props();
+    keep,
+  }: {
+    match: Match;
+    local: LocalSeat;
+    limits: SetupLimits;
+    play: Play;
+    /** Keeps the start screen's choices for the next visit. */
+    keep: (setup: Setup) => void;
+  } = $props();
 
   const mode = $derived(play.mode);
+  const screen = $derived(screenOf(mode));
 
-  /** Whether this device is in an online game, or on its way to one, rather than hot-seat. */
-  const online = $derived.by(() => {
-    switch (mode.kind) {
-      case "hosting":
-      case "joining":
-      case "guest":
-        return true;
-      case "failed":
-        return mode.failure.kind === "join";
-      case "hotSeat":
-      case "opening":
-        return false;
-    }
-  });
+  /**
+   * The setup on the start screen, once it was changed there; until then, the setup of the last
+   * game (at first, the one kept from the last visit).
+   */
+  let edited = $state.raw<Setup>();
+  const chosen = $derived(edited ?? match.setup);
 
-  /** Whether hosting is offered: not to a guest. */
-  const hostable = $derived.by(() => {
-    switch (mode.kind) {
-      case "hotSeat":
-      case "opening":
-      case "hosting":
-        return true;
-      case "failed":
-        return mode.failure.kind === "open";
-      case "joining":
-      case "guest":
-        return false;
-    }
-  });
+  /** The invitation to the game hosted here, if this device hosts one. */
+  const invitation = $derived(
+    mode.kind === "hosting" ? { link: mode.link, seats: mode.online.seats } : undefined,
+  );
+
+  /** Whether the lobby of the game hosted here is shown: until no seat is open. */
+  const lobby = $derived(mode.kind === "hosting" && !mode.online.started);
 
   const phase = $derived(match.phase);
   const animating = $derived(phase.kind === "animating");
@@ -84,6 +78,15 @@
 
   /** The board view: what App uses of it. */
   let board = $state<{ focus: () => void }>();
+  /** The invitation in the lobby: what App uses of it. */
+  let invite = $state<{ focus: () => void }>();
+
+  /** The seats still open in the online game, until it has started. */
+  const open = $derived(
+    play.online === undefined || play.online.started
+      ? 0
+      : play.online.seats.filter((seat) => seat.kind === "open").length,
+  );
 
   /** The board takes picks exactly while a player here is to move. */
   const playable = $derived(
@@ -97,6 +100,9 @@
 
   /** What a screen reader announces. */
   const announcement = $derived.by(() => {
+    if (open > 0) {
+      return `Waiting for ${String(open)} ${open === 1 ? "player" : "players"}.`;
+    }
     switch (phase.kind) {
       case "awaiting":
         return [
@@ -121,34 +127,72 @@
     }
   });
 
-  // The URL reproduces the game in progress, from the page's first game on; a guest's also
-  // joins its game again.
+  // The URL carries no setup: it is the page, and a guest's also joins its game again. The start
+  // screen's choices are kept for the next visit instead.
   $effect(() => {
-    window.history.replaceState(
-      window.history.state,
-      "",
-      `${setupQuery(match.setup)}${play.fragment}`,
-    );
+    const address = `${window.location.pathname}${screen === "start" ? "" : play.fragment}`;
+    window.history.replaceState(window.history.state, "", address);
+  });
+  $effect(() => {
+    if (screen === "start") {
+      keep(chosen);
+    }
   });
 
-  function newGame(setup?: Setup): void {
-    if (online) {
-      // An online game's next game is a hot-seat one.
-      play.leave();
-      return;
+  // When the game hosted here starts, the lobby goes, and the focus it held moves to the board.
+  let lobbied = false;
+  $effect(() => {
+    if (lobbied && !lobby && mode.kind === "hosting") {
+      void focusBoard({ ifLost: true });
     }
-    if (mode.kind === "failed") {
-      // The failure to open a game gives way to hot-seat play.
-      play.hotSeat();
-    }
-    // A rejected setup leaves the game in progress, which the URL already describes.
-    match.newGame(setup);
+    lobbied = lobby;
+  });
+
+  function home(): void {
+    edited = undefined;
+    play.home();
   }
 
-  /** Moves the focus to the board once the game-over banner, which held it, is gone. */
-  async function focusBoard(): Promise<void> {
+  function playHere(): void {
+    play.playHere(chosen);
+    void focusBoard();
+  }
+
+  /** A new game: of the same setup in hot-seat play; otherwise, chosen on the start screen. */
+  function newGame(): void {
+    switch (mode.kind) {
+      case "hotSeat":
+        match.newGame();
+        break;
+      case "start":
+      case "opening":
+      case "hosting":
+      case "joining":
+      case "guest":
+      case "failed":
+        home();
+        break;
+    }
+  }
+
+  /**
+   * Moves the focus to the board once what held it (the game-over banner, the start screen or
+   * the lobby) is gone; with `ifLost`, only if nothing else has it.
+   */
+  async function focusBoard({ ifLost = false } = {}): Promise<void> {
     await tick();
-    board?.focus();
+    if (!ifLost || document.activeElement === null || document.activeElement === document.body) {
+      board?.focus();
+    }
+  }
+
+  /** Opens a game of the setup shown; once it is open, the focus moves to its invitation. */
+  async function host(): Promise<void> {
+    await play.host(chosen);
+    if (play.mode.kind === "hosting") {
+      await tick();
+      invite?.focus();
+    }
   }
 
   function onkeydown(event: KeyboardEvent): void {
@@ -160,79 +204,95 @@
 
 <svelte:window {onkeydown} />
 
-<main>
-  <h1 class="visually-hidden">Chain Reaction</h1>
-  <header class="bar">
-    <Scoreboard
-      players={match.frame.players}
-      {current}
-      {skipped}
-      {winner}
-      seats={play.online?.seats}
-    />
-    <div class="tools">
+{#if screen === "start"}
+  <Start
+    setup={chosen}
+    {limits}
+    {mode}
+    onsetup={(setup: Setup) => {
+      edited = setup;
+    }}
+    onplayhere={playHere}
+    onhost={() => {
+      void host();
+    }}
+  />
+{:else}
+  <main>
+    <h1 class="visually-hidden">Chain Reaction</h1>
+    <header class="bar">
+      <Scoreboard
+        players={match.frame.players}
+        {current}
+        {skipped}
+        {winner}
+        seats={play.online?.seats}
+      />
       <Toolbar
-        setup={match.setup}
-        {limits}
+        leaves={mode.kind !== "hotSeat"}
+        invitation={lobby ? undefined : invitation}
         {animating}
-        {online}
         canReplay={match.last !== undefined && !animating}
-        onnewgame={newGame}
+        onhome={home}
+        onnewgame={mode.kind === "hotSeat"
+          ? () => {
+              match.newGame();
+            }
+          : undefined}
         onreplay={() => {
           match.replay();
         }}
         onskip={() => {
           match.skip();
         }}
-        onleave={() => {
-          play.leave();
+      />
+    </header>
+    <OnlineStatus
+      {mode}
+      ondismiss={(id: number) => {
+        play.online?.dismiss(id);
+      }}
+    />
+    {#if lobby && invitation !== undefined}
+      <section class="lobby" aria-label="Invite">
+        <Invite bind:this={invite} link={invitation.link} seats={invitation.seats} />
+      </section>
+    {/if}
+    {#if phase.kind === "over"}
+      <GameOver
+        end={phase.end}
+        onnewgame={() => {
+          newGame();
+          void focusBoard();
+        }}
+        onreplay={() => {
+          match.replay();
+          void focusBoard();
         }}
       />
-      {#if hostable}
-        <OnlineMenu {play} players={match.setup.players} />
-      {/if}
+    {/if}
+    <div class="stage">
+      <BoardView
+        bind:this={board}
+        rows={match.view.rows}
+        cols={match.view.cols}
+        cells={match.view.cells}
+        frame={match.frame}
+        {playable}
+        {current}
+        onpick={(vertex: Vertex) => {
+          local.pick(vertex);
+        }}
+        onclick={animating
+          ? () => {
+              match.skip();
+            }
+          : undefined}
+      />
     </div>
-  </header>
-  <OnlineStatus
-    {mode}
-    ondismiss={(id: number) => {
-      play.online?.dismiss(id);
-    }}
-  />
-  {#if phase.kind === "over"}
-    <GameOver
-      end={phase.end}
-      onnewgame={() => {
-        newGame();
-        void focusBoard();
-      }}
-      onreplay={() => {
-        match.replay();
-        void focusBoard();
-      }}
-    />
-  {/if}
-  <div class="stage">
-    <BoardView
-      bind:this={board}
-      rows={match.view.rows}
-      cols={match.view.cols}
-      cells={match.view.cells}
-      frame={match.frame}
-      {playable}
-      {current}
-      onpick={(vertex: Vertex) => {
-        local.pick(vertex);
-      }}
-      onclick={animating
-        ? () => {
-            match.skip();
-          }
-        : undefined}
-    />
-  </div>
-  <p class="visually-hidden" role="status" aria-live="polite">{announcement}</p>
-</main>
+    <p class="visually-hidden" role="status" aria-live="polite">{announcement}</p>
+  </main>
+{/if}
 
 <style>
   /* One screen: the bar and the banner take what they need, and the board the rest. */
@@ -255,9 +315,11 @@
     gap: 8px 12px;
   }
 
-  .tools {
-    display: flex;
-    gap: 4px;
+  .lobby {
+    padding: 12px;
+    border: 1px solid var(--cell-border);
+    border-radius: 12px;
+    background: var(--pill-bg);
   }
 
   /* The board sizes itself to this container (see BoardView). */

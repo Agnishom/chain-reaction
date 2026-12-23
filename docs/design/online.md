@@ -9,9 +9,16 @@ recorded in [the devlog](../../devlog/entries/2026-12-23-online-play.md).
   host. The host decides the order of the moves and relays each one to every guest. A guest must
   trust the host about who made a move, but not about whether it is legal: every peer replays the
   whole history with the engine.
-- **Seats are "here" or "open".** In the host's lobby, each seat is either at the host's computer
-  or open. A guest who joins takes the next open seat, one seat per guest. The game starts when
-  no seat is open, so hot-seat and online play mix.
+- **One player per device** (revised on 2026-12-23; at first, the host could mark several seats
+  "here", mixing hot-seat and online play). The host takes the first seat; each guest who joins
+  takes the next open one. The game starts when no seat is open. The protocol keeps its general
+  `SeatChoice` (a seat here or open); the UI always opens a game as here, then open.
+- **A start screen decides the mode** (2026-12-23). The page opens on a start screen with the
+  setup (grid and players, at the defaults, adjustable) and two choices: *Play here* (hot-seat)
+  and *Host online*. *Against the computer* joins them once the algorithm exists. The page's URL
+  carries no setup (revised on 2026-12-23): the start screen remembers the last choices in local
+  storage, falling back to the defaults. A join link (`#join=…`) skips it and joins. A
+  toolbar button goes back to the start screen, leaving any online game.
 - **Public iroh relays** ([entry](../../devlog/entries/2026-12-23-iroh-relays.md)). In the
   browser, every connection goes through a relay. Tests run locally, without relays.
 
@@ -176,8 +183,16 @@ owner (`online-seat-control`).
   is the host, or as a `Move` to the host if this is a guest. Then it waits for the move to be
   confirmed. The match loop does not change. It plays every confirmed move on the UI's own
   engine handle, which animates it.
-- Hosting: a toolbar button opens a lobby. In the lobby, the host marks each seat as here or
-  open, opens the game, copies the link and watches the seats fill.
+- Hosting: *Host online* on the start screen opens the game and shows its link, with a copy
+  button, and the seats as they fill. There are no seat toggles. While the game is being opened,
+  the start screen stays, and a failure to open it is shown there. Once the game is open, the
+  link and the seats are shown above the board until no seat is open. After that, a toolbar
+  button (*Invite*) shows them in a popover.
+- Going home: the toolbar's home button (*Home*, or *Leave game* when it leaves an online game
+  or a failed join) goes back to the start screen, which shows the last game's setup. The new
+  game button and the game-over banner's *New game* replay the same setup in hot-seat play. Online,
+  the banner's *New game* goes to the start screen instead. The setup is chosen only on the start
+  screen, so the toolbar has no setup popover.
 - Joining: the link is the page's URL with `#join=<ticket>`. The ticket goes in the fragment, so
   it is never sent to the web server.
 - Status at a glance: the scoreboard marks each remote seat, and says whether it is connected.

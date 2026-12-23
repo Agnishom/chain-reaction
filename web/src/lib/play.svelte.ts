@@ -1,7 +1,8 @@
-// How this device plays: hot-seat, or online as the host or a guest of a game. It decides where
-// each seat's moves come from (the board, or the session), and starts the match's games: a fresh
-// one when a game is opened or left, and the host's game, replayed without animation, when a
-// guest joins. See docs/design/online.md.
+// How this device plays: not yet (the start screen), hot-seat, or online as the host or a guest
+// of a game, one player per device. It decides where each seat's moves come from (the board, or
+// the session), and starts the match's games: a fresh one when hot-seat play begins or a game is
+// opened, and the host's game, replayed without animation, when a guest joins. See
+// docs/design/online.md.
 
 import type { JoinError, OpenError, Player, SeatChoice, Setup, Vertex } from "./engine";
 import { joinFragment } from "./link";
@@ -11,6 +12,8 @@ import { type Online, createOnline, messageOf } from "./online.svelte";
 
 /** What this device is doing. */
 export type Mode =
+  /** The start screen: the mode is yet to be chosen. */
+  | { readonly kind: "start" }
   /** Every player is at this device. */
   | { readonly kind: "hotSeat" }
   /** A game is being opened for guests. */
@@ -60,8 +63,6 @@ export interface PlayOptions {
   readonly local: LocalSeat;
   /** How games are opened and joined. */
   readonly network: Network;
-  /** The setup of the game in progress. */
-  readonly setup: () => Setup;
   /** Starts a game with `setup`, with the moves of `history` already made. */
   readonly restart: (setup: Setup, history: readonly Vertex[]) => void;
   /** The link that joins with `ticket`. */
@@ -76,6 +77,7 @@ function ticketOf(mode: Mode): string | undefined {
       return mode.ticket;
     case "failed":
       return mode.failure.kind === "join" ? mode.failure.ticket : undefined;
+    case "start":
     case "hotSeat":
     case "opening":
     case "hosting":
@@ -83,17 +85,40 @@ function ticketOf(mode: Mode): string | undefined {
   }
 }
 
-/** The seat choices a lobby starts with: the first player here, the others open. */
-export function defaultChoices(players: number): SeatChoice[] {
+/** What the page shows: the start screen, or the game. */
+export type Screen = "start" | "game";
+
+/**
+ * What the page shows in `mode`. The start screen stays while a game is being opened, and
+ * shows why it could not be; a game being joined (from a link, which skips the start screen) is
+ * shown as a game.
+ */
+export function screenOf(mode: Mode): Screen {
+  switch (mode.kind) {
+    case "start":
+    case "opening":
+      return "start";
+    case "failed":
+      return mode.failure.kind === "open" ? "start" : "game";
+    case "hotSeat":
+    case "hosting":
+    case "joining":
+    case "guest":
+      return "game";
+  }
+}
+
+/** The seats of a game opened online: one player per device, so the host's first, the rest open. */
+export function hostChoices(players: number): SeatChoice[] {
   return Array.from({ length: players }, (_, player) => ({
     kind: player === 0 ? "here" : "open",
   }));
 }
 
-/** Play at this device, in hot-seat mode until a game is opened or joined. */
+/** Play at this device, on the start screen until a mode is chosen or a game is joined. */
 export function createPlay(options: PlayOptions) {
-  const { local, network, setup, restart, link } = options;
-  let mode = $state.raw<Mode>({ kind: "hotSeat" });
+  const { local, network, restart, link } = options;
+  let mode = $state.raw<Mode>({ kind: "start" });
   /** Aborted when this device leaves the game in progress, or the attempt to reach one. */
   let leaving = new AbortController();
 
@@ -103,6 +128,7 @@ export function createPlay(options: PlayOptions) {
       case "hosting":
       case "guest":
         return mode.online;
+      case "start":
       case "hotSeat":
       case "opening":
       case "joining":
@@ -118,6 +144,34 @@ export function createPlay(options: PlayOptions) {
     leaving = new AbortController();
     mode = next;
     return leaving.signal;
+  }
+
+  /** Joins the game of `ticket`; once the host reports it, plays it from where it is. */
+  async function join(ticket: string): Promise<void> {
+    const signal = attempt({ kind: "joining", ticket });
+    const joined = await network
+      .join(ticket)
+      .catch((error: unknown): Joined => ({ kind: "failed", error: faultOf(error) }));
+    if (signal.aborted) {
+      if (joined.kind === "joined") {
+        closeLeft(joined.session);
+      }
+      return;
+    }
+    switch (joined.kind) {
+      case "joined": {
+        const game = createOnline(joined.session, local, { kind: "connecting" });
+        mode = { kind: "guest", online: game, ticket };
+        const record = await game.firstRecord(signal).catch(() => undefined);
+        if (record !== undefined) {
+          restart(record.setup, record.moves);
+        }
+        break;
+      }
+      case "failed":
+        mode = { kind: "failed", failure: { kind: "join", error: joined.error, ticket } };
+        break;
+    }
   }
 
   return {
@@ -139,10 +193,16 @@ export function createPlay(options: PlayOptions) {
       return online()?.source(player) ?? local.source;
     },
 
-    /** Opens a game of the setup in progress for guests, with the seats as chosen. */
-    async host(seats: readonly SeatChoice[]): Promise<void> {
+    /** Starts a hot-seat game of `setup`, leaving the online game or the attempt, if any. */
+    playHere(setup: Setup): void {
+      attempt({ kind: "hotSeat" });
+      restart(setup, []);
+    },
+
+    /** Opens a game of `setup` for guests, with the first seat here and the others open. */
+    async host(setup: Setup): Promise<void> {
       const signal = attempt({ kind: "opening" });
-      const lobby = { setup: setup(), seats: [...seats] };
+      const lobby = { setup, seats: hostChoices(setup.players) };
       const hosted = await network
         .host(lobby)
         .catch((error: unknown): Hosted => ({ kind: "failed", error: faultOf(error) }));
@@ -165,51 +225,47 @@ export function createPlay(options: PlayOptions) {
       }
     },
 
-    /** Joins the game of `ticket`; once the host reports it, plays it from where it is. */
-    async join(ticket: string): Promise<void> {
-      const signal = attempt({ kind: "joining", ticket });
-      const joined = await network
-        .join(ticket)
-        .catch((error: unknown): Joined => ({ kind: "failed", error: faultOf(error) }));
-      if (signal.aborted) {
-        if (joined.kind === "joined") {
-          closeLeft(joined.session);
-        }
-        return;
-      }
-      switch (joined.kind) {
-        case "joined": {
-          const game = createOnline(joined.session, local, { kind: "connecting" });
-          mode = { kind: "guest", online: game, ticket };
-          const record = await game.firstRecord(signal).catch(() => undefined);
-          if (record !== undefined) {
-            restart(record.setup, record.moves);
-          }
-          break;
-        }
-        case "failed":
-          mode = { kind: "failed", failure: { kind: "join", error: joined.error, ticket } };
-          break;
-      }
-    },
+    join,
 
-    /** Leaves the online game, if any, for a fresh hot-seat game of the same setup. */
-    leave(): void {
-      attempt({ kind: "hotSeat" });
-      restart(setup(), []);
+    /**
+     * Goes back to the start screen, leaving the online game or the attempt to reach one, if
+     * any. The game in progress is abandoned when the next one starts.
+     */
+    home(): void {
+      attempt({ kind: "start" });
     },
 
     /**
-     * Goes back to hot-seat play, leaving the online game or the attempt to reach one, if any,
-     * and keeping the game on the board. For a new hot-seat game after a game failed to open.
+     * Leaves the online game and abandons the attempt to reach one, if any, as the page goes
+     * away: its peers are told at once. The mode stays, so that the page's address still brings
+     * a guest back to its game; a page that is shown again calls `resume`.
      */
-    hotSeat(): void {
-      attempt({ kind: "hotSeat" });
-    },
-
-    /** Leaves the online game, if any, as the page goes away: its peers are told at once. */
     close(): void {
       closeLeft(online());
+      leaving.abort();
+      leaving = new AbortController();
+    },
+
+    /**
+     * Comes back to the page after `close`, when it is shown again (from the back/forward
+     * cache): a guest joins its game again, and a game hosted here, which guests can no longer
+     * reach, is left for the start screen.
+     */
+    resume(): void {
+      switch (mode.kind) {
+        case "start":
+        case "hotSeat":
+        case "failed":
+          break;
+        case "opening":
+        case "hosting":
+          attempt({ kind: "start" });
+          break;
+        case "joining":
+        case "guest":
+          void join(mode.ticket);
+          break;
+      }
     },
   };
 }

@@ -7,7 +7,7 @@ depends_on = ["play-online"]
 
 # Does online play look and feel right?
 
-For the owner to try: `npm run dev` in `web/`, open the globe menu, open a game, and paste its
+For the owner to try: `npm run dev` in `web/`, choose *Host online* on the start screen, and paste its
 link into a second tab (or another device on the same network, served with `--host`). Points
 the build decided on its own:
 

@@ -8,8 +8,10 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 
 In the owner's order of priority, from `queue.toml`.
 
-1. [Random and greedy players, and a match runner](#algorithm-baselines) (task, open)
-2. [Which end rule is most natural?](#compare-end-rules) (question, waiting for [Random and greedy players, and a match runner](#algorithm-baselines))
+1. [Play on random and hexagonal boards](#random-boards) (feature, open)
+2. [Choose the end rule on the start screen](#end-rules-choice) (feature, open)
+3. [Random and greedy players, and a match runner](#algorithm-baselines) (task, open)
+4. [Which end rule is most natural?](#compare-end-rules) (question, waiting for [Random and greedy players, and a match runner](#algorithm-baselines), [Choose the end rule on the start screen](#end-rules-choice))
 
 ## Waiting for the owner
 
@@ -29,6 +31,7 @@ flowchart LR
   counterexamples_rules["Counterexamples to the old loop rule and to the early end"]:::done
   deploy_web["Where is the web UI served from?"]:::open
   editor_setup["Editor setup for Lean"]:::open
+  end_rules_choice["Choose the end rule on the start screen"]:::open
   engine_rules["Implement the rules in the engine"]:::done
   explainers["Interactive pages explaining what we find"]:::open
   fires_at_most_n_minus_2["Does a finite stabilization of a move leave two vertices unfired?"]:::open
@@ -36,6 +39,7 @@ flowchart LR
   firing_order["Does the order of firing matter?"]:::done
   hotseat_review["Does hot-seat play look and feel right?"]:::open
   iroh_relays["Which relays for iroh in the browser?"]:::done
+  lean_end_rules["The end rules in Lean"]:::open
   lean_graphs["Base the theory's graphs on Mathlib"]:::done
   lean_rules["Define the rules in Lean"]:::done
   literature_survey["What theory is known about the game?"]:::done
@@ -47,6 +51,8 @@ flowchart LR
   play_hotseat["Play with others on one computer"]:::done
   play_online["Play with others over the network"]:::done
   play_vs_algorithm["Play against the algorithm"]:::open
+  random_boards["Play on random and hexagonal boards"]:::open
+  start_screen["A start screen that decides the mode"]:::done
   theory_vs_engine["How to test the Lean rules against the engine?"]:::open
   thm_endless_test["A stabilization never ends exactly when every vertex fires"]:::done
   thm_infinite_fires_all["A never-ending stabilization fires every vertex infinitely often"]:::done
@@ -62,10 +68,14 @@ flowchart LR
   engine_rules --> algorithm_baselines
   engine_rules --> board_ui
   algorithm_baselines --> compare_end_rules
+  end_rules_choice --> compare_end_rules
   lean_rules --> counterexamples_rules
   play_online --> deploy_web
+  start_screen --> end_rules_choice
   board_ui --> explainers
   play_hotseat --> hotseat_review
+  end_rules_choice --> lean_end_rules
+  lean_rules --> lean_end_rules
   mathlib --> lean_graphs
   lean_graphs --> lean_rules
   engine_rules --> network_protocol
@@ -79,6 +89,8 @@ flowchart LR
   iroh_relays --> play_online
   play_hotseat --> play_vs_algorithm
   algorithm_baselines --> play_vs_algorithm
+  start_screen --> random_boards
+  play_online --> start_screen
   engine_rules --> theory_vs_engine
   lean_rules --> thm_endless_test
   thm_infinite_fires_all --> thm_endless_test
@@ -108,6 +120,7 @@ None.
 - [Enforce the commit checklists](#commit-checklists) (task)
 - [Where is the web UI served from?](#deploy-web) (question)
 - [Editor setup for Lean](#editor-setup) (task)
+- [Choose the end rule on the start screen](#end-rules-choice) (feature)
 - [Interactive pages explaining what we find](#explainers) (feature)
 - [Does a finite stabilization of a move leave two vertices unfired?](#fires-at-most-n-minus-2) (question)
 - [How many firings before a stabilization ends?](#firing-bound) (question)
@@ -115,6 +128,7 @@ None.
 - [Resume a hosted game after a reload](#online-host-resume) (task)
 - [Does online play look and feel right?](#online-review) (question)
 - [Let the host free a seat](#online-seat-control) (question)
+- [Play on random and hexagonal boards](#random-boards) (feature)
 - [How to test the Lean rules against the engine?](#theory-vs-engine) (question)
 - [Some player can always place](#thm-someone-can-place) (theorem)
 - [A TypeScript section in the preamble?](#typescript-guidelines) (question)
@@ -122,7 +136,8 @@ None.
 
 ## Blocked
 
-- [Which end rule is most natural?](#compare-end-rules) (question), waiting for [Random and greedy players, and a match runner](#algorithm-baselines)
+- [Which end rule is most natural?](#compare-end-rules) (question), waiting for [Random and greedy players, and a match runner](#algorithm-baselines), [Choose the end rule on the start screen](#end-rules-choice)
+- [The end rules in Lean](#lean-end-rules) (task), waiting for [Choose the end rule on the start screen](#end-rules-choice)
 - [Play against the algorithm](#play-vs-algorithm) (feature), waiting for [Random and greedy players, and a match runner](#algorithm-baselines)
 - [There are no draws](#thm-no-draws) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
 - [On a tree, every game lasts n − 1 moves](#thm-trees) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
@@ -170,8 +185,8 @@ None.
 **Which end rule is most natural?**
 
 - question · open · [note](items/compare-end-rules.md)
-- Depends on: [Random and greedy players, and a match runner](#algorithm-baselines)
-- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md), [Literature survey: what is known about the game](entries/2026-12-23-literature-survey.md)
+- Depends on: [Random and greedy players, and a match runner](#algorithm-baselines), [Choose the end rule on the start screen](#end-rules-choice)
+- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md), [Literature survey: what is known about the game](entries/2026-12-23-literature-survey.md), [End rules on the start screen: decisions](entries/2026-12-23-end-rules-choice.md)
 
 ### counterexamples-rules
 
@@ -193,6 +208,15 @@ None.
 **Editor setup for Lean**
 
 - task · open · [note](items/editor-setup.md)
+
+### end-rules-choice
+
+**Choose the end rule on the start screen**
+
+- feature · open · [note](items/end-rules-choice.md)
+- Depends on: [A start screen that decides the mode](#start-screen)
+- Needed by: [Which end rule is most natural?](#compare-end-rules), [The end rules in Lean](#lean-end-rules)
+- Log: [End rules on the start screen: decisions](entries/2026-12-23-end-rules-choice.md)
 
 ### engine-early-end
 
@@ -254,6 +278,14 @@ None.
 - Needed by: [Play with others over the network](#play-online)
 - Log: [Public iroh relays](entries/2026-12-23-iroh-relays.md)
 
+### lean-end-rules
+
+**The end rules in Lean**
+
+- task · open · [note](items/lean-end-rules.md)
+- Depends on: [Choose the end rule on the start screen](#end-rules-choice), [Define the rules in Lean](#lean-rules)
+- Log: [End rules on the start screen: decisions](entries/2026-12-23-end-rules-choice.md)
+
 ### lean-graphs
 
 **Base the theory's graphs on Mathlib**
@@ -269,7 +301,7 @@ None.
 
 - task · done · [note](items/lean-rules.md)
 - Depends on: [Base the theory's graphs on Mathlib](#lean-graphs)
-- Needed by: [Counterexamples to the old loop rule and to the early end](#counterexamples-rules), [A stabilization never ends exactly when every vertex fires](#thm-endless-test), [A never-ending stabilization fires every vertex infinitely often](#thm-infinite-fires-all), [Only the mover's chips move](#thm-only-mover-moves), [The order of firing does not change a move](#thm-order-independence), [Some player can always place](#thm-someone-can-place), [A never-ending stabilization comes within 2m − n + 1 turns](#thm-turn-bound), [Waves are a legal order, and the engine's test terminates](#thm-waves)
+- Needed by: [Counterexamples to the old loop rule and to the early end](#counterexamples-rules), [The end rules in Lean](#lean-end-rules), [A stabilization never ends exactly when every vertex fires](#thm-endless-test), [A never-ending stabilization fires every vertex infinitely often](#thm-infinite-fires-all), [Only the mover's chips move](#thm-only-mover-moves), [The order of firing does not change a move](#thm-order-independence), [Some player can always place](#thm-someone-can-place), [A never-ending stabilization comes within 2m − n + 1 turns](#thm-turn-bound), [Waves are a legal order, and the engine's test terminates](#thm-waves)
 - Log: [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md)
 
 ### literature-survey
@@ -335,8 +367,8 @@ None.
 
 - feature · done · [note](items/play-online.md)
 - Depends on: [Play with others on one computer](#play-hotseat), [Design the network protocol](#network-protocol), [Which relays for iroh in the browser?](#iroh-relays)
-- Needed by: [Where is the web UI served from?](#deploy-web), [Resume a hosted game after a reload](#online-host-resume), [Does online play look and feel right?](#online-review), [Let the host free a seat](#online-seat-control)
-- Log: [Online play works in the browser](entries/2026-12-23-online-slice.md), [Online play: review findings fixed](entries/2026-12-23-online-review.md), [Online play: decisions and a spike](entries/2026-12-23-online-play.md)
+- Needed by: [Where is the web UI served from?](#deploy-web), [Resume a hosted game after a reload](#online-host-resume), [Does online play look and feel right?](#online-review), [Let the host free a seat](#online-seat-control), [A start screen that decides the mode](#start-screen)
+- Log: [A start screen decides the mode](entries/2026-12-23-start-screen.md), [Online play works in the browser](entries/2026-12-23-online-slice.md), [Online play: review findings fixed](entries/2026-12-23-online-review.md), [Online play: decisions and a spike](entries/2026-12-23-online-play.md)
 
 ### play-vs-algorithm
 
@@ -344,6 +376,23 @@ None.
 
 - feature · open · [note](items/play-vs-algorithm.md)
 - Depends on: [Play with others on one computer](#play-hotseat), [Random and greedy players, and a match runner](#algorithm-baselines)
+
+### random-boards
+
+**Play on random and hexagonal boards**
+
+- feature · open · [note](items/random-boards.md)
+- Depends on: [A start screen that decides the mode](#start-screen)
+- Log: [Random and hexagonal boards: decisions](entries/2026-12-23-random-boards.md)
+
+### start-screen
+
+**A start screen that decides the mode**
+
+- feature · done · [note](items/start-screen.md)
+- Depends on: [Play with others over the network](#play-online)
+- Needed by: [Choose the end rule on the start screen](#end-rules-choice), [Play on random and hexagonal boards](#random-boards)
+- Log: [A start screen decides the mode](entries/2026-12-23-start-screen.md), [The start screen is in](entries/2026-12-23-start-screen-built.md)
 
 ### theory-vs-engine
 

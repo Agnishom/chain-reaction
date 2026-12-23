@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { Setup, SetupLimits } from "./engine";
-import { parseSetup, setupQuery } from "./setup";
+import { adjust, parseSetup, setupText } from "./setup";
 
 // As the engine's `defaultSetup()` and `setupLimits()` report them.
 const DEFAULTS: Setup = { rows: 9, cols: 6, players: 2 };
@@ -33,11 +33,11 @@ function arbitraryInvalid(field: Field): fc.Arbitrary<string> {
   );
 }
 
-describe("the setup in the URL", () => {
+describe("the setup as text", () => {
   it("reads back what it writes", async () => {
     await fc.assert(
       fc.property(arbitrarySetup, (setup) => {
-        expect(parseSetup(setupQuery(setup), DEFAULTS, LIMITS)).toEqual(setup);
+        expect(parseSetup(setupText(setup), DEFAULTS, LIMITS)).toEqual(setup);
       }),
     );
   });
@@ -66,6 +66,31 @@ describe("the setup in the URL", () => {
         );
         expect(parseSetup(query, DEFAULTS, LIMITS)).toEqual(expected);
       }),
+    );
+  });
+});
+
+describe("adjusting the setup", () => {
+  it("moves only the field, by the step if it can, and never past the limits", async () => {
+    await fc.assert(
+      fc.property(
+        arbitrarySetup,
+        fc.constantFrom(...FIELDS),
+        fc.integer({ min: -20, max: 20 }),
+        (setup, field, delta) => {
+          const { min, max } = LIMITS[field];
+          const adjusted = adjust(setup, field, delta, LIMITS);
+          expect({ ...adjusted, [field]: setup[field] }).toEqual(setup);
+          expect(adjusted[field]).toBeGreaterThanOrEqual(min);
+          expect(adjusted[field]).toBeLessThanOrEqual(max);
+          const target = setup[field] + delta;
+          if (min <= target && target <= max) {
+            expect(adjusted[field]).toBe(target);
+          } else {
+            expect(adjusted[field]).toBe(target < min ? min : max);
+          }
+        },
+      ),
     );
   });
 });

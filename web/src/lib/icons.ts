@@ -2,8 +2,8 @@
 
 /** The icons of the UI. */
 export type IconName =
+  | "home"
   | "newGame"
-  | "setup"
   | "replay"
   | "skip"
   | "crown"
@@ -11,7 +11,6 @@ export type IconName =
   | "endless"
   | "minus"
   | "plus"
-  | "start"
   | "online"
   | "here"
   | "remote"
@@ -19,17 +18,17 @@ export type IconName =
   | "open"
   | "copy"
   | "copied"
-  | "leave"
+  | "share"
   | "dismiss"
   | "warning";
 
 /** The outline of an icon, as an SVG path in a 24 × 24 box. */
 export function iconPath(name: IconName): string {
   switch (name) {
+    case "home":
+      return "M3 11l9-8 9 8M5 9.5V20h5v-6h4v6h5V9.5";
     case "newGame":
       return "M20 12a8 8 0 1 1-2.6-5.9L20 8.5M20 3.5v5h-5";
-    case "setup":
-      return "M4 6h9M17 6h3M15 4v4M4 12h3M11 12h9M9 10v4M4 18h11M19 18h1M17 16v4";
     case "replay":
       return "M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 3.5v5h5M10 9l5 3-5 3z";
     case "skip":
@@ -44,8 +43,6 @@ export function iconPath(name: IconName): string {
       return "M5 12h14";
     case "plus":
       return "M12 5v14M5 12h14";
-    case "start":
-      return "M7 4l13 8-13 8z";
     case "online":
       return "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M3.5 9h17M3.5 15h17M12 3c-3 3.5-3 14.5 0 18M12 3c3 3.5 3 14.5 0 18";
     case "here":
@@ -60,8 +57,8 @@ export function iconPath(name: IconName): string {
       return "M9 9h11v11H9zM5 15H4V4h11v1";
     case "copied":
       return "M5 12l5 5L20 7";
-    case "leave":
-      return "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10";
+    case "share":
+      return "M18 2.5a3 3 0 1 0 0 6 3 3 0 1 0 0-6M6 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6M18 15.5a3 3 0 1 0 0 6 3 3 0 1 0 0-6M8.6 10.5l6.8-4M8.6 13.5l6.8 4";
     case "dismiss":
       return "M6 6l12 12M18 6L6 18";
     case "warning":

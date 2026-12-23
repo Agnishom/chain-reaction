@@ -1,7 +1,8 @@
 import { mount } from "svelte";
 import App from "./App.svelte";
 import "./app.css";
-import { loadEngine } from "./lib/engine";
+import { type Setup, loadEngine } from "./lib/engine";
+import { keepSetup, keptSetupText } from "./lib/kept-setup";
 import { joinLink, joinTicket } from "./lib/link";
 import { createMatch } from "./lib/match.svelte";
 import { localSeat } from "./lib/moves.svelte";
@@ -13,14 +14,15 @@ if (target === null) {
   throw new Error("index.html has no #app element");
 }
 
-const { game, limits } = await loadEngine(window.location.search);
+// The start screen's last choices in this browser, if any; the URL carries no setup.
+const storage = (): Storage => window.localStorage;
+const { game, limits } = await loadEngine(keptSetupText(storage));
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-// The players at this device. Hot-seat until a game is opened or joined online.
+// The players at this device: all of them in hot-seat play, one online.
 const local = localSeat();
 const play = createPlay({
   local,
   network: browserNetwork,
-  setup: () => match.setup,
   restart: (setup, history) => {
     match.newGame(setup, history);
   },
@@ -31,18 +33,37 @@ const match = createMatch({
   seat: (player) => play.source(player),
   motion: () => (reducedMotion.matches ? "reduced" : "full"),
 });
-mount(App, { target, props: { match, local, limits, play } });
+
+// A join link skips the start screen and joins its game, which starts the match once the host
+// reports it. Otherwise the page opens on the start screen, and its choice starts the match. The
+// join begins before the page is shown, which is then never the start screen, whose address
+// has no join link.
+const ticket = joinTicket(window.location.hash);
+if (ticket !== undefined) {
+  void play.join(ticket);
+}
+
+mount(App, {
+  target,
+  props: {
+    match,
+    local,
+    limits,
+    play,
+    keep: (setup: Setup) => {
+      keepSetup(storage, setup);
+    },
+  },
+});
 
 // A page that goes away (a reload, a closed tab) leaves its online game, so that its peers are
-// told at once instead of waiting for the connection to time out.
+// told at once instead of waiting for the connection to time out. If it is shown again (from
+// the back/forward cache), it comes back.
 window.addEventListener("pagehide", () => {
   play.close();
 });
-
-// A join link joins its game, which starts the match once the host reports it.
-const ticket = joinTicket(window.location.hash);
-if (ticket === undefined) {
-  match.start();
-} else {
-  void play.join(ticket);
-}
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) {
+    play.resume();
+  }
+});

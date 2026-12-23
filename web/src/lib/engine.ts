@@ -74,10 +74,10 @@ export interface Engine {
 }
 
 /**
- * Loads the engine and starts a game with the setup in the URL query `query`, which is parsed
- * here, once.
+ * Loads the engine and starts a game with the setup that `text` writes (see `setup.ts`), which is
+ * parsed here, once.
  */
-export async function loadEngine(query: string): Promise<Engine> {
+export async function loadEngine(text: string): Promise<Engine> {
   await initWasm();
   const limits = setupLimits();
   if (limits.players.max > IDENTITIES.length) {
@@ -86,7 +86,7 @@ export async function loadEngine(query: string): Promise<Engine> {
     );
   }
   const game = new Game();
-  const result = game.restart(parseSetup(query, defaultSetup(), limits));
+  const result = game.restart(parseSetup(text, defaultSetup(), limits));
   switch (result.kind) {
     case "started":
       break;

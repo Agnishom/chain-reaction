@@ -6,7 +6,10 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ## Entries
 
+- 2026-12-23 [A start screen decides the mode](entries/2026-12-23-start-screen.md) · [web](#web) [network](#network) [decisions](#decisions)
+- 2026-12-23 [The start screen is in](entries/2026-12-23-start-screen-built.md) · [web](#web) [progress](#progress)
 - 2026-12-23 [First decisions on the rules](entries/2026-12-23-rules-decisions.md) · [rules](#rules) [decisions](#decisions) [theory](#theory)
+- 2026-12-23 [Random and hexagonal boards: decisions](entries/2026-12-23-random-boards.md) · [web](#web) [engine](#engine) [decisions](#decisions)
 - 2026-12-23 [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md) · [devlog](#devlog) [decisions](#decisions)
 - 2026-12-23 [Project setup](entries/2026-12-23-project-setup.md) · [setup](#setup) [nix](#nix) [decisions](#decisions)
 - 2026-12-23 [The plan as a dependency graph](entries/2026-12-23-plan-graph.md) · [process](#process) [devlog](#devlog)
@@ -19,18 +22,22 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-23 [Public iroh relays](entries/2026-12-23-iroh-relays.md) · [network](#network) [decisions](#decisions)
 - 2026-12-23 [Hot-seat play: the engine's rules, the WebAssembly interface and the board UI](entries/2026-12-23-hotseat-slice.md) · [engine](#engine) [web](#web) [testing](#testing)
 - 2026-12-23 [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md) · [rules](#rules) [decisions](#decisions) [theory](#theory) [web](#web)
+- 2026-12-23 [End rules on the start screen: decisions](entries/2026-12-23-end-rules-choice.md) · [rules](#rules) [web](#web) [decisions](#decisions)
 
 ## Tags
 
 ### decisions
 
+- 2026-12-23 [A start screen decides the mode](entries/2026-12-23-start-screen.md)
 - 2026-12-23 [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
+- 2026-12-23 [Random and hexagonal boards: decisions](entries/2026-12-23-random-boards.md)
 - 2026-12-23 [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md)
 - 2026-12-23 [Project setup](entries/2026-12-23-project-setup.md)
 - 2026-12-23 [Online play: decisions and a spike](entries/2026-12-23-online-play.md)
 - 2026-12-23 [Mathlib, and the standard terminology](entries/2026-12-23-mathlib-and-terminology.md)
 - 2026-12-23 [Public iroh relays](entries/2026-12-23-iroh-relays.md)
 - 2026-12-23 [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
+- 2026-12-23 [End rules on the start screen: decisions](entries/2026-12-23-end-rules-choice.md)
 
 ### devlog
 
@@ -39,6 +46,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### engine
 
+- 2026-12-23 [Random and hexagonal boards: decisions](entries/2026-12-23-random-boards.md)
 - 2026-12-23 [Hot-seat play: the engine's rules, the WebAssembly interface and the board UI](entries/2026-12-23-hotseat-slice.md)
 
 ### lean
@@ -51,6 +59,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### network
 
+- 2026-12-23 [A start screen decides the mode](entries/2026-12-23-start-screen.md)
 - 2026-12-23 [Online play works in the browser](entries/2026-12-23-online-slice.md)
 - 2026-12-23 [Online play: review findings fixed](entries/2026-12-23-online-review.md)
 - 2026-12-23 [Online play: decisions and a spike](entries/2026-12-23-online-play.md)
@@ -67,6 +76,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### progress
 
+- 2026-12-23 [The start screen is in](entries/2026-12-23-start-screen-built.md)
 - 2026-12-23 [Online play works in the browser](entries/2026-12-23-online-slice.md)
 
 ### review
@@ -77,6 +87,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 - 2026-12-23 [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
 - 2026-12-23 [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
+- 2026-12-23 [End rules on the start screen: decisions](entries/2026-12-23-end-rules-choice.md)
 
 ### setup
 
@@ -96,6 +107,10 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### web
 
+- 2026-12-23 [A start screen decides the mode](entries/2026-12-23-start-screen.md)
+- 2026-12-23 [The start screen is in](entries/2026-12-23-start-screen-built.md)
+- 2026-12-23 [Random and hexagonal boards: decisions](entries/2026-12-23-random-boards.md)
 - 2026-12-23 [Online play works in the browser](entries/2026-12-23-online-slice.md)
 - 2026-12-23 [Hot-seat play: the engine's rules, the WebAssembly interface and the board UI](entries/2026-12-23-hotseat-slice.md)
 - 2026-12-23 [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
+- 2026-12-23 [End rules on the start screen: decisions](entries/2026-12-23-end-rules-choice.md)
