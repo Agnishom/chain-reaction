@@ -8,15 +8,17 @@ terminology.
 
 ## Layout
 
-| Path            | What                                                         |
-| --------------- | ------------------------------------------------------------ |
-| `crates/engine` | The rules: a pure, deterministic Rust engine                 |
-| `crates/wasm`   | WebAssembly bindings of the engine for the browser           |
-| `web/`          | The web UI (Svelte, TypeScript, Vite)                        |
-| `theory/`       | The Lean theory of the game                                  |
-| `tools/devlog`  | Generates `devlog/index.md` from the entries                 |
-| `scripts/`      | Shared build scripts                                         |
-| `devlog/`       | Decisions and progress, and the plan as a dependency graph   |
+| Path              | What                                                         |
+| ----------------- | ------------------------------------------------------------ |
+| `crates/engine`   | The rules: a pure, deterministic Rust engine                 |
+| `crates/protocol` | Games on a grid and the peer-to-peer protocol: pure, sans-IO |
+| `crates/net`      | The protocol over iroh: host and guest sessions              |
+| `crates/wasm`     | WebAssembly bindings of the engine for the browser           |
+| `web/`            | The web UI (Svelte, TypeScript, Vite)                        |
+| `theory/`         | The Lean theory of the game                                  |
+| `tools/devlog`    | Generates `devlog/index.md` from the entries                 |
+| `scripts/`        | Shared build scripts                                         |
+| `devlog/`         | Decisions and progress, and the plan as a dependency graph   |
 
 ## Commands
 

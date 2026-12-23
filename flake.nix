@@ -24,6 +24,7 @@
       rustSrc = sourceOf [
         ./Cargo.toml
         ./Cargo.lock
+        ./.cargo
         ./clippy.toml
         ./crates
         ./tools
@@ -37,6 +38,20 @@
           wasm-bindgen-cli = pkgs.wasm-bindgen-cli_0_2_130;
 
           lean = pkgs.callPackage ./nix/lean.nix { };
+
+          # Compilers for the C code in Rust crates (ring, blake3), by cc-rs's per-target variables.
+          # For the browser, an unwrapped clang, which can target wasm32 (the wrapped one adds
+          # flags for the host), and llvm-ar. [tag:ring-wasm-cc]
+          wasmCc = {
+            CC_wasm32_unknown_unknown = "${pkgs.llvmPackages.clang-unwrapped}/bin/clang";
+            AR_wasm32_unknown_unknown = "${pkgs.llvmPackages.llvm}/bin/llvm-ar";
+          };
+          # Natively, the toolchain's compiler: the Lean release puts its own clang on the dev
+          # shell's PATH ahead of it, and that one finds no C headers.
+          nativeCc = {
+            "CC_${lib.replaceStrings [ "-" ] [ "_" ] pkgs.stdenv.hostPlatform.rust.rustcTarget}" =
+              "${pkgs.stdenv.cc}/bin/cc";
+          };
 
           # Mathlib and its dependencies, at the revisions in theory/lake-manifest.json, with the
           # oleans from Mathlib's cache, so that Mathlib is never built here. A fixed-output
@@ -116,6 +131,7 @@
               pkgs.lld
               wasm-bindgen-cli
             ];
+            env = wasmCc; # [ref:ring-wasm-cc]
             buildPhase = ''
               patchShebangs scripts
               scripts/build-wasm $out # [ref:build-wasm]
@@ -298,6 +314,7 @@
           };
 
           devShells.default = pkgs.mkShell {
+            env = wasmCc // nativeCc; # [ref:ring-wasm-cc]
             packages = [
               # Rust, and the engine's WebAssembly build
               pkgs.cargo

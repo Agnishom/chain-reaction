@@ -13,7 +13,10 @@ In the owner's order of priority, from `queue.toml`.
 
 ## Waiting for the owner
 
-1. [Does hot-seat play look and feel right?](#hotseat-review) (question, open)
+1. [Does online play look and feel right?](#online-review) (question, open)
+2. [Does hot-seat play look and feel right?](#hotseat-review) (question, open)
+3. [Where is the web UI served from?](#deploy-web) (question, open)
+4. [Let the host free a seat](#online-seat-control) (question, open)
 
 ```mermaid
 flowchart LR
@@ -24,6 +27,7 @@ flowchart LR
   commit_checklists["Enforce the commit checklists"]:::open
   compare_end_rules["Which end rule is most natural?"]:::open
   counterexamples_rules["Counterexamples to the old loop rule and to the early end"]:::done
+  deploy_web["Where is the web UI served from?"]:::open
   editor_setup["Editor setup for Lean"]:::open
   engine_rules["Implement the rules in the engine"]:::done
   explainers["Interactive pages explaining what we find"]:::open
@@ -36,9 +40,12 @@ flowchart LR
   lean_rules["Define the rules in Lean"]:::done
   literature_survey["What theory is known about the game?"]:::done
   mathlib["Package Mathlib for the Nix build"]:::done
-  network_protocol["Design the network protocol"]:::open
+  network_protocol["Design the network protocol"]:::done
+  online_host_resume["Resume a hosted game after a reload"]:::open
+  online_review["Does online play look and feel right?"]:::open
+  online_seat_control["Let the host free a seat"]:::open
   play_hotseat["Play with others on one computer"]:::done
-  play_online["Play with others over the network"]:::open
+  play_online["Play with others over the network"]:::done
   play_vs_algorithm["Play against the algorithm"]:::open
   theory_vs_engine["How to test the Lean rules against the engine?"]:::open
   thm_endless_test["A stabilization never ends exactly when every vertex fires"]:::done
@@ -56,11 +63,15 @@ flowchart LR
   engine_rules --> board_ui
   algorithm_baselines --> compare_end_rules
   lean_rules --> counterexamples_rules
+  play_online --> deploy_web
   board_ui --> explainers
   play_hotseat --> hotseat_review
   mathlib --> lean_graphs
   lean_graphs --> lean_rules
   engine_rules --> network_protocol
+  play_online --> online_host_resume
+  play_online --> online_review
+  play_online --> online_seat_control
   engine_rules --> play_hotseat
   board_ui --> play_hotseat
   play_hotseat --> play_online
@@ -95,12 +106,15 @@ None.
 - [Continuous integration?](#ci) (question)
 - [Cite the literature in the theory](#cite-literature) (task)
 - [Enforce the commit checklists](#commit-checklists) (task)
+- [Where is the web UI served from?](#deploy-web) (question)
 - [Editor setup for Lean](#editor-setup) (task)
 - [Interactive pages explaining what we find](#explainers) (feature)
 - [Does a finite stabilization of a move leave two vertices unfired?](#fires-at-most-n-minus-2) (question)
 - [How many firings before a stabilization ends?](#firing-bound) (question)
 - [Does hot-seat play look and feel right?](#hotseat-review) (question)
-- [Design the network protocol](#network-protocol) (task)
+- [Resume a hosted game after a reload](#online-host-resume) (task)
+- [Does online play look and feel right?](#online-review) (question)
+- [Let the host free a seat](#online-seat-control) (question)
 - [How to test the Lean rules against the engine?](#theory-vs-engine) (question)
 - [Some player can always place](#thm-someone-can-place) (theorem)
 - [A TypeScript section in the preamble?](#typescript-guidelines) (question)
@@ -109,7 +123,6 @@ None.
 ## Blocked
 
 - [Which end rule is most natural?](#compare-end-rules) (question), waiting for [Random and greedy players, and a match runner](#algorithm-baselines)
-- [Play with others over the network](#play-online) (feature), waiting for [Design the network protocol](#network-protocol)
 - [Play against the algorithm](#play-vs-algorithm) (feature), waiting for [Random and greedy players, and a match runner](#algorithm-baselines)
 - [There are no draws](#thm-no-draws) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
 - [On a tree, every game lasts n − 1 moves](#thm-trees) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
@@ -167,6 +180,13 @@ None.
 - theorem · done · [note](items/counterexamples-rules.md)
 - Depends on: [Define the rules in Lean](#lean-rules)
 - Log: [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md)
+
+### deploy-web
+
+**Where is the web UI served from?**
+
+- question · open · [note](items/deploy-web.md)
+- Depends on: [Play with others over the network](#play-online)
 
 ### editor-setup
 
@@ -271,9 +291,34 @@ None.
 
 **Design the network protocol**
 
-- task · open · [note](items/network-protocol.md)
+- task · done · [note](items/network-protocol.md)
 - Depends on: [Implement the rules in the engine](#engine-rules)
 - Needed by: [Play with others over the network](#play-online)
+- Log: [Online play works in the browser](entries/2026-12-23-online-slice.md), [Online play: review findings fixed](entries/2026-12-23-online-review.md), [Online play: decisions and a spike](entries/2026-12-23-online-play.md)
+
+### online-host-resume
+
+**Resume a hosted game after a reload**
+
+- task · open · [note](items/online-host-resume.md)
+- Depends on: [Play with others over the network](#play-online)
+- Log: [Online play: review findings fixed](entries/2026-12-23-online-review.md)
+
+### online-review
+
+**Does online play look and feel right?**
+
+- question · open · [note](items/online-review.md)
+- Depends on: [Play with others over the network](#play-online)
+- Log: [Online play works in the browser](entries/2026-12-23-online-slice.md)
+
+### online-seat-control
+
+**Let the host free a seat**
+
+- question · open · [note](items/online-seat-control.md)
+- Depends on: [Play with others over the network](#play-online)
+- Log: [Online play: review findings fixed](entries/2026-12-23-online-review.md)
 
 ### play-hotseat
 
@@ -288,8 +333,10 @@ None.
 
 **Play with others over the network**
 
-- feature · open · [note](items/play-online.md)
+- feature · done · [note](items/play-online.md)
 - Depends on: [Play with others on one computer](#play-hotseat), [Design the network protocol](#network-protocol), [Which relays for iroh in the browser?](#iroh-relays)
+- Needed by: [Where is the web UI served from?](#deploy-web), [Resume a hosted game after a reload](#online-host-resume), [Does online play look and feel right?](#online-review), [Let the host free a seat](#online-seat-control)
+- Log: [Online play works in the browser](entries/2026-12-23-online-slice.md), [Online play: review findings fixed](entries/2026-12-23-online-review.md), [Online play: decisions and a spike](entries/2026-12-23-online-play.md)
 
 ### play-vs-algorithm
 

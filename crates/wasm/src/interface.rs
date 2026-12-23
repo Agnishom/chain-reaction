@@ -15,8 +15,13 @@
 //!
 //! The conversions from the engine's types are total and list every variant, so that a new
 //! variant in the engine fails to compile here until the interface says what it becomes.
+//!
+//! The types of online play are in [`online`].
 
-use chain_reaction_engine::{board, game, graph, player, stabilization};
+pub mod online;
+
+use chain_reaction_engine::{board, game, player, stabilization};
+use chain_reaction_protocol::grid;
 use serde::{Deserialize, Serialize};
 use tsify::Tsify;
 
@@ -30,6 +35,18 @@ pub(crate) fn number(n: usize) -> u32 {
 /// A vertex of the board: its position in [`GameView::cells`].
 #[derive(Tsify, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Vertex(pub u32);
+
+impl From<grid::Vertex> for Vertex {
+    fn from(grid::Vertex(index): grid::Vertex) -> Self {
+        Self(index)
+    }
+}
+
+impl From<Vertex> for grid::Vertex {
+    fn from(Vertex(index): Vertex) -> Self {
+        Self(index)
+    }
+}
 
 /// A player, numbered from 0 in turn order.
 #[derive(Tsify, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +70,38 @@ pub struct Setup {
     pub players: u32,
 }
 
+impl From<grid::Setup> for Setup {
+    fn from(
+        grid::Setup {
+            rows,
+            cols,
+            players,
+        }: grid::Setup,
+    ) -> Self {
+        Self {
+            rows,
+            cols,
+            players,
+        }
+    }
+}
+
+impl From<Setup> for grid::Setup {
+    fn from(
+        Setup {
+            rows,
+            cols,
+            players,
+        }: Setup,
+    ) -> Self {
+        Self {
+            rows,
+            cols,
+            players,
+        }
+    }
+}
+
 /// An inclusive range of allowed values.
 #[derive(Tsify, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -64,9 +113,9 @@ pub struct Bounds {
 }
 
 impl Bounds {
-    /// Whether `n` is allowed.
-    pub(crate) fn contains(self, n: u32) -> bool {
-        (self.min..=self.max).contains(&n)
+    /// The same bounds. A `const fn`, so that [`crate::SETUP_LIMITS`] is a constant.
+    const fn of(grid::Bounds { min, max }: grid::Bounds) -> Self {
+        Self { min, max }
     }
 }
 
@@ -80,6 +129,23 @@ pub struct SetupLimits {
     pub cols: Bounds,
     /// The allowed numbers of players.
     pub players: Bounds,
+}
+
+impl SetupLimits {
+    /// The same limits. A `const fn`, so that [`crate::SETUP_LIMITS`] is a constant.
+    pub(crate) const fn of(
+        grid::Limits {
+            rows,
+            cols,
+            players,
+        }: grid::Limits,
+    ) -> Self {
+        Self {
+            rows: Bounds::of(rows),
+            cols: Bounds::of(cols),
+            players: Bounds::of(players),
+        }
+    }
 }
 
 /// Why a setup is rejected.
@@ -109,19 +175,23 @@ pub enum SetupError {
     TooFewPlayers,
 }
 
-impl From<graph::GraphError> for SetupError {
-    fn from(error: graph::GraphError) -> Self {
+impl From<grid::SetupError> for SetupError {
+    /// The error, with the allowed values from [`crate::SETUP_LIMITS`].
+    fn from(error: grid::SetupError) -> Self {
+        let limits = crate::SETUP_LIMITS;
         match error {
-            graph::GraphError::TooFewVertices => Self::TooFewVertices,
-            graph::GraphError::Disconnected => Self::Disconnected,
-        }
-    }
-}
-
-impl From<player::PlayersError> for SetupError {
-    fn from(error: player::PlayersError) -> Self {
-        match error {
-            player::PlayersError::TooFew => Self::TooFewPlayers,
+            grid::SetupError::RowsOutOfRange => Self::RowsOutOfRange {
+                allowed: limits.rows,
+            },
+            grid::SetupError::ColsOutOfRange => Self::ColsOutOfRange {
+                allowed: limits.cols,
+            },
+            grid::SetupError::PlayersOutOfRange => Self::PlayersOutOfRange {
+                allowed: limits.players,
+            },
+            grid::SetupError::TooFewVertices => Self::TooFewVertices,
+            grid::SetupError::Disconnected => Self::Disconnected,
+            grid::SetupError::TooFewPlayers => Self::TooFewPlayers,
         }
     }
 }
@@ -278,6 +348,8 @@ pub struct GameView {
     pub cells: Vec<CellView>,
     /// Every player in turn order, with their chips.
     pub players: Vec<PlayerView>,
+    /// The number of moves made: the position in the history of the next move.
+    pub moves: u32,
     /// The status.
     pub status: Status,
 }

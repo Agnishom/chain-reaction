@@ -14,7 +14,7 @@ import type {
 } from "./engine";
 import { restingFrame } from "./frame";
 import { type Sleep, createMatch } from "./match.svelte";
-import type { MoveSource } from "./moves.svelte";
+import type { MoveRequest, MoveSource } from "./moves.svelte";
 
 /** A turn of a scripted game: who is to move, and how many illegal moves their seat tries. */
 interface Turn {
@@ -51,7 +51,7 @@ function scriptedGame(size: Size, script: readonly Turn[], end: End) {
       ? { kind: "over", end }
       : { kind: "toMove", player: turn.player, legal: [...LEGAL] };
   };
-  const view = (): GameView => gameView(setup, snapshot(index).contents, status(index));
+  const view = (): GameView => gameView(setup, snapshot(index).contents, status(index), index);
 
   const game: GameHandle = {
     view,
@@ -264,6 +264,54 @@ describe("a match", () => {
     expect(match.phase).toEqual({ kind: "awaiting", player: 0, legal: LEGAL });
     expect(fake.plays).toBe(1);
     expect(signals).toHaveLength(1);
+  });
+
+  it("starts a game with a history played at once, up to its first move the engine rejects", async () => {
+    await fc.assert(
+      fc.property(
+        arbitraryGame,
+        fc.array(fc.constantFrom(...LEGAL, ILLEGAL), { maxLength: 14 }),
+        async ({ size, script, end }, history) => {
+          const requests: MoveRequest[] = [];
+          const seat: MoveSource = (request, signal) => {
+            requests.push(request);
+            return hanging([])(request, signal);
+          };
+          const game = scriptedGame(size, script, end);
+          const replayed = createMatch({
+            game: game.game,
+            seat: () => seat,
+            motion: () => "full",
+            sleep: stopped,
+          });
+          // The moves the engine takes: up to the first it rejects, or the end of the game.
+          const stop = history.findIndex(
+            (vertex, ply) => ply >= script.length || vertex === ILLEGAL,
+          );
+          const played = stop === -1 ? history : history.slice(0, stop);
+
+          expect(replayed.newGame(size, history).kind).toBe("started");
+          await flush();
+          expect(game.index).toBe(played.length);
+          expect(replayed.view.moves).toBe(played.length);
+          expect(replayed.last?.vertex).toBe(played.at(-1));
+          expect(replayed.last?.mover).toBe(script[played.length - 1]?.player);
+          // Shown at once, without animation.
+          expect(replayed.frame).toEqual(restingFrame(game.game.view()));
+          const next = script[played.length];
+          if (next === undefined) {
+            expect(replayed.phase).toEqual({ kind: "over", end });
+            expect(requests).toEqual([]);
+          } else {
+            expect(replayed.phase).toEqual({ kind: "awaiting", player: next.player, legal: LEGAL });
+            expect(requests.map((request) => [request.player, request.view.moves])).toEqual([
+              [next.player, played.length],
+            ]);
+          }
+        },
+      ),
+      { numRuns: 50 },
+    );
   });
 
   it("skips and replays animations, and a move ends a replay", async () => {

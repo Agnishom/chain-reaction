@@ -1,0 +1,4 @@
+# getrandom 0.3 draws randomness in the browser only from the backend named by this cfg, with its
+# `wasm_js` feature (crates/wasm/Cargo.toml). iroh needs it for its keys. [tag:getrandom-wasm]
+[target.wasm32-unknown-unknown]
+rustflags = ["--cfg", 'getrandom_backend="wasm_js"']

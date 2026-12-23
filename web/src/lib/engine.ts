@@ -2,32 +2,65 @@
 // [ref:wasm-output], whose types are generated from the interface's Rust types
 // [ref:wasm-interface-types]. The rest of the UI imports the types from here.
 
-import initWasm, { Game, defaultSetup, setupLimits } from "./wasm/chain_reaction_wasm.js";
+import initWasm, {
+  Game,
+  NetGuest,
+  NetHost,
+  PeerKey,
+  defaultSetup,
+  setupLimits,
+} from "./wasm/chain_reaction_wasm.js";
 import { IDENTITIES } from "./players";
 import { parseSetup } from "./setup";
 
 export type {
   Bounds,
   CellView,
+  ConnectionStatus,
   Content,
+  Divergence,
   End,
+  GameRecord,
   GameView,
+  GuestPlayResult,
+  GuestProblem,
+  GuestUpdate,
+  HostPlayResult,
+  HostSeat,
+  HostUpdate,
+  JoinError,
+  Lobby,
+  Loss,
   MoveError,
   MoveReport,
+  OpenError,
   Outcome,
+  Peer,
   PlayResult,
   Player,
   PlayerView,
+  ProposeError,
+  RecordError,
+  Rejection,
   RestartResult,
+  SeatChoice,
+  SeatView,
+  SeatsError,
+  SessionEnd,
   Settling,
   Setup,
   SetupError,
   SetupLimits,
   Snapshot,
+  StateProblem,
   Status,
   Vertex,
+  Violation,
   Wave,
 } from "./wasm/chain_reaction_wasm.js";
+
+/** The bindings of online play, for network.ts. */
+export { NetGuest, NetHost, PeerKey };
 
 /** What the UI uses of a game: the engine's game, or a fake one in tests. */
 export type GameHandle = Pick<Game, "view" | "play" | "restart" | "setup">;

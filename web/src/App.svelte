@@ -1,4 +1,7 @@
-<!-- Hot-seat play: every seat is a player at this computer. -->
+<!--
+  A match at this device: hot-seat, with every player here, or online, as the host or a guest of
+  a game (see `play`).
+-->
 <script lang="ts">
   import BoardView from "./lib/board/BoardView.svelte";
   import { tick } from "svelte";
@@ -7,12 +10,52 @@
   import GameOver from "./lib/GameOver.svelte";
   import { type Match, winnerOf } from "./lib/match.svelte";
   import type { LocalSeat } from "./lib/moves.svelte";
+  import OnlineMenu from "./lib/OnlineMenu.svelte";
+  import OnlineStatus from "./lib/OnlineStatus.svelte";
+  import type { Play } from "./lib/play.svelte";
   import { playerTitle } from "./lib/players";
   import Scoreboard from "./lib/Scoreboard.svelte";
   import { setupQuery } from "./lib/setup";
   import Toolbar from "./lib/Toolbar.svelte";
 
-  let { match, local, limits }: { match: Match; local: LocalSeat; limits: SetupLimits } = $props();
+  let {
+    match,
+    local,
+    limits,
+    play,
+  }: { match: Match; local: LocalSeat; limits: SetupLimits; play: Play } = $props();
+
+  const mode = $derived(play.mode);
+
+  /** Whether this device is in an online game, or on its way to one, rather than hot-seat. */
+  const online = $derived.by(() => {
+    switch (mode.kind) {
+      case "hosting":
+      case "joining":
+      case "guest":
+        return true;
+      case "failed":
+        return mode.failure.kind === "join";
+      case "hotSeat":
+      case "opening":
+        return false;
+    }
+  });
+
+  /** Whether hosting is offered: not to a guest. */
+  const hostable = $derived.by(() => {
+    switch (mode.kind) {
+      case "hotSeat":
+      case "opening":
+      case "hosting":
+        return true;
+      case "failed":
+        return mode.failure.kind === "open";
+      case "joining":
+      case "guest":
+        return false;
+    }
+  });
 
   const phase = $derived(match.phase);
   const animating = $derived(phase.kind === "animating");
@@ -78,12 +121,26 @@
     }
   });
 
-  // The URL reproduces the game in progress, from the page's first game on.
+  // The URL reproduces the game in progress, from the page's first game on; a guest's also
+  // joins its game again.
   $effect(() => {
-    window.history.replaceState(window.history.state, "", setupQuery(match.setup));
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${setupQuery(match.setup)}${play.fragment}`,
+    );
   });
 
   function newGame(setup?: Setup): void {
+    if (online) {
+      // An online game's next game is a hot-seat one.
+      play.leave();
+      return;
+    }
+    if (mode.kind === "failed") {
+      // The failure to open a game gives way to hot-seat play.
+      play.hotSeat();
+    }
     // A rejected setup leaves the game in progress, which the URL already describes.
     match.newGame(setup);
   }
@@ -106,21 +163,42 @@
 <main>
   <h1 class="visually-hidden">Chain Reaction</h1>
   <header class="bar">
-    <Scoreboard players={match.frame.players} {current} {skipped} {winner} />
-    <Toolbar
-      setup={match.setup}
-      {limits}
-      {animating}
-      canReplay={match.last !== undefined && !animating}
-      onnewgame={newGame}
-      onreplay={() => {
-        match.replay();
-      }}
-      onskip={() => {
-        match.skip();
-      }}
+    <Scoreboard
+      players={match.frame.players}
+      {current}
+      {skipped}
+      {winner}
+      seats={play.online?.seats}
     />
+    <div class="tools">
+      <Toolbar
+        setup={match.setup}
+        {limits}
+        {animating}
+        {online}
+        canReplay={match.last !== undefined && !animating}
+        onnewgame={newGame}
+        onreplay={() => {
+          match.replay();
+        }}
+        onskip={() => {
+          match.skip();
+        }}
+        onleave={() => {
+          play.leave();
+        }}
+      />
+      {#if hostable}
+        <OnlineMenu {play} players={match.setup.players} />
+      {/if}
+    </div>
   </header>
+  <OnlineStatus
+    {mode}
+    ondismiss={(id: number) => {
+      play.online?.dismiss(id);
+    }}
+  />
   {#if phase.kind === "over"}
     <GameOver
       end={phase.end}
@@ -175,6 +253,11 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px 12px;
+  }
+
+  .tools {
+    display: flex;
+    gap: 4px;
   }
 
   /* The board sizes itself to this container (see BoardView). */

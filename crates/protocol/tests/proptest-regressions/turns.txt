@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0afd15864eb664b95c0a65aa55c7a10e027a1bdd2e30d019a8a78d8f87f1994c # shrinks to (rules, seats) = (Rules { setup: Setup { rows: 2, cols: 2, players: 2 }, engine: Setup { graph: ConnectedGraph(Grid { rows: 2, cols: 2 }), players: Players(2) }, cells: [Cell { row: 0, col: 0 }, Cell { row: 0, col: 1 }, Cell { row: 1, col: 0 }, Cell { row: 1, col: 1 }] }, [Here, Here]), peers = 1, actions = [Move { peer: Index(0), pick: Legal(Index(0)), ply: Current }]
+cc c270850ffcdefd321d72da41535b8d368232cfe862fb4bc49533a8f94a48d132 # shrinks to (rules, seats) = (Rules { setup: Setup { rows: 2, cols: 2, players: 2 }, engine: Setup { graph: ConnectedGraph(Grid { rows: 2, cols: 2 }), players: Players(2) }, cells: [Cell { row: 0, col: 0 }, Cell { row: 0, col: 1 }, Cell { row: 1, col: 0 }, Cell { row: 1, col: 1 }] }, [Here, Open]), peers = 2, actions = [Join { peer: Index(9223372036854775808) }, Leave { peer: Index(9223372036854775808) }, Join { peer: Index(0) }]

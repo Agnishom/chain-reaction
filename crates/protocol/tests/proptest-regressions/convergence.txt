@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 58dde66d723bd9d2b97f2e64ce81906a0f4bf1f1322cde2bab6c8fcafefcf0cf # shrinks to (rules, seats) = (Rules { setup: Setup { rows: 2, cols: 2, players: 2 }, engine: Setup { graph: ConnectedGraph(Grid { rows: 2, cols: 2 }), players: Players(2) }, cells: [Cell { row: 0, col: 0 }, Cell { row: 0, col: 1 }, Cell { row: 1, col: 0 }, Cell { row: 1, col: 1 }] }, [Here, Here]), extra = 0, events = [Connect { peer: Index(0), reload: false }]
+cc 0555b8a5ef33d0d6c153129fb81d4ba54c041c49c269748c3a63ff6b5c60606d # shrinks to (rules, seats) = (Rules { setup: Setup { rows: 2, cols: 2, players: 3 }, engine: Setup { graph: ConnectedGraph(Grid { rows: 2, cols: 2 }), players: Players(3) }, cells: [Cell { row: 0, col: 0 }, Cell { row: 0, col: 1 }, Cell { row: 1, col: 0 }, Cell { row: 1, col: 1 }] }, [Here, Open, Here]), extra = 1, events = [Connect { peer: Index(0), reload: false }, ToHost { peer: Index(0) }, ToGuest { peer: Index(0) }, HostMove { choice: Index(0) }, ToGuest { peer: Index(0) }, Propose { peer: Index(0), choice: Index(0) }, ToHost { peer: Index(0) }, HostMove { choice: Index(0) }, HostMove { choice: Index(25001991) }]
+cc c94d897ed1ddb12e184e8dfb3938959d219c1a71eb28691b50de9c12765f441c # shrinks to (rules, seats) = (Rules { setup: Setup { rows: 2, cols: 2, players: 3 }, engine: Setup { graph: ConnectedGraph(Grid { rows: 2, cols: 2 }), players: Players(3) }, cells: [Cell { row: 0, col: 0 }, Cell { row: 0, col: 1 }, Cell { row: 1, col: 0 }, Cell { row: 1, col: 1 }] }, [Open, Open, Open]), extra = 2, events = [Connect { peer: Index(3689348814741910324), reload: false }, ToHost { peer: Index(3689348814741910324) }, Disconnect { peer: Index(3689348814741910324) }]

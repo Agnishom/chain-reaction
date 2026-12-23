@@ -1,8 +1,14 @@
-<!-- One pill per player: their glyph and chips, the player to move raised, the winner crowned. -->
+<!--
+  One pill per player: their glyph and chips, the player to move raised, the winner crowned. In
+  an online game, each pill also says where the player is, and whether a remote player is
+  connected.
+-->
 <script lang="ts">
   import type { Player, PlayerView } from "./engine";
   import Glyph from "./Glyph.svelte";
   import Icon from "./Icon.svelte";
+  import type { IconName } from "./icons";
+  import type { Seat } from "./online.svelte";
   import { playerColour, playerName } from "./players";
 
   let {
@@ -10,16 +16,48 @@
     current,
     skipped,
     winner,
+    seats,
   }: {
     /** Every player in turn order, with their chips on the board shown. */
     players: readonly PlayerView[];
     current: Player | undefined;
     skipped: ReadonlySet<Player>;
     winner: Player | undefined;
+    /** In an online game, the seats, one per player in turn order. */
+    seats: readonly Seat[] | undefined;
   } = $props();
+
+  /** How a seat is marked: an icon and its name. */
+  interface Mark {
+    readonly icon: IconName;
+    readonly name: string;
+    readonly title: string;
+  }
+
+  function mark(seat: Seat): Mark {
+    switch (seat.kind) {
+      case "here":
+        return { icon: "here", name: "at this device", title: "At this device" };
+      case "remote":
+        return seat.connected
+          ? { icon: "remote", name: "online", title: "Online" }
+          : { icon: "disconnected", name: "disconnected", title: "Disconnected" };
+      case "open":
+        return { icon: "open", name: "open seat", title: "Open seat" };
+    }
+  }
+
+  const marks = $derived(seats?.map(mark));
+
+  /** Whether `player` is remote and disconnected. */
+  function away(player: Player): boolean {
+    const seat = seats?.[player];
+    return seat?.kind === "remote" && !seat.connected;
+  }
 
   function label(player: Player, chips: number): string {
     const notes = [
+      marks?.[player]?.name,
       player === current ? "to move" : undefined,
       skipped.has(player) ? "skipped" : undefined,
       player === winner ? "winner" : undefined,
@@ -31,7 +69,10 @@
 <ul class="scoreboard">
   {#each players as { player, chips } (player)}
     <li
-      class={["pill", { current: player === current, winner: player === winner }]}
+      class={[
+        "pill",
+        { current: player === current, winner: player === winner, away: away(player) },
+      ]}
       style:--colour={playerColour(player)}
       aria-current={player === current ? "true" : undefined}
       aria-label={label(player, chips)}
@@ -39,6 +80,7 @@
     >
       <Glyph {player} />
       <span class="chips">{chips}</span>
+      {@render seatNote(marks?.[player])}
       {#if skipped.has(player)}
         <span class="note" title="Skipped"><Icon name="skipped" /></span>
       {/if}
@@ -48,6 +90,12 @@
     </li>
   {/each}
 </ul>
+
+{#snippet seatNote(seatMark: Mark | undefined)}
+  {#if seatMark !== undefined}
+    <span class="note" title={seatMark.title}><Icon name={seatMark.icon} /></span>
+  {/if}
+{/snippet}
 
 <style>
   .scoreboard {
@@ -83,6 +131,13 @@
 
   .pill.winner {
     border-color: var(--colour);
+  }
+
+  /* A remote player who is not connected: faded, behind a dashed outline. */
+  .pill.away {
+    border-style: dashed;
+    border-color: var(--muted);
+    opacity: 0.7;
   }
 
   .chips {

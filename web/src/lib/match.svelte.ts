@@ -210,21 +210,33 @@ export function createMatch(options: MatchOptions) {
 
     /**
      * Abandons the game in progress and starts a new one with `setup` (by default the same), if
-     * the engine accepts it; otherwise the game in progress goes on.
+     * the engine accepts it; otherwise the game in progress goes on. The new game begins with
+     * the moves of `history` already made, shown at once, without animation (a game joined over
+     * the network); it stops short at a move the engine rejects, which its seat is then asked
+     * for.
      */
-    newGame(next: Setup = setup): RestartResult {
+    newGame(next: Setup = setup, history: readonly Vertex[] = []): RestartResult {
       const result = game.restart(next);
       switch (result.kind) {
-        case "started":
+        case "started": {
           abandon.abort();
           abandon = new AbortController();
           setup = game.setup();
-          view = result.view;
-          last = undefined;
+          let report: MoveReport | undefined;
+          for (const vertex of history) {
+            const played = game.play(vertex);
+            if (played.kind === "rejected") {
+              break;
+            }
+            report = played.report;
+          }
+          view = report?.view ?? result.view;
+          last = report;
           frame = restingFrame(view);
           phase = restingPhase(view);
           loop = turns(abandon.signal);
           break;
+        }
         case "rejected":
           break;
       }

@@ -51,8 +51,13 @@ export function arbitraryVertices(size: Size): fc.Arbitrary<Vertex[]> {
     .map((vertices) => vertices.sort((a, b) => a - b));
 }
 
-/** A game view of `size` with `contents` and `status`. */
-export function gameView(size: Size, contents: readonly Content[], status: Status): GameView {
+/** A game view of `size` with `contents` and `status`, after `moves` moves. */
+export function gameView(
+  size: Size,
+  contents: readonly Content[],
+  status: Status,
+  moves = 0,
+): GameView {
   return {
     rows: size.rows,
     cols: size.cols,
@@ -64,6 +69,7 @@ export function gameView(size: Size, contents: readonly Content[], status: Statu
       content,
     })),
     players: Array.from({ length: size.players }, (_, player) => ({ player, chips: 0 })),
+    moves,
     status,
   };
 }

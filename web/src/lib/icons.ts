@@ -1,0 +1,70 @@
+// The UI's line icons: a name each, and its outline. Icon.svelte draws them.
+
+/** The icons of the UI. */
+export type IconName =
+  | "newGame"
+  | "setup"
+  | "replay"
+  | "skip"
+  | "crown"
+  | "skipped"
+  | "endless"
+  | "minus"
+  | "plus"
+  | "start"
+  | "online"
+  | "here"
+  | "remote"
+  | "disconnected"
+  | "open"
+  | "copy"
+  | "copied"
+  | "leave"
+  | "dismiss"
+  | "warning";
+
+/** The outline of an icon, as an SVG path in a 24 × 24 box. */
+export function iconPath(name: IconName): string {
+  switch (name) {
+    case "newGame":
+      return "M20 12a8 8 0 1 1-2.6-5.9L20 8.5M20 3.5v5h-5";
+    case "setup":
+      return "M4 6h9M17 6h3M15 4v4M4 12h3M11 12h9M9 10v4M4 18h11M19 18h1M17 16v4";
+    case "replay":
+      return "M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 3.5v5h5M10 9l5 3-5 3z";
+    case "skip":
+      return "M5 5l10 7-10 7zM19 5v14";
+    case "crown":
+      return "M3 8l4.5 4L12 5l4.5 7L21 8l-2 10H5z";
+    case "skipped":
+      return "M3 17a9 8 0 0 1 16-5M19 6v6h-6";
+    case "endless":
+      return "M12 12c-2-2.7-4-4-6-4a4 4 0 0 0 0 8c2 0 4-1.3 6-4zm0 0c2 2.7 4 4 6 4a4 4 0 0 0 0-8c-2 0-4 1.3-6 4z";
+    case "minus":
+      return "M5 12h14";
+    case "plus":
+      return "M12 5v14M5 12h14";
+    case "start":
+      return "M7 4l13 8-13 8z";
+    case "online":
+      return "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M3.5 9h17M3.5 15h17M12 3c-3 3.5-3 14.5 0 18M12 3c3 3.5 3 14.5 0 18";
+    case "here":
+      return "M3 5h18v11H3zM8 20h8M12 16v4";
+    case "remote":
+      return "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1";
+    case "disconnected":
+      return "M9.5 6.5l1-1a4 4 0 0 1 5.7 5.7l-1 1M14.5 17.5l-1 1a4 4 0 0 1-5.7-5.7l1-1M4 4l16 16";
+    case "open":
+      return "M6 3h12M6 21h12M7 3v2a5 5 0 0 0 10 0V3M7 21v-2a5 5 0 0 1 10 0v2";
+    case "copy":
+      return "M9 9h11v11H9zM5 15H4V4h11v1";
+    case "copied":
+      return "M5 12l5 5L20 7";
+    case "leave":
+      return "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10";
+    case "dismiss":
+      return "M6 6l12 12M18 6L6 18";
+    case "warning":
+      return "M12 3l10 18H2zM12 10v5M12 18v.5";
+  }
+}

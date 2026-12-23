@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 40e466562c432ec4cb782810d5b9e1d6f5453da6230d26b2562b221a171a9ee2 # shrinks to scenario = Scenario { record: Record { setup: Setup { rows: 2, cols: 2, players: 2 }, moves: [Vertex(0), Vertex(2), Vertex(3), Vertex(1), Vertex(0)] }, seen: 3, seats: [You, Host] }, rows = 5, cols = 5, players = 1
+cc 2e61df95a37fda2b3d64e91a13f198a0590b67980ed246aab12257062d694b4f # shrinks to scenario = Scenario { record: Record { setup: Setup { rows: 2, cols: 2, players: 2 }, moves: [Vertex(0)] }, seen: 1, seats: [You, Host] }, keep = Index(10623748487793077213)
+cc 68f6efaf688e3f6f06936715e7445477bd9e89572909fcfa8aef5007a156628f # shrinks to scenario = Scenario { record: Record { setup: Setup { rows: 2, cols: 2, players: 2 }, moves: [Vertex(2), Vertex(1), Vertex(0), Vertex(1)] }, seen: 3, seats: [You, Host] }, upto = Index(904829370684028157), pick = Index(6444774040747003845)
+cc aed0ece84f55792aa5f0dd37c41927d1fa46921540b1018cf1076d762e6cbb68 # shrinks to scenario = Scenario { record: Record { setup: Setup { rows: 2, cols: 2, players: 2 }, moves: [Vertex(3), Vertex(0), Vertex(1), Vertex(2), Vertex(3)] }, seen: 4, seats: [You, Host] }, at = Index(16612915828835654189), to = Index(6490388554944898242)

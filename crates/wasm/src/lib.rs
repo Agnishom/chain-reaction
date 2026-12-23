@@ -1,28 +1,32 @@
-//! WebAssembly bindings of the Chain Reaction engine, for hot-seat play on a grid.
+//! WebAssembly bindings of the Chain Reaction engine and of online play, on a grid.
 //!
-//! This crate only translates between JavaScript and the engine; it holds no game logic. A
-//! [`Game`] handle holds the engine's game; everything it takes and returns is plain data, of the
-//! types in [`interface`], whose TypeScript declarations are generated. Untrusted input (a setup,
-//! a vertex) is parsed into the engine's types here, once; a semantic error (a setup out of the
-//! limits, an illegal move) comes back as a value of a union, never as an exception.
+//! This crate only translates between JavaScript and the engine or the network; it holds no game
+//! logic. A [`Game`] handle holds the engine's game, which the UI plays every move on, whatever
+//! its source; [`online`] wraps the sessions of online play. Everything they take and return is
+//! plain data, of the types in [`interface`], whose TypeScript declarations are generated. Untrusted input (a setup,
+//! a vertex) is parsed into the engine's types here, once (a setup by
+//! [`chain_reaction_protocol::grid::Rules`], as for a game over the network); a semantic error (a
+//! setup out of the limits, an illegal move) comes back as a value of a union, never as an
+//! exception.
 
 #![forbid(unsafe_code)]
 
 pub mod interface;
+pub mod online;
 
 use std::collections::BTreeSet;
 
 use chain_reaction_engine::board::Board;
 use chain_reaction_engine::game;
-use chain_reaction_engine::graph::{Cell, ConnectedGraph, Graph, Grid};
-use chain_reaction_engine::player::Players;
+use chain_reaction_engine::graph::{Cell, Graph, Grid};
+use chain_reaction_protocol::grid;
 use tsify::{Ts, Tsify};
 use wasm_bindgen::JsError;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::interface::{
-    Bounds, CellView, GameView, MoveReport, PlayResult, PlayerView, RestartResult, Setup,
-    SetupError, SetupLimits, Snapshot, Status, Vertex, Wave, number,
+    CellView, GameView, MoveReport, PlayResult, PlayerView, RestartResult, Setup, SetupError,
+    SetupLimits, Snapshot, Status, Vertex, Wave, number,
 };
 
 /// The setup a new page starts with: 9 rows, 6 columns and 2 players.
@@ -32,12 +36,8 @@ pub const DEFAULT_SETUP: Setup = Setup {
     players: 2,
 };
 
-/// The setups the hot-seat game offers: 2 to 12 rows and columns, and 2 to 6 players.
-pub const SETUP_LIMITS: SetupLimits = SetupLimits {
-    rows: Bounds { min: 2, max: 12 },
-    cols: Bounds { min: 2, max: 12 },
-    players: Bounds { min: 2, max: 6 },
-};
+/// The setups the game offers: those of [`grid::LIMITS`].
+pub const SETUP_LIMITS: SetupLimits = SetupLimits::of(grid::LIMITS);
 
 /// The setup a new page starts with.
 ///
@@ -81,40 +81,13 @@ pub struct Game {
 impl Game {
     /// Parses a setup and starts a game with it.
     fn start(setup: Setup) -> Result<Self, SetupError> {
-        let limits = SETUP_LIMITS;
-        let dimension = |n: u32, allowed: Bounds, error: SetupError| {
-            allowed
-                .contains(n)
-                .then(|| usize::try_from(n).ok())
-                .flatten()
-                .ok_or(error)
-        };
-        let rows = dimension(
-            setup.rows,
-            limits.rows,
-            SetupError::RowsOutOfRange {
-                allowed: limits.rows,
-            },
-        )?;
-        let cols = dimension(
-            setup.cols,
-            limits.cols,
-            SetupError::ColsOutOfRange {
-                allowed: limits.cols,
-            },
-        )?;
-        let players = u8::try_from(setup.players)
-            .ok()
-            .filter(|&count| limits.players.contains(u32::from(count)))
-            .ok_or(SetupError::PlayersOutOfRange {
-                allowed: limits.players,
-            })?;
-        let graph = ConnectedGraph::new(Grid::new(rows, cols))?;
-        let players = Players::new(players)?;
-        let places = graph
-            .vertices()
+        let rules = grid::Rules::new(setup.into())?;
+        let graph = &rules.engine().graph;
+        let places = rules
+            .cells()
+            .iter()
             .zip(0..)
-            .map(|(cell, index)| Place {
+            .map(|(&cell, index)| Place {
                 cell,
                 vertex: Vertex(index),
                 row: number(cell.row()),
@@ -125,7 +98,7 @@ impl Game {
         Ok(Self {
             setup,
             places,
-            engine: game::Game::new(game::Setup { graph, players }),
+            engine: rules.start(),
         })
     }
 
@@ -249,6 +222,7 @@ impl Game {
                 })
                 .collect(),
             players: self.players(board),
+            moves: number(self.engine.history().len()),
             status,
         }
     }
@@ -344,8 +318,8 @@ mod tests {
 
     use super::{DEFAULT_SETUP, Game, SETUP_LIMITS};
     use crate::interface::{
-        CellView, Content, End, GameView, MoveError, MoveReport, PlayResult, Player, PlayerView,
-        RestartResult, Settling, Setup, Snapshot, Status, Vertex,
+        Bounds, CellView, Content, End, GameView, MoveError, MoveReport, PlayResult, Player,
+        PlayerView, RestartResult, Settling, Setup, Snapshot, Status, Vertex,
     };
 
     // The checks below rest on the rules alone, applied to the interface's data: they do not use
@@ -552,9 +526,10 @@ mod tests {
             let mut game = Game::new().unwrap();
             let before = game.view();
             let setup = Setup { rows, cols, players };
-            let within = SETUP_LIMITS.rows.contains(rows)
-                && SETUP_LIMITS.cols.contains(cols)
-                && SETUP_LIMITS.players.contains(players);
+            let within = |Bounds { min, max }: Bounds, n: u32| (min..=max).contains(&n);
+            let within = within(SETUP_LIMITS.rows, rows)
+                && within(SETUP_LIMITS.cols, cols)
+                && within(SETUP_LIMITS.players, players);
             match game.restart(setup) {
                 RestartResult::Started { view } => {
                     prop_assert!(within);
@@ -569,7 +544,8 @@ mod tests {
         }
 
         /// Through the interface, in random games: the cells are laid out in row-major order,
-        /// with their number of neighbours as threshold; the view counts the players' chips; a
+        /// with their number of neighbours as threshold; the view counts the players' chips and
+        /// the moves made (one more after each move, none after a rejected one); a
         /// vertex is legal exactly when it is empty or the mover's, and every other vertex is
         /// rejected as another player's; every report agrees with the rules (`check_report`) and
         /// leads to the game's view; and once the game is over, every move is rejected as such.
@@ -590,6 +566,7 @@ mod tests {
             );
             let cells = u32::try_from(view.cells.len()).unwrap();
             prop_assert_eq!(cells, rows * cols);
+            prop_assert_eq!(view.moves, 0);
             let mut view = view;
             for choice in choices.iter().cycle() {
                 for (index, cell) in (0u32..).zip(&view.cells) {
@@ -628,6 +605,7 @@ mod tests {
                 };
                 check_report(&view, player, vertex, &report)?;
                 prop_assert_eq!(&report.view, &game.view());
+                prop_assert_eq!(report.view.moves, view.moves + 1);
                 view = report.view;
             }
         }

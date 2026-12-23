@@ -1,6 +1,7 @@
 <!--
   The match's controls: a new game, the setup of the next game, replaying the last move and
   skipping an animation. A new setup applies only when its game is started from the popover.
+  In an online game, leaving it takes the place of a new game and its setup.
 -->
 <script lang="ts">
   import type { Setup, SetupLimits } from "./engine";
@@ -11,19 +12,25 @@
     limits,
     animating,
     canReplay,
+    online,
     onnewgame,
     onreplay,
     onskip,
+    onleave,
   }: {
     /** The setup of the game in progress. */
     setup: Setup;
     limits: SetupLimits;
     animating: boolean;
     canReplay: boolean;
+    /** Whether this device is in an online game, or on its way to one. */
+    online: boolean;
     /** Starts a new game, with `setup` if given and otherwise the same one. */
     onnewgame: (setup?: Setup) => void;
     onreplay: () => void;
     onskip: () => void;
+    /** Leaves the online game. */
+    onleave: () => void;
   } = $props();
 
   /** The steppers of the setup popover. */
@@ -53,20 +60,38 @@
 </script>
 
 <div class="toolbar">
-  <button
-    type="button"
-    class="tool"
-    title="New game"
-    aria-label="New game"
-    onclick={() => {
-      onnewgame();
-    }}
-  >
-    <Icon name="newGame" />
-  </button>
-  <button type="button" class="tool" title="Setup" aria-label="Setup" popovertarget="setup-popover">
-    <Icon name="setup" />
-  </button>
+  {#if online}
+    <button
+      type="button"
+      class="tool"
+      title="Leave online game"
+      aria-label="Leave online game"
+      onclick={onleave}
+    >
+      <Icon name="leave" />
+    </button>
+  {:else}
+    <button
+      type="button"
+      class="tool"
+      title="New game"
+      aria-label="New game"
+      onclick={() => {
+        onnewgame();
+      }}
+    >
+      <Icon name="newGame" />
+    </button>
+    <button
+      type="button"
+      class="tool"
+      title="Setup"
+      aria-label="Setup"
+      popovertarget="setup-popover"
+    >
+      <Icon name="setup" />
+    </button>
+  {/if}
   <button
     type="button"
     class="tool"
