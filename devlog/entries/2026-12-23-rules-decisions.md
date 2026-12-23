@@ -15,6 +15,9 @@ Written into the rules in the [preamble](../../preamble.md):
   can place an orb.
 - **Chain reactions that never stop** end the game. If the chain reaction enters a loop in which
   every vertex has the same owner, that owner wins; otherwise the game is a draw.
+- **Ending early.** The game may end early once its outcome is determined, provided this is proved
+  not to change the outcome. In particular, it ends as soon as every vertex is owned by the same
+  player, even in the middle of a chain reaction, and that player wins.
 - The usual game's rule (eliminate players without orbs; end as soon as one player owns every
   orb) is to be compared with this one later.
 
@@ -48,6 +51,19 @@ and toppling moves orbs without creating or destroying any, so after $t$ turns, 
 
 Together: **every game ends in a win, for the player whose move starts a chain reaction that never
 stops, within $2m - n + 1$ turns.**
+
+### Ending early when every vertex has one owner
+
+6. **It does not change the outcome.** Suppose every vertex is red, possibly mid-reaction. Only red
+   vertices can topple, so every vertex stays red. Afterwards no vertex is empty and none belongs
+   to another player, so every other player is skipped for the rest of the game. Red keeps
+   placing, and by 2 and 5 the game ends in a win for red.
+7. **On a stable board it is the same as "at most one player can place"**: an empty vertex lets
+   everyone place, so at most one player can place exactly when every vertex has one owner.
+8. **It makes every chain reaction finite.** By 3 to 5, a chain reaction that would never stop
+   reaches a board where every vertex is the mover's after finitely many topplings, and the game
+   ends there. So the engine can run a chain reaction until the board is stable or has one owner,
+   and never needs to detect a loop. (A bound on the number of topplings is still to be found.)
 
 Point 3 also bears on the order of toppling: the colours after a chain reaction are determined by
 which vertices toppled. Whether that set depends on the order is the abelian property, which the
