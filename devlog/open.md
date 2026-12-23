@@ -2,14 +2,12 @@
 
 Back to the [index](index.md).
 
-## Rules (owner's decisions, needed before the engine)
+## Rules
 
-- **When the game ends.** The preamble ends the game when the next player cannot place an orb,
-  that is, when every vertex is owned by someone else. The commonly played version (as recalled
-  from memory, not verified) instead eliminates a player who has no orbs left after everyone has
-  had a first turn, and ends when one player is left. Which one? Note that under the preamble's
-  rule, a player who owns everything may keep toppling forever, which is a draw
-  ([decisions](entries/2026-12-23-rules-decisions.md)).
+- **Connected graphs.** Restrict the game to connected graphs with at least two vertices? See
+  [the decisions](entries/2026-12-23-rules-decisions.md#assumptions-to-confirm).
+- **The other end rule.** Compare the owner's rule with the usual game's (eliminate players
+  without orbs; end as soon as one player owns every orb): game length, who wins.
 - **Order of toppling.** The orb counts after a chain reaction do not depend on the order of
   toppling (as in the sandpile; to be proved), but the colours may. If so, the game needs a prescribed order
   (for instance in waves: all unstable vertices topple at once). The owner will decide after

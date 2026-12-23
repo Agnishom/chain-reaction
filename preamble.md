@@ -22,7 +22,7 @@ The game works as follows:
 - The game is played on a finite graph G.
 - There are L players with a distinct color each, who take turns to play.
 - Each player controls tokens of their color known as orbs.
-- Each turn consists of placing orbs on the vertices of the graph.
+- Each turn consists of placing one orb on a vertex of the graph.
 - WLOG, consider the red player. The red player can only place orbs on vertices that are either
   empty or already contain red orbs.
 - If the number of orbs on a vertex reaches its degree, it is called 'unstable'. The unstable
@@ -33,8 +33,11 @@ The game works as follows:
   - Toppling one vertex may cause another vertex to be unstable.
   - Before the next turn, a chain reaction of toppling must be carried out until no vertex is
     unstable.
-- The game stops if the next player cannot place a new orb on any vertex.
+- A player who cannot place an orb on any vertex is skipped. The game ends when no player can
+  place an orb.
 - The game is won by the player who has the maximum number of orbs when the game ends.
+- If a chain reaction never stops, the game ends. If the chain reaction enters a loop in which
+  every vertex has the same owner, that owner wins; otherwise the game is a draw.
 
 Abelian sandpile theory says that the order of toppling does not matter. Currently, I do not
 understand this, but one of my goals is to understand such properties. For now, no order of

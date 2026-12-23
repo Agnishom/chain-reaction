@@ -6,7 +6,7 @@ Open items are tracked in [open.md](open.md).
 
 ## Entries
 
-- 2026-12-23 [First decisions on the rules](entries/2026-12-23-rules-decisions.md) · [rules](#rules) [decisions](#decisions)
+- 2026-12-23 [First decisions on the rules](entries/2026-12-23-rules-decisions.md) · [rules](#rules) [decisions](#decisions) [theory](#theory)
 - 2026-12-23 [Project setup](entries/2026-12-23-project-setup.md) · [setup](#setup) [nix](#nix) [decisions](#decisions)
 
 ## Tags
@@ -27,3 +27,7 @@ Open items are tracked in [open.md](open.md).
 ### setup
 
 - 2026-12-23 [Project setup](entries/2026-12-23-project-setup.md)
+
+### theory
+
+- 2026-12-23 [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
