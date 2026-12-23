@@ -23,6 +23,8 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-23 [Hot-seat play: the engine's rules, the WebAssembly interface and the board UI](entries/2026-12-23-hotseat-slice.md) · [engine](#engine) [web](#web) [testing](#testing)
 - 2026-12-23 [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md) · [rules](#rules) [decisions](#decisions) [theory](#theory) [web](#web)
 - 2026-12-23 [End rules on the start screen: decisions](entries/2026-12-23-end-rules-choice.md) · [rules](#rules) [web](#web) [decisions](#decisions)
+- 2026-12-23 [A commit checklist, enforced by a hook](entries/2026-12-23-commit-checklist.md) · [process](#process) [decisions](#decisions)
+- 2026-12-23 [Random and hexagonal boards, and end rules, are in](entries/2026-12-23-boards-and-end-rules.md) · [engine](#engine) [web](#web) [rules](#rules) [progress](#progress)
 
 ## Tags
 
@@ -38,6 +40,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-23 [Public iroh relays](entries/2026-12-23-iroh-relays.md)
 - 2026-12-23 [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 - 2026-12-23 [End rules on the start screen: decisions](entries/2026-12-23-end-rules-choice.md)
+- 2026-12-23 [A commit checklist, enforced by a hook](entries/2026-12-23-commit-checklist.md)
 
 ### devlog
 
@@ -48,6 +51,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 - 2026-12-23 [Random and hexagonal boards: decisions](entries/2026-12-23-random-boards.md)
 - 2026-12-23 [Hot-seat play: the engine's rules, the WebAssembly interface and the board UI](entries/2026-12-23-hotseat-slice.md)
+- 2026-12-23 [Random and hexagonal boards, and end rules, are in](entries/2026-12-23-boards-and-end-rules.md)
 
 ### lean
 
@@ -73,11 +77,13 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 ### process
 
 - 2026-12-23 [The plan as a dependency graph](entries/2026-12-23-plan-graph.md)
+- 2026-12-23 [A commit checklist, enforced by a hook](entries/2026-12-23-commit-checklist.md)
 
 ### progress
 
 - 2026-12-23 [The start screen is in](entries/2026-12-23-start-screen-built.md)
 - 2026-12-23 [Online play works in the browser](entries/2026-12-23-online-slice.md)
+- 2026-12-23 [Random and hexagonal boards, and end rules, are in](entries/2026-12-23-boards-and-end-rules.md)
 
 ### review
 
@@ -88,6 +94,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-23 [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
 - 2026-12-23 [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 - 2026-12-23 [End rules on the start screen: decisions](entries/2026-12-23-end-rules-choice.md)
+- 2026-12-23 [Random and hexagonal boards, and end rules, are in](entries/2026-12-23-boards-and-end-rules.md)
 
 ### setup
 
@@ -114,3 +121,4 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-23 [Hot-seat play: the engine's rules, the WebAssembly interface and the board UI](entries/2026-12-23-hotseat-slice.md)
 - 2026-12-23 [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 - 2026-12-23 [End rules on the start screen: decisions](entries/2026-12-23-end-rules-choice.md)
+- 2026-12-23 [Random and hexagonal boards, and end rules, are in](entries/2026-12-23-boards-and-end-rules.md)

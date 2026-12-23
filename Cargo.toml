@@ -24,6 +24,9 @@ wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 proptest = "1"
+# The seeded generator of random boards, and the shuffle; no randomness from the system.
+rand = { version = "0.10", default-features = false }
+rand_pcg = "0.10"
 postcard = { version = "1", default-features = false, features = ["alloc"] }
 serde = { version = "1", features = ["derive"] }
 tsify = { version = "0.5", default-features = false, features = ["js"] }

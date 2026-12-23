@@ -300,6 +300,8 @@ dependencies = [
  "chain-reaction-engine",
  "postcard",
  "proptest",
+ "rand",
+ "rand_pcg",
  "serde",
 ]
 

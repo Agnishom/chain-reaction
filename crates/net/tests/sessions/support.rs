@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use chain_reaction_net::guest::{ConnectionStatus, GuestSession, GuestUpdate};
 use chain_reaction_net::host::{HostSession, HostUpdate};
-use chain_reaction_protocol::grid::{Rules, Setup, Vertex};
+use chain_reaction_protocol::grid::{Board, EndRule, Rules, Setup, Vertex};
 use chain_reaction_protocol::host::HostSeat;
 use chain_reaction_protocol::message::{ALPN, SeatView};
 use chain_reaction_protocol::record::{Record, Replica};
@@ -41,12 +41,14 @@ pub async fn endpoint(key: SecretKey) -> Endpoint {
         .unwrap()
 }
 
-/// Rules of a game with `players` players on a 3 × 3 grid.
+/// Rules of a game with `players` players on a 3 × 3 classic grid, won by the most chips.
 pub fn rules(players: u32) -> Rules {
     Rules::new(Setup {
         rows: 3,
         cols: 3,
         players,
+        board: Board::Classic,
+        end_rule: EndRule::MostChips,
     })
     .unwrap()
 }
@@ -57,7 +59,7 @@ pub fn choose(replica: &Replica) -> Vertex {
     let legal: Vec<Vertex> = replica
         .game()
         .legal_moves()
-        .map(|cell| rules.vertex(cell))
+        .map(|cell| rules.vertex(cell).unwrap())
         .collect();
     legal[usize::try_from(replica.ply()).unwrap() * 7 % legal.len()]
 }

@@ -3,7 +3,7 @@
 
 use std::fmt::Debug;
 
-use chain_reaction_protocol::grid::{LIMITS, Setup, Vertex};
+use chain_reaction_protocol::grid::{Board, EndRule, Hole, LIMITS, Setup, Vertex};
 use chain_reaction_protocol::message::{
     CodecError, Hello, MAX_FRAME, Rejection, SeatView, ToGuest, ToHost, VERSION, decode, encode,
 };
@@ -13,25 +13,24 @@ use proptest::prelude::*;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::support::{any_setups, longest};
+
 fn vertices() -> impl Strategy<Value = Vertex> {
     any::<u32>().prop_map(Vertex)
 }
 
 fn records() -> impl Strategy<Value = Record> {
-    (
-        any::<u32>(),
-        any::<u32>(),
-        any::<u32>(),
-        vec(vertices(), 0..64),
-    )
-        .prop_map(|(rows, cols, players, moves)| Record {
-            setup: Setup {
-                rows,
-                cols,
-                players,
-            },
-            moves,
-        })
+    let setups = prop_oneof![
+        any_setups(),
+        (any::<u32>(), any::<u32>(), any::<u32>()).prop_map(|(rows, cols, players)| Setup {
+            rows,
+            cols,
+            players,
+            board: Board::Classic,
+            end_rule: EndRule::Elimination,
+        }),
+    ];
+    (setups, vec(vertices(), 0..64)).prop_map(|(setup, moves)| Record { setup, moves })
 }
 
 fn seat_views() -> impl Strategy<Value = SeatView> {
@@ -117,18 +116,24 @@ proptest! {
 /// version as a variable-length integer.
 #[test]
 fn the_encoding_of_hello_is_fixed() {
-    assert_eq!(encode(&Hello { version: VERSION }).unwrap(), [1]);
+    assert_eq!(encode(&Hello { version: 1 }).unwrap(), [1]);
+    assert_eq!(
+        encode(&Hello { version: VERSION }).unwrap(),
+        [u8::try_from(VERSION).unwrap()]
+    );
     assert_eq!(encode(&Hello { version: 300 }).unwrap(), [0xac, 0x02]);
 }
 
-/// The largest state, on the largest grid with the most players, with the longest history a game
-/// can have (`2m − n + 1` moves, at the largest vertex), fits in a frame, and frames larger than
-/// [`MAX_FRAME`] are refused.
+/// The largest state fits in a frame, and frames larger than [`MAX_FRAME`] are refused. The state
+/// bounds every real one: the most players, a hole at every cell of the largest grid, the largest
+/// horizon, and the longest history a game can have on a board of that size, at the largest
+/// vertex. The longest game has `2m − n + 1` moves; a hole of degree `d` takes `2d − 1` from it,
+/// so the longest is on a full board.
 #[test]
 fn the_largest_state_fits_in_a_frame() {
     let (rows, cols) = (LIMITS.rows.max, LIMITS.cols.max);
     let vertices = rows * cols;
-    let edges = rows * (cols - 1) + cols * (rows - 1);
+    let history = longest(rows, cols, &Board::Classic).max(longest(rows, cols, &Board::Hexagon));
     let state = ToGuest::State {
         seats: vec![
             SeatView::Guest { connected: true };
@@ -139,8 +144,10 @@ fn the_largest_state_fits_in_a_frame() {
                 rows,
                 cols,
                 players: LIMITS.players.max,
+                board: Board::Holes((0..vertices).map(Hole).collect()),
+                end_rule: EndRule::FixedHorizon { moves: u32::MAX },
             },
-            moves: vec![Vertex(vertices - 1); usize::try_from(2 * edges - vertices + 1).unwrap()],
+            moves: vec![Vertex(vertices - 1); usize::try_from(history).unwrap()],
         },
     };
     let bytes = encode(&state).unwrap();

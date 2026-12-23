@@ -1,21 +1,8 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import type { Setup, SetupLimits } from "./engine";
 import { keepSetup, keptSetupText } from "./kept-setup";
 import { parseSetup } from "./setup";
-
-const DEFAULTS: Setup = { rows: 9, cols: 6, players: 2 };
-const LIMITS: SetupLimits = {
-  rows: { min: 2, max: 12 },
-  cols: { min: 2, max: 12 },
-  players: { min: 2, max: 6 },
-};
-
-const arbitrarySetup: fc.Arbitrary<Setup> = fc.record({
-  rows: fc.integer(LIMITS.rows),
-  cols: fc.integer(LIMITS.cols),
-  players: fc.integer(LIMITS.players),
-});
+import { BOARDS, DEFAULTS, LIMITS, arbitrarySetup } from "./setup.test-support";
 
 /** A storage in memory, whose operations throw as asked. */
 function memory(options: { readonly reads?: boolean; readonly writes?: boolean } = {}) {
@@ -54,6 +41,7 @@ describe("the kept setup", () => {
             keptSetupText(() => storage),
             DEFAULTS,
             LIMITS,
+            BOARDS,
           ),
         ).toEqual(setups.at(-1));
       }),
@@ -80,10 +68,11 @@ describe("the kept setup", () => {
               keptSetupText(() => storage),
               DEFAULTS,
               LIMITS,
+              BOARDS,
             ),
           ).toEqual(DEFAULTS);
         }
-        expect(parseSetup(keptSetupText(unreachable), DEFAULTS, LIMITS)).toEqual(DEFAULTS);
+        expect(parseSetup(keptSetupText(unreachable), DEFAULTS, LIMITS, BOARDS)).toEqual(DEFAULTS);
       }),
     );
   });
@@ -96,6 +85,7 @@ describe("the kept setup", () => {
         keptSetupText(() => storage),
         DEFAULTS,
         LIMITS,
+        BOARDS,
       ),
     ).toEqual({
       ...DEFAULTS,

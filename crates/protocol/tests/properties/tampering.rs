@@ -11,7 +11,7 @@ use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::sample::Index;
 
-use crate::support::{choices, illegal, random_game, rules, vertex_count};
+use crate::support::{any_setups, choices, illegal, random_game, rules, setups, vertex_count};
 
 /// An honest game, the number of its moves a guest has seen, and the seats as the guest sees
 /// them.
@@ -28,7 +28,7 @@ impl Scenario {
         ToGuest::State {
             seats: self.seats.clone(),
             record: Record {
-                setup: self.record.setup,
+                setup: self.record.setup.clone(),
                 moves: self.record.moves[..moves].to_vec(),
             },
         }
@@ -39,7 +39,7 @@ impl Scenario {
         ToGuest::State {
             seats: self.seats.clone(),
             record: Record {
-                setup: self.record.setup,
+                setup: self.record.setup.clone(),
                 moves,
             },
         }
@@ -116,15 +116,20 @@ proptest! {
         scenario.still_accepts(&guest)?;
     }
 
-    /// Another setup, within the limits or not, with the same moves.
+    /// Another setup, within the limits or not, of any board and end rule, with the same moves:
+    /// a whole other setup, or the same with only another board, or only another end rule.
     #[test]
     fn another_setup_is_rejected(
         scenario in scenarios(),
-        rows in LIMITS.rows.min - 1..=LIMITS.rows.max + 1,
-        cols in LIMITS.cols.min - 1..=LIMITS.cols.max + 1,
-        players in LIMITS.players.min - 1..=LIMITS.players.max + 1,
+        other in prop_oneof![any_setups(), setups()],
+        change in 0usize..3,
     ) {
-        let setup = Setup { rows, cols, players };
+        let honest = scenario.record.setup.clone();
+        let setup = match change {
+            0 => other,
+            1 => Setup { board: other.board, ..honest },
+            _ => Setup { end_rule: other.end_rule, ..honest },
+        };
         prop_assume!(setup != scenario.record.setup);
         let guest = scenario.guest();
         let tampered = ToGuest::State {
@@ -187,7 +192,7 @@ proptest! {
         );
         let outside = ToGuest::State {
             seats: scenario.seats.clone(),
-            record: Record { setup: Setup { rows, ..scenario.record.setup }, moves: Vec::new() },
+            record: Record { setup: Setup { rows, ..scenario.record.setup.clone() }, moves: Vec::new() },
         };
         prop_assert!(matches!(Guest::new().receive(outside), Err(Problem::Record(RecordError::Setup(_)))));
         let scenario = Scenario { seen: 0, ..scenario };
@@ -280,7 +285,7 @@ proptest! {
     ) {
         let lobby = |seats: Vec<SeatView>| ToGuest::State {
             seats,
-            record: Record { setup: scenario.record.setup, moves: Vec::new() },
+            record: Record { setup: scenario.record.setup.clone(), moves: Vec::new() },
         };
         let mut seats = scenario.seats.clone();
         let you = seats.iter().position(|&seat| seat == SeatView::You).unwrap();
@@ -297,13 +302,13 @@ proptest! {
 
 /// The rules of a scenario's game.
 fn rules_of(scenario: &Scenario) -> Rules {
-    Rules::new(scenario.record.setup).unwrap()
+    Rules::new(scenario.record.setup.clone()).unwrap()
 }
 
 /// The scenario's game after its first `moves` moves.
 fn prefix(scenario: &Scenario, moves: usize) -> Replica {
     Replica::from_record(&Record {
-        setup: scenario.record.setup,
+        setup: scenario.record.setup.clone(),
         moves: scenario.record.moves[..moves].to_vec(),
     })
     .unwrap()

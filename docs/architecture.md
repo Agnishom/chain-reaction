@@ -1,0 +1,763 @@
+# Architecture
+
+_Kept current with the code: a commit that changes anything described here updates this document
+in the same commit._
+
+This document describes the web app as built, from the rules engine to the user interface, for an
+engineer new to the project. It states what each layer is responsible for, where its invariants are
+enforced and tested, and how a move travels through the layers. The aims and principles behind it
+are in the [preamble](../preamble.md); the terms (chip, configuration, threshold, unstable, firing,
+stabilization, odometer, owner, capture, move) are those of the [glossary](glossary.md). A few more
+terms of the engine (wave, endless, settling, skipped, out) are defined
+[below](#terms-of-the-engine). Decisions and their reasons are in the design notes
+([links below](#further-reading)), not here. The everyday commands (install, test, build, serve)
+are in the [README](../README.md).
+
+## Layers
+
+```text
+          theory/ (Lean 4 + Mathlib)        justifies, in doc comments
+                       ┆
+  crates/engine ───────┘   pure rules: graphs, players, boards, stabilization, games
+        │
+  crates/protocol          pure wire data: setups, boards, records, messages, host and guest machines
+        │
+  crates/net               iroh transport: frames, handshake, sessions, reconnection
+        │
+  crates/wasm              WebAssembly bindings: Game handle, NetHost, NetGuest, generated types
+        │
+  web/                     Svelte UI: modes of play, match loop, board, animation
+```
+
+Each layer depends only on the layers above it. `crates/wasm` depends on the engine, the protocol
+and net; the web UI reaches all of them only through the bindings. The workspace
+([Cargo.toml](../Cargo.toml), `[workspace.lints]`) forbids `unsafe_code` in every member (the four
+crates under `crates/` also say `#![forbid(unsafe_code)]`; the devlog tool in `tools/devlog` relies
+on the workspace lint alone), and denies warnings, `missing_docs`, Clippy's pedantic group,
+`wildcard_enum_match_arm`, `unwrap_used`, `expect_used`, `panic` and `indexing_slicing`.
+[clippy.toml](../clippy.toml) allows unwrapping, `expect`, `panic` and indexing in tests, where
+they are assertions.
+
+Two numberings recur, and must not be confused:
+
+- A **vertex** of the protocol and the interface (`Vertex(u32)`) is the position of a cell among the
+  cells of the board, in row-major order, holes skipped.
+- A **hole** (`Hole(u32)`) is `row · cols + col` over the full `rows × cols` rectangle.
+
+A hole earlier in the rectangle shifts the vertex numbers of later cells, not their hole numbers. In
+TypeScript both are `number`. In the engine the vertex type of a grid is `Cell`.
+
+## Engine
+
+[crates/engine](../crates/engine/src/lib.rs) (`chain-reaction-engine`) holds the rules. It is pure
+and deterministic: no I/O, no randomness, no runtime dependencies. All sets and maps are `BTreeSet`
+and `BTreeMap`, traversed in the order of the vertex type, which exists for determinism only.
+
+| Module                                                     | Responsibility                                                                                               |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| [graph.rs](../crates/engine/src/graph.rs)                  | `trait Graph` and its implementations; `Cell`; `ConnectedGraph`                                              |
+| [player.rs](../crates/engine/src/player.rs)                | `Players` (the number of players, at least 2) and `Player` (one of them, from 0 in turn order)               |
+| [board.rs](../crates/engine/src/board.rs)                  | `Board`, `Stack`, `Content`, and the typestates `Stable` and `Placed`                                        |
+| [stabilization.rs](../crates/engine/src/stabilization.rs) | stabilization in waves, the exact test for an endless stabilization, `Wave`, `Stabilization`, `Settling`     |
+| [game.rs](../crates/engine/src/game.rs)                    | `EndRule`, `Setup`, `Game` (setup and history, with derived `Status`), `End`, `Outcome`, `MoveReport`, `longest_game` |
+
+### Terms of the engine
+
+These are defined in the module docs of [stabilization.rs](../crates/engine/src/stabilization.rs)
+and [game.rs](../crates/engine/src/game.rs), and used throughout the code and this document.
+
+- A **wave** fires every vertex that is unstable at its start, each exactly once.
+- A stabilization is **endless** when it never ends; the theory says it _diverges_. A move whose
+  stabilization ends is called _stabilizing_ here.
+- The **settling** of a stabilization is how it ends: `Settling::Stable(board)` or
+  `Settling::Endless(board)`.
+- A player is **skipped** when the turn passes over them because they cannot add a chip anywhere
+  (every vertex holds another player's chips). They stay in the game.
+- A player is **out** under Elimination only: they have moved and own no chips. A player who is out
+  never moves again.
+
+### Graphs
+
+`trait Graph` has an associated `Vertex: Copy + Ord + Debug`, `vertices`, `neighbours`, and
+defaults `degree` (the number of neighbours, which is the threshold) and `contains`. Its laws
+(symmetry, irreflexivity, closure, no repeated neighbours, containment, degree) are written on the
+trait. The implementations are:
+
+- `Grid`: the square grid, 4 directions.
+- `HexGrid`: offset coordinates, odd rows shifted right by half a cell. A cell touches its left and
+  right neighbours in its row. In an adjacent row, a cell of an even row touches the columns `c − 1`
+  and `c`, and a cell of an odd row the columns `c` and `c + 1`. An interior cell has 6 neighbours;
+  a corner has 2 or 3.
+- `Induced<G>`: the subgraph induced by a set of kept vertices (a grid with holes; Mathlib's
+  `SimpleGraph.induce`). `Induced::new(graph, kept)` is checked and fails with `NotAVertex`, naming
+  the least kept value that is not a vertex. `Induced::without(graph, removed)` is unchecked and
+  ignores values that are not vertices. A degree, and so a threshold, counts only kept neighbours,
+  so a cell next to a hole fires sooner.
+- `AdjacencyGraph`: vertices `Node(0..n)` from a list of edges, used by tests. `AdjacencyGraph::new`
+  fails with `EdgeError::{SelfLoop, OutOfRange}`.
+
+`Grid` and `HexGrid` share `Cell`, so the types do not tell a square cell from a hexagonal one.
+`Cell` has private fields, `row()` and `col()`; only `Grid::cell` and `HexGrid::cell` create one,
+so it is in bounds for the grid that made it. Cells are ordered row-major.
+
+`ConnectedGraph<G>` is a smart constructor: `ConnectedGraph::new` checks once, by depth-first
+search, that the graph has at least 2 vertices (else `GraphError::TooFewVertices`) and is connected
+(else `GraphError::Disconnected`). Everything the rules do takes a `&ConnectedGraph<G>`, so every
+degree is at least 1 and the empty board is stable.
+
+### Players
+
+`Players::new(count: u8)` fails with `PlayersError::TooFew` below 2. The engine sets no upper
+limit; the limit of 6 is the protocol's (`LIMITS`, checked by `Rules::new`). Turn order comes from
+`first()`, `all()`, `next(player)` (the next one, cyclically; it gives the Misère winner) and
+`after(mover)` (every player after the mover in turn order, the mover last), which gives the next
+player and the skipped ones.
+
+### Boards and typestates
+
+`Board<V>` stores only nonempty vertices, as `BTreeMap<V, Stack>` with
+`Stack { owner, chips: NonZeroUsize }`: an owned vertex with no chips, or chips with no owner, is
+unrepresentable. A board does not know its graph. It is read through `content(v)` (a `Content`,
+`Empty` or `Owned(Stack)`), `stacks()`, `total()` and `chips_of(player)`. Chip counts saturate at
+`usize::MAX`, which no game reaches because of the turn bound.
+
+`Stable<V>` is a board with no unstable vertex, and `Placed<V>` a stable board with one chip just
+added, carrying the mover and the vertex. Only a `Placed` can be stabilized. The constructors and
+operations are crate-private (`pub(crate)`): `Stable::empty`, `Board::stability(graph)`,
+`Stable::add_chip` (which validates a move: a vertex of the graph, empty or the mover's) and
+`Stable::legal_moves`. Outside the crate, the only way to make a move is `Game::play`, and the only
+`Stable` values a caller can get are those a game hands out: in `Status::ToMove`, and in the
+`Settling::Stable` of a move's report.
+
+### Stabilization
+
+`stabilize` (crate-private) repeats: if the board is stable, stop with `Settling::Stable`;
+otherwise fire a wave (`fire_wave`, in closed form: what each vertex keeps plus one chip per firing
+neighbour) and add its fired vertices to the set fired so far; once every vertex of the graph has
+fired in this stabilization, stop with `Settling::Endless(board)`, the board after that wave (not
+stable). Every vertex that receives a chip is given the mover as owner. This equals copying the
+firing vertex's owner only because the move started from a stable board, which the `Placed`
+typestate guarantees. A capture (`Wave::captured`) is an owner change from one player to another;
+empty to owned is not one.
+
+The result is a `Stabilization`, read through `waves()` (empty if the placed board was already
+stable) and `settling()`. Each `Wave` has `fired()` (never empty), `captured()` and `after()` (the
+board after it).
+
+The loop has no fuel. Its exactness and termination rest on theorems (see [Theory](#theory)). The
+last column says where the engine's doc comments cite each one; the others stand behind the cited
+ones.
+
+| Claim                                                                    | Lean                                                                            | Cited in         |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | ---------------- |
+| a wave is a legal sequence of firings, and equals them in any order      | `legal_of_nodup`, `fireAll_eq_wave` (Waves.lean)                                | —                |
+| iterated waves are a legal firing sequence                               | `legal_sequenceOfWaves` (Waves.lean)                                            | stabilization.rs |
+| "every vertex has fired" holds exactly when the stabilization is endless | `Stabilizes.exists_not_mem`, `diverges_iff_exists_legal_forall_mem` (Divergence.lean) | stabilization.rs |
+| waves until stable or all fired terminate on a connected graph           | `exists_runWavesUntilAllFired` (Waves.lean)                                     | stabilization.rs |
+| receivers become the mover's after a move from a stable board            | `Board.owner_eq_of_unstable` (Owners.lean)                                      | stabilization.rs |
+| the final board, owners included, does not depend on the order of firing | `Board.play_eq_of_isMove` (Owners.lean)                                         | stabilization.rs |
+| the odometer does not depend on the order of firing                      | `Stabilizes.perm` (Abelian.lean)                                                | —                |
+| after an endless move, every chip on the board is the mover's            | `Board.eventually_owner_eq` (Owners.lean)                                       | —                |
+| a stable board holds at most 2m − n chips                                | `total_add_card_le_of_stable` (TurnBound.lean)                                  | —                |
+| at most 2m − n moves of a game stabilize                                 | `Board.Plays.length_add_card_le` (Game.lean)                                    | game.rs          |
+| after 2m − n moves, every next move is endless                           | `Board.Plays.diverges_addChip` (Game.lean)                                      | game.rs          |
+
+Together the last two give `longest_game` = 2m − n + 1: at most 2m − n stabilizing moves, then one
+endless move. `Board.eventually_owner_eq` is the theory behind the mover winning an endless move.
+
+### Games
+
+`EndRule` is `Elimination` (the default), `MostChips`, `OneOwner`, `FixedHorizon { moves }` or
+`Misere`; the rules are defined in [end-rules.md](design/end-rules.md). `longest_game(graph)` is
+the sum of the degrees − n + 1 (at least 1). `Setup::new(graph, players, end_rule)` fails with
+`SetupError::MisereNeedsTwoPlayers` unless there are exactly 2 players under Misère,
+`OneOwnerNeedsThreePlayers` with fewer than 3 under One owner, and
+`HorizonOutOfRange { longest }` for a horizon outside `1..=longest_game`.
+
+`Game<G: Graph + Clone>` has private fields and is built only by `Game::new`, `Game::play` and
+`Game::replay`, so its status, the players who have moved and the players who are out are always
+what its history leads to. It is read through `setup()`, `history()`, `status()`, `board()`,
+`out()` and `legal_moves()`. The protocol uses it as `Game<BoardGraph>`. `Status` is
+`ToMove { player, position: Stable }` or `Over { end, board }`, where `board` is the final board,
+which is not stable after an endless move.
+
+`End` says why the game ended and who won. `Outcome` is `Won(player)` or `Drawn`.
+
+| End                               | When                                                         | Result                           |
+| --------------------------------- | ------------------------------------------------------------ | -------------------------------- |
+| `Endless { winner, mover }`       | the last move is endless, under any rule                     | the mover; the other under Misère |
+| `Eliminated { winner }`           | Elimination: one player is left                              | that player                      |
+| `OneOwner { winner }`             | One owner: all have moved, and one player owns every chip    | that player                      |
+| `Horizon { outcome }`             | Fixed horizon: the `h`-th move stabilized                    | most chips, drawn on a tie       |
+| `NoOneCanPlace { outcome }`       | nobody who is not out can add a chip                         | most chips, drawn on a tie       |
+
+Most chips and Misère have no end of their own: only an endless move or `NoOneCanPlace` ends them.
+`Game::play(v)` is a functional update, whose steps apply in order:
+
+1. `Status::ToMove { player, position }` gives the mover, else `MoveError::GameOver`.
+2. `Stable::add_chip` gives a `Placed`, or `MoveError::NotAVertex` /
+   `OccupiedByOther { owner }`.
+3. `stabilize`.
+4. `Endless`: the game is over with `End::Endless { winner, mover }`; the winner is the mover, or
+   `players.next(mover)` under Misère. Nobody is put out. This step comes first, so an endless
+   `h`-th move under Fixed horizon ends as `Endless`, won by its mover, not as `Horizon`.
+5. `Stable`: under Elimination, players who have moved and own no chips are out, and one left ends
+   the game; under One owner, the game ends once all have moved and one player owns every chip;
+   under Fixed horizon, it ends after `h` moves. Otherwise the next player in turn order who is not
+   out and has a legal move is to move; those passed over are reported as skipped. If nobody can
+   place, the game ends with `End::NoOneCanPlace` (never observed; the theorem is
+   [open](../devlog/items/thm-someone-can-place.md)).
+
+Only Elimination puts players out, and a player who has not moved is never out: one skipped before
+their first move stays in. Under the other rules a player with no chips may add one again at an
+empty vertex. The mover always owns a chip after a stabilizing move (the one added, or one sent by
+the last wave), so the mover is never out and the next turn is well defined. Only the mover's chips
+move during a stabilization, so the other players' counts can only fall: whether a player is put
+out during the stabilization or after it makes no difference.
+
+`play` returns the new `Game` and a `MoveReport`, read through `mover()`, `vertex()`, `placed()`
+(the board just after the chip was added), `stabilization()` (the waves, for animation),
+`eliminated()` (empty except under Elimination) and `skipped()` (empty when the game is over).
+`Game::replay(setup, moves)` folds `play` and fails with `ReplayError { index, error }` at the
+first illegal move.
+
+## Theory
+
+[theory/](../theory/ChainReaction.lean) is a Lean 4 + Mathlib theory of the same rules on any finite
+`SimpleGraph`, checked with warnings as errors. Modules: `Graph` (the square grid), `Firing`,
+`TurnBound`, `Abelian`, `Divergence`, `Waves`, `Owners` (boards with owners, moves), `Game`
+(sequences of moves), `Counterexamples`. The engine's doc comments cite some of the theorems of the
+[table above](#stabilization), as its last column says.
+
+The theory and the engine model the rules differently in places:
+
+- Lean's waves ([Waves.lean](../theory/ChainReaction/Waves.lean)) work on chip configurations only;
+  owners are added separately, by `Board.owner_fireAll_addChip`
+  ([Owners.lean](../theory/ChainReaction/Owners.lean)), which gives the owners during a move in
+  closed form.
+- Lean's `runWavesUntilAllFired` takes fuel; the engine's loop has none, and
+  `exists_runWavesUntilAllFired` is why it needs none.
+- Lean says _diverges_ where the engine says _endless_.
+- `Board.Plays` ([Game.lean](../theory/ChainReaction/Game.lean)) is a sequence of legal moves by any
+  players in any order: it has no turn order and no end rule, and the theory formalizes no winner.
+  The [game.rs](../crates/engine/src/game.rs) module doc explains why its bounds still hold under
+  every end rule: each rule only skips players or ends the game earlier.
+
+[Counterexamples.lean](../theory/ChainReaction/Counterexamples.lean) refutes two rules that seemed
+natural for ending a game, and so bears on the end-rule design: "a loop in which every vertex has
+one owner wins for that owner" fails on K₂ (the 1 × 2 grid), where the first move is endless but
+one vertex is always empty; and "once every vertex has the same owner, the game is over" fails on
+the 3 × 3 grid, where another player can place again and go on to win.
+
+The theory has no hexagonal grid, no induced subgraph, no turn order and no end rule; its theorems
+hold for any finite connected graph, so they cover every board. But nothing formally links the
+engine's adjacency to a Lean graph: not `Grid` to Lean's `grid` (`pathGraph m □ pathGraph n` on
+`Fin m × Fin n`, in [Graph.lean](../theory/ChainReaction/Graph.lean)), which agree by inspection
+only, and not `HexGrid` or `Induced`, which have no Lean counterpart. There is no differential test
+between the Lean definitions and the engine yet
+([theory-vs-engine](../devlog/items/theory-vs-engine.md)).
+
+## Protocol
+
+[crates/protocol](../crates/protocol/src/lib.rs) (`chain-reaction-protocol`) is pure and sans-IO:
+plain wire data, the one path by which it becomes trusted, and the host and guest state machines,
+which take events and return messages to send. It depends on the engine, serde, postcard, rand and
+rand_pcg.
+
+| Module                                          | Responsibility                                                                                                   |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| [grid.rs](../crates/protocol/src/grid.rs)       | `Setup`, `Board`, `EndRule` as wire data; `LIMITS`; `board_graph`; `BoardGraph`, `Tiling`; `Rules` (the checked setup); `SetupError` |
+| [random.rs](../crates/protocol/src/random.rs)   | `random_board(rows, cols, seed)`, and its parts: `orbits`, `fair`, `search`, `hole_bounds` and constants         |
+| [record.rs](../crates/protocol/src/record.rs)   | `Record` (setup and moves) and `Replica` (a game every move of which was played)                                 |
+| [message.rs](../crates/protocol/src/message.rs) | `Hello`, `ToHost`, `ToGuest`, `VERSION`, `ALPN`, `MAX_FRAME`, the postcard codec                                 |
+| [host.rs](../crates/protocol/src/host.rs)       | `Host<P>`: seats guests, orders all moves, broadcasts the record                                                 |
+| [guest.rs](../crates/protocol/src/guest.rs)     | `Guest`: checks every state it receives, proposes moves                                                          |
+
+**Setups.** `Setup { rows, cols, players, board, end_rule }` is unchecked data; `Board` is `Classic`,
+`Holes(Vec<Hole>)` (holes in increasing order) or `Hexagon`. `Rules::new(setup)` is the only check,
+shared by hot-seat and online play. It runs `board_graph(rows, cols, &board)` first, which is also
+used by random.rs and the tests. In order it rejects: rows and columns outside `LIMITS` (2..=12
+each), holes out of order (duplicates included), holes outside the rectangle, fewer than 2 cells, a
+disconnected board, players outside 2..=6, and the end-rule errors of `game::Setup::new`. It builds
+`BoardGraph::{Classic(Grid), Holes(Induced<Grid>), Hexagon(HexGrid)}`, which implements `Graph` by
+delegating to its variant (a board with holes is built by `Induced::without`, once its holes are
+checked), and tells its `Tiling` (`Square` or `Hexagonal`) by `tiling()`. `Rules` caches the cells in row-major order so that
+`Rules::cell(Vertex)` and `Rules::vertex(Cell)` (binary search) are inverse; it also gives
+`setup()`, `engine()` (the engine's setup), `cells()`, `player(index)`, `player_count()` and
+`start()` (a new engine game). `Board::Holes(vec![])` is a full square grid but not equal to
+`Board::Classic`.
+
+**Records and replicas.** `Replica` has private fields and is built only by `Replica::new`,
+`from_record`, `play` (persistent) and `extend`, each of which plays every move through the engine:
+a replica's history is legal by construction. `extend(record)` rejects, in order, another setup
+(`OtherSetup`), a shorter history (`Shorter`), a changed move (`Rewritten { index }`), and an illegal
+new move (`Illegal { index, error }`).
+
+**Messages.** Each side first sends `Hello { version }`, whose encoding never changes. Any other
+change to the wire bumps `VERSION` (now 2: the setup carries the board and the end rule)
+[`protocol-version` tag in message.rs](../crates/protocol/src/message.rs). Then frames carry
+`ToHost::{Join, Move { ply, vertex }}` and `ToGuest::{State { seats, record }, Full, Rejected { ply,
+vertex, reason }}`. `decode` never panics, rejects trailing bytes (`Malformed`) and inputs over
+`MAX_FRAME` = 64 KiB (`TooLarge`); the largest possible state fits.
+
+**Host.** `Host<P>` (generic over the peer identity) holds a `Replica` and one `HostSeat` per player
+(`Here`, `Open`, `Guest { peer, connected }`). `Host::new(rules, &[SeatChoice])`, one
+`SeatChoice::{Here, Open}` per player, creates the lobby, or fails with `HostError::SeatCount`; a
+host with no open seat has already started. Its events are `receive(peer, ToHost)` and
+`leave(peer)`, which return a new `Host` and a list of `Effect`s (`Send`, `Close`), and
+`play(vertex)` (a move from a `Here` seat), which returns `Result<(Host, Vec<Effect>), Rejection>`.
+The invariants, stated in the module doc: one seat per player, in turn order; a peer holds at most
+one seat; the game has started exactly when no seat is open; there are no moves before the start,
+and no seat opens again after it; a guest's seat is marked disconnected only after the start
+(before it, a leaving guest gives up the seat, which opens again); once started, every seat keeps
+its holder. The doc of `Host::receive` adds that a join never changes another peer's seat.
+
+A move is rejected in the order `NotStarted`, `NotYourTurn`, `Stale` (wrong ply, for a guest's
+move only: `Host::play` is never `Stale`), `Illegal`. Once the game is over nobody is to move, so
+the turn check passes and a move is rejected as `Illegal(GameOver)`, or as `Stale`. After a change
+of the seats or the record, the host sends every connected guest a `State` with the whole record
+and the seats as that guest sees them (`Host`, `You`, `Guest { connected }`, `Open`). A `Join` that
+changes nothing (a reconnection before the host noticed the loss) sends a `State` to the joiner
+alone, so that one peer cannot flood the others. A `Join` with no seat to take gives `Send(Full)`
+and `Close`.
+
+**Guest.** `Guest` is `Waiting` or `Joined(Box<Table>)`. A first `State` must pass
+`Replica::from_record`, a later one `Replica::extend`; then the seats are checked, in the order of
+`SeatsError`: one seat per player (`Count`), exactly one `You` (`NoneYours`, `SeveralYours`), no
+open seat once a move exists (`OpenWithMoves`), and, once the game has started, no seat open again
+(`Reopened`) and the guest's own seat where it was (`Moved { was, now }`). The guest cannot check
+that other seats keep their holders, since `SeatView::Guest { connected }` carries no identity. A
+failing state is returned as a `Problem` (`Record`, `Divergence` or `Seats`) and changes nothing.
+`receive` returns an `Update`: `State { new_moves }`, `Full` or `Rejected { ply, vertex, reason }`.
+`propose(vertex)` checks the move by a trial play and returns `ToHost::Move { ply, vertex }`, or a
+`ProposeError` in the order `Waiting`, `NotStarted`, `NotYourTurn`, `Illegal`; the guest adopts the
+move only when a later `State` contains it.
+
+## Net
+
+[crates/net](../crates/net/src/lib.rs) (`chain-reaction-net`) drives the state machines over iroh.
+Tasks run on `n0_future::task::spawn` (tokio natively, `wasm-bindgen-futures` in the browser) and
+talk to the session handles over tokio channels. Every handle method takes `&self`, and concurrent
+calls of `next` are served one after another.
+
+- [frame.rs](../crates/net/src/frame.rs): a frame is a 4-byte big-endian length and a postcard body.
+  `handshake` writes our `Hello`, reads theirs, and fails on a version mismatch. `Violation` is
+  `VersionMismatch`, `TooLarge`, `Truncated`, `Malformed`, `Silent` or `Backlog`; only `Malformed`
+  is recoverable, and `Tolerance` allows 8 of them (`MALFORMED_LIMIT`). Connections are closed with
+  QUIC application codes, `CloseCode::{Left, HostLeft, Full, VersionMismatch, Replaced, Violation}`
+  (1 to 6 on the wire; `CloseCode::of` reads them back); a version-mismatch close carries the
+  closer's `Hello`.
+- [host.rs](../crates/net/src/host.rs): `HostSession::start(endpoint, host)` serves the ALPN
+  `chain-reaction/game` on an iroh `Router`. The session is `Host<EndpointId>`: a seat belongs to
+  an iroh endpoint id. One driver task owns the `Host` and handles one input or command at a time;
+  each connection has its own task, which does the handshake within 10 s (`HANDSHAKE_TIMEOUT`, else
+  `Silent`), then races reading against writing from a bounded outbox of 32 frames
+  (`BACKLOG_LIMIT`). A full outbox closes the connection with `CloseCode::Violation`, reports
+  `Violation::Backlog` and runs `Host::leave` for that peer. A guest leaves by closing the
+  connection, so a guest that ends its stream cleanly is closed with `Violation` too. Each
+  connection gets a `ConnectionId` when it is accepted, and the newest connection of a peer, by
+  that id, replaces the older one (`Replaced`); so an older connection with a slow handshake is the
+  one closed. Messages and ends from a connection that is not the peer's current one are ignored.
+  The handle's methods: `ticket()` (an `EndpointTicket` of the endpoint's current address, which
+  guests join with; in the browser, wait until the endpoint is online, so that the ticket names
+  its relay), `play(vertex)` (`PlayError::Rejected(Rejection)` or `Ended`), `next()` and `close()`.
+  `next` yields `HostUpdate::{Changed { seats, record }, Problem { peer, problem }}`; a first
+  `Changed` reports the seats and the record at the start. The session owns its endpoint: `close`
+  closes every connection with `HostLeft`, then shuts down the router and the endpoint.
+- [guest.rs](../crates/net/src/guest.rs): `GuestSession::join(endpoint, host: EndpointAddr)`
+  spawns a task that connects: the QUIC connect, `open_bi`, the handshake and the write of
+  `ToHost::Join`, all within 10 s (`CONNECT_TIMEOUT`, else `Loss::TimedOut`; the guest does not use
+  `HANDSHAKE_TIMEOUT`). Once connected, it feeds frames to the `Guest` for as long as the
+  connection lives, with no timeout. It keeps the same `Guest` across connections, so a
+  reconnection must extend the game it had. To take a seat back after a reload, a guest needs an
+  endpoint with the same secret key. The first status is `Connecting`, then `Connected` or
+  `Reconnecting { attempt, cause }`; the attempt counter starts again after each connection.
+  Losses (`Unreachable`, `TimedOut`, `Dropped`, `Breach`, `Expelled`) are retried after 1, 2, 4, 8,
+  8, … seconds; ends (`Full`, `VersionMismatch { ours, theirs }`, `Left`, `HostLeft`, `Replaced`,
+  `Refused`, `EndpointClosed`) stop the session.
+  - How a loss or an end is read: a host's close with `Full`, `HostLeft`, `Replaced` or
+    `VersionMismatch` ends the session (`theirs` is an `Option`, read from the closer's `Hello`);
+    `Violation` from the host is `Loss::Expelled`; `Left` or an unknown code is `Loss::Dropped`.
+    `End::Refused` is a QUIC crypto (TLS alert) error, `0x100` to `0x1ff`, during the connect: a
+    wrong ALPN, or not the endpoint of the ticket. More than `MALFORMED_LIMIT` malformed frames
+    close the connection with `Violation` and reconnect (`Loss::Breach`). On `ToGuest::Full` the
+    guest closes with `Full` and ends.
+  - `play(vertex)` returns `PlayError::NotConnected` while there is no connection, and otherwise
+    `Propose(ProposeError)` if the guest refuses the move. `next` yields
+    `GuestUpdate::{Connection(status), State { seats, record, new_moves }, Rejected { ply, vertex,
+    reason }, Problem(GuestProblem::{State, Violation})}`. A state that changes nothing is reported
+    only if it is the first on its connection, which is what a reconnection waits for.
+  - The endpoint stays the caller's: `close` only closes the connection with `Left`, and the
+    session then reports `End::Left`.
+
+## WebAssembly bindings
+
+[crates/wasm](../crates/wasm/src/lib.rs) (`chain-reaction-wasm`) holds no game logic; it converts
+between JavaScript values and Rust types. The hot-seat operations exist twice: a plain Rust
+function, used by the tests (`Game::new`, `restart`, `setup`, `view`, `play`, `random_board`,
+`horizon_limits`), and a `#[wasm_bindgen]` wrapper (`play_js`, exported as `play`) that takes and
+returns `tsify::Ts<T>`. `defaultSetup` and `setupLimits` only wrap the constants `DEFAULT_SETUP` and
+`SETUP_LIMITS`. Online play keeps only its parsing testable natively (`lobby_host`, `parse_ticket`,
+`PeerKey::text`, `PeerKey::parse`); its asynchronous methods exist only as bindings, which return a
+`js_sys::Promise`.
+
+The bindings' tests run natively, not in WebAssembly: `cargo test --workspace` compiles the crate
+for the host, which works because its [Cargo.toml](../crates/wasm/Cargo.toml) declares
+`crate-type = ["cdylib", "rlib"]`. This is why the plain twins exist: the wrappers cannot be called
+natively. Nothing runs the WebAssembly build under a Rust test harness; the only test of the real
+module is [layout.test.ts](../web/src/lib/layout.test.ts), under Vitest.
+
+- [interface.rs](../crates/wasm/src/interface.rs) and
+  [interface/online.rs](../crates/wasm/src/interface/online.rs) define the data types of the
+  interface [`wasm-interface-types` tag](../crates/wasm/src/interface.rs). tsify generates their
+  TypeScript declarations into the `.d.ts` that wasm-bindgen writes. Rules: sum types are unions
+  tagged by `kind` in camelCase; no `Option` fields and no maps; numbers are `u32` (a `u64` would be
+  a `BigInt`). Conversions from upstream types are exhaustive `match`es, so a new variant upstream
+  fails to compile until the interface maps it. A pitfall: `#[serde(tag = "kind", rename_all =
+  "camelCase")]` on an enum renames the variants (the `kind` values) but not the fields of struct
+  variants, so a multi-word field there needs its own `#[serde(rename = ...)]`, as `new_moves` →
+  `newMoves` has. The fields of a struct (such as `Setup.end_rule` → `endRule`) are renamed by the
+  struct's `rename_all`.
+- `Game` (lib.rs) is the hot-seat handle. JavaScript builds one with `new Game()` (the constructor
+  `new_js`, with `DEFAULT_SETUP`; it throws a `JsError` if that setup were rejected) and then calls
+  `restart(setup)`. The exported methods are `restart`, `setup`, `view` and `play`. Behind them,
+  the private `Game::start` parses an interface `Setup` with `Rules::new`, lists the cells with
+  their thresholds (index = vertex) and holds an engine `Game<BoardGraph>`. `restart(setup)`
+  replaces the game only on success. `play(vertex)` checks, in order, game over, the vertex, then
+  the engine, and on success swaps in the new engine value and converts the `MoveReport` wave by
+  wave (snapshots of contents and chip counts, fired and captured vertices, the settling,
+  eliminated and skipped players, and the resulting `GameView`). Free functions: `defaultSetup`
+  (9 × 6, 2 players, Classic, Elimination), `setupLimits`, `randomBoard` and `horizonLimits`
+  (1..=`longest_game`, suggested min(cells, longest)).
+- [online.rs](../crates/wasm/src/online.rs): browser endpoints use iroh's `presets::N0` (public
+  relays and address lookup).
+  - `PeerKey`, an iroh secret key with no `Debug` and no `toString`: `PeerKey.generate()` (browser
+    randomness, through getrandom's `wasm_js` backend), `PeerKey.fromText(text)` (`undefined` on
+    bad text) and `key.toText()` (64 lowercase hex digits).
+  - `NetHost.open(lobby, key)` runs `Rules::new` and `Host::new`, binds an endpoint, waits at most
+    20 s (`ONLINE_TIMEOUT`) for it to come online, and resolves with `NetHost | OpenError`
+    (`Setup`, `SeatCount`, `Unavailable { detail }` when the bind fails, or `Offline`). The ticket
+    is read once the endpoint is online, and `ticket()` returns it synchronously.
+  - `NetGuest.join(ticket, key)` takes the ticket as a plain string and resolves as soon as its
+    endpoint binds, with `NetGuest | JoinError` (`BadTicket`, `Unavailable`). It does not wait for
+    a connection: connecting and reconnecting arrive through `next()`.
+  - `play`, `next` and `close` return promises. `next()` resolves with `HostUpdate.ended` /
+    `GuestUpdate.closed` once the session is over. `NetGuest.close` closes the session and then
+    the endpoint, which the guest session leaves to its caller. The methods take `&self` and share
+    the session through an `Rc`, so a pending `next()` does not block `play`.
+
+Semantic failures (a rejected setup, an illegal move, a failure to open or join) come back as union
+values, never as exceptions. A call throws, or its promise rejects, when a JavaScript value does not
+have the declared shape, when a result fails to serialise, and in one other case: `NetHost.close`
+rejects if `HostSession::close` fails (a task of the router's shutdown failed). The promise return
+types of the online methods are written by hand (`unchecked_return_type`) and are not checked
+against the Rust code.
+
+## Web UI
+
+[web/](../web/src/main.ts) is TypeScript and Svelte 5, built with Vite. It holds no game rules:
+whose turn, the legal vertices and the end come from the engine's `GameView`, and every picture of
+a game in progress comes from engine snapshots. (The start screen's preview is computed in
+TypeScript from the setup alone, by `layout.ts`; `layout.test.ts` checks it against the engine.)
+Only [engine.ts](../web/src/lib/engine.ts) imports the generated JavaScript bindings; the rest
+import the types it re-exports. The one exception is `layout.test.ts`, which imports the generated
+module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsInclude` in
+[vite.config.ts](../web/vite.config.ts)) and passes it to `loadEngine` as a `data:` URL.
+
+| Module                                                                              | Responsibility                                                                                                   |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| [main.ts](../web/src/main.ts)                                                       | bootstrap: load the engine with the kept setup, create the play and the match, mount `App`                       |
+| [engine.ts](../web/src/lib/engine.ts)                                               | `loadEngine`, `GameHandle` (the part of `Game` the match uses), the engine's implementation of `BoardOracle`     |
+| [play.svelte.ts](../web/src/lib/play.svelte.ts)                                     | the modes of play and the switching between them; `screenOf`, `hostChoices`                                      |
+| [match.svelte.ts](../web/src/lib/match.svelte.ts)                                   | the match loop: ask the seat to move, play, animate, repeat                                                      |
+| [moves.svelte.ts](../web/src/lib/moves.svelte.ts)                                   | `MoveSource = (request, signal) => Promise<Vertex>`; `localSeat` (picks on the board)                            |
+| [online.svelte.ts](../web/src/lib/online.svelte.ts)                                 | adapts a host or guest session to move sources, seats, connection and notices                                    |
+| [network.ts](../web/src/lib/network.ts)                                             | `Session`s over `NetHost` and `NetGuest`; peer keys                                                              |
+| [setup.ts](../web/src/lib/setup.ts)                                                 | start-screen setups: `choose`, `adjust`, `ruleOfKind`, `unavailability`, `parseSetup`, `setupText`; `BoardOracle` |
+| [kept-setup.ts](../web/src/lib/kept-setup.ts), [kept-key.ts](../web/src/lib/kept-key.ts) | the setup kept in `localStorage`; a key kept in storage, with a `KeyCodec`                                   |
+| [link.ts](../web/src/lib/link.ts)                                                   | join links: `joinFragment`, `joinLink`, `joinTicket`                                                             |
+| [layout.ts](../web/src/lib/layout.ts), [navigation.ts](../web/src/lib/navigation.ts) | cell geometry (square and hexagonal); keyboard navigation (WAI-ARIA grid)                                       |
+| [timeline.ts](../web/src/lib/timeline.ts), [frame.ts](../web/src/lib/frame.ts)      | a `MoveReport` as timed frames; `restingFrame`                                                                   |
+| [rules-text.ts](../web/src/lib/rules-text.ts), [online-text.ts](../web/src/lib/online-text.ts) | the words of the rules and of online play                                                              |
+| [players.ts](../web/src/lib/players.ts)                                             | player identities: a colour and a glyph each [`player-identity` tag](../web/src/lib/players.ts)                  |
+| [App.svelte](../web/src/App.svelte)                                                 | the page: start screen or game screen                                                                            |
+| [board/BoardView.svelte](../web/src/lib/board/BoardView.svelte)                     | the board, agnostic of engine and turns; [CellFace](../web/src/lib/board/CellFace.svelte) draws one cell         |
+
+The other components are [Start](../web/src/lib/Start.svelte), [Toolbar](../web/src/lib/Toolbar.svelte),
+[Scoreboard](../web/src/lib/Scoreboard.svelte), [GameOver](../web/src/lib/GameOver.svelte),
+[Invite](../web/src/lib/Invite.svelte), [OnlineStatus](../web/src/lib/OnlineStatus.svelte),
+[Glyph](../web/src/lib/Glyph.svelte) and [Icon](../web/src/lib/Icon.svelte) (with
+[icons.ts](../web/src/lib/icons.ts)). Their words come from rules-text.ts and online-text.ts, which
+switch exhaustively over the interface unions. A `CellFace` has threshold − 1 slots (the most chips
+a stable vertex holds), shows an unstable vertex's count in a burst, and a ghost chip on hover and
+focus.
+
+**Wiring.** [main.ts](../web/src/main.ts) wires the play and the match in a circle: `createPlay`'s
+`restart` callback calls `match.newGame`, and `createMatch`'s `seat` calls `play.source(player)`,
+which is `online.source(player)` in an online mode and `local.source` otherwise. That is how a mode
+picks the move source. A new mode (such as "Against the computer", which the start screen and
+moves.svelte.ts name for when the algorithm exists) is a new `MoveSource` and a new `Mode` case;
+the match loop does not change.
+
+`loadEngine` (engine.ts) awaits the module's initialisation (top-level await, hence
+`build.target: es2022` in vite.config.ts). It throws if `setupLimits().players.max` exceeds the 6
+identities of players.ts (Okabe–Ito colours, `--player-0` to `--player-5` in app.css, with a glyph
+each). It parses the kept setup with `parseSetup` against `defaultSetup()` and silently keeps the
+default game if the engine rejects it.
+
+**The match loop.** `createMatch({ game, seat, motion, sleep? })` keeps the view, the frame shown and
+a `Phase`: `awaiting { player, legal }`, `animating { report }` or `over { end }`. While the status
+is `toMove`, it asks `seat(player)` for a vertex, calls `game.play`, asks again on a rejection, and
+on success animates the report and rests on the engine's final board. `newGame(setup, history)`
+restarts the engine (a rejected setup leaves the game in progress), aborts the previous loop,
+replays `history` without animation up to the first rejected move, and starts the loop; a move that
+arrives during that replay cuts it short. `main.ts` never calls `match.start()`: the loop starts
+when a mode calls `newGame`. The clock `sleep` can be injected, as the tests do.
+
+**Animation.** `timeline(report, motion)` makes one step for the placed chip (150 ms; 400 ms with
+reduced motion) and one per wave (max(60, 300 · 0.85ⁱ) ms; 400 ms reduced), cut to the longest
+prefix within 5 s (`MOVE_CAP_MS`), and always ends on the engine's final board. Escape, the
+toolbar's Skip button or a click anywhere on the board skips the animation; the toolbar replays the
+last move. Skipped, eliminated and out marks of a move are shown when its animation ends.
+
+**The page.** App.svelte derives what it shows from `match.phase`. The board takes picks
+(`playable`) only while the phase is `awaiting` and the local seat has a request. The player shown
+as current is the one to move, or the mover while animating. A visually hidden live region
+announces moves, skips, outs, how many players are still awaited, and the end (`endAnnouncement`).
+The focus is moved explicitly: to the board after Play here, after the game-over banner and when
+the lobby goes; to the invitation once hosting opens; to Play here on the start screen. An
+`$effect` keeps the URL: `history.replaceState` with the pathname alone on the start screen, and
+pathname plus `play.fragment` (a guest's `#join=<ticket>`) on the game screen. Another keeps the
+start screen's setup (`keep`) while it is shown.
+
+## The life of a move
+
+**Hot-seat.**
+
+1. The match sees `toMove { player, legal }` and calls `seat(player)`, which is `local.source`: a
+   pending `MoveRequest` in `localSeat`. `App` offers the cells in `legal`.
+2. A click or key in `BoardView` calls `local.pick(vertex)`, which resolves only a legal vertex.
+3. The match calls `GameHandle.play(vertex)`: the binding maps the vertex to a cell and calls the
+   engine's `Game::play`, which adds the chip, stabilizes in waves and applies the end rule.
+4. The binding returns `played { report }`: the waves and the new `GameView`.
+5. The match plays the report's timeline into the frame, then rests on the new view and asks the
+   next seat.
+
+**Online.** One device hosts; the others join with its link. The host alone orders moves.
+
+1. On a guest, the match asks `online.source(player)`. If the record already has a move at this ply,
+   it is served. Otherwise, if the seat is this device's, the game has started, the connection is
+   live and the guest has had a state since its last reconnection, the board offers a pick.
+2. `session.submit(vertex, ply)` calls `NetGuest.play`, which runs `Guest::propose` (a trial play on
+   the replica) and writes `ToHost::Move { ply, vertex }`.
+3. The host's driver passes it to `Host::receive`, which checks the start, the turn and the ply and
+   plays it on its `Replica` through the engine, or answers `Rejected` to the sender alone.
+4. The host broadcasts `State { seats, record }` to every connected guest.
+5. Each guest's `Guest::receive` extends its `Replica` (every new move replayed by the engine) and
+   checks the seats; a failing state is reported as a problem and ignored.
+6. `online.svelte.ts` records the new record; the move source of that ply resolves with the confirmed
+   vertex; the match plays it on the page's own `Game` and animates it, as in hot-seat. A seat
+   resolves only with confirmed moves, so the host's own moves (`Host::play` via `NetHost.play`)
+   travel the same way. If the page's engine rejects a confirmed move, the ply is asked again and
+   the source reports a `divergence` notice and serves nothing more.
+
+A rejection or a lost connection makes the local seat pick again. The page keeps at most 5 notices.
+
+**The online model.** [online.svelte.ts](../web/src/lib/online.svelte.ts) works on a `Session`
+(`next`, `submit`, `close`) that yields `SessionEvent`s (`state`, `connection`, `problem`,
+`closed`). Its `Seat` is `here`, `remote { connected }` or `open`, mapped from the bindings'
+`HostSeat` and `SeatView` by `hostSeat` and `guestSeat`; while a guest is not connected, no remote
+player is shown as connected. Its `Connection` is `hosting`, `closed` or a guest's
+`ConnectionStatus`. A `Problem` (`rejected`, `refused`, `notSent`, `host`, `peer`, `divergence` or
+`fault`) is shown as a notice. [network.ts](../web/src/lib/network.ts) adapts the results of
+`NetHost` and `NetGuest` to `Submission` (`accepted` or `refused`). A host opens each game with a
+fresh key, so that each game has its own link; a guest keeps its tab's key in `sessionStorage`
+(`chain-reaction/peer-key`, through `keptKey`).
+
+## Modes and the start screen
+
+`Mode` ([play.svelte.ts](../web/src/lib/play.svelte.ts)) is `start`, `hotSeat`, `opening`,
+`hosting { online, link }`, `joining { ticket }`, `guest { online, ticket }` or `failed { failure }`.
+`screenOf(mode)` shows the start screen for `start`, `opening` and a failed open, and the game
+screen for everything else, a failed join included. `hostChoices(players)` gives the lobby's seats.
+
+- **Play here**: `hotSeat`, then `newGame(setup, [])`. The toolbar has a New game button, which
+  restarts the same setup, in hot-seat play only. In the other modes the toolbar's first button is
+  "Leave game", and only the game-over banner has a New game, which goes back to the start screen.
+- **Host online**: `opening` while `NetHost.open` runs with a fresh `PeerKey`, with seat 0 `here` and
+  the others `open`; then `hosting` and `newGame(setup, [])`. The lobby panel (`Invite`) is shown
+  until the game starts, when the focus moves to the board; from then on, the invitation stays
+  available, as the toolbar's Invite button and popover, for as long as this device hosts.
+- **Join**: a link `#join=<ticket>` ([link.ts](../web/src/lib/link.ts)) calls `play.join` before the
+  page mounts: `joining`, then `guest` once `NetGuest.join` resolves, and the match starts from the
+  host's first record. The fragment is untrusted input, read once by `joinTicket`; `joinLink` drops
+  the page's query and fragment. A guest's key is kept per tab in `sessionStorage`, so a reload
+  retakes its seat.
+
+Each change of mode closes the current session and aborts the attempt in progress; a session that
+arrives after its attempt was abandoned is closed. On `pagehide` the session is left but the mode
+kept; on `pageshow` from the back-forward cache a guest re-joins and a host returns to the start
+screen. A failed open stays on the start screen; a failed join shows the game screen with the error.
+
+The start screen ([Start.svelte](../web/src/lib/Start.svelte)) shows a preview of the board (drawn
+from the setup alone by `layout.ts cellsOf` and `outline`), the board kind (Classic, Random,
+Hexagon), steppers for players, rows and columns, and the end rule under "Advanced". Every change
+goes through `setup.ts choose`, which keeps the setup _offered_: its rule is available for its
+players, its board is accepted by the engine, and a fixed horizon is within the board's bounds. The
+seed of a random board is drawn in Start.svelte with `crypto.getRandomValues` (`drawSeed`); a "New
+random board" button draws another, and a change of size draws one again, since holes belong to
+their size. A note says when a change of players made the end rule fall back. Play here has the
+focus by default, and Host online is `aria-disabled` rather than `disabled` while a game is being
+opened, so as not to drop the focus. The setup is kept in `localStorage` (`chain-reaction.setup`,
+by [kept-setup.ts](../web/src/lib/kept-setup.ts)), never in the URL; the only URL state is a
+guest's join fragment. Storage failures are caught everywhere.
+
+## Boards and end rules
+
+| Concept            | Defined                                                                                       | Checked                                         |
+| ------------------ | --------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| square, hex grids  | `Grid`, `HexGrid` in [graph.rs](../crates/engine/src/graph.rs)                                 | `graph_laws` and geometry properties            |
+| holes              | `Induced` in graph.rs; `Board::Holes` in [grid.rs](../crates/protocol/src/grid.rs)             | `Rules::new` (order, range, connected, ≥ 2 cells) |
+| random boards      | [random.rs](../crates/protocol/src/random.rs); the seed drawn in Start.svelte                  | `random_boards_keep_their_promises` and the deterministic tests of boards.rs |
+| limits             | `LIMITS` in grid.rs                                                                            | `Rules::new`                                    |
+| end rules          | `EndRule` in [game.rs](../crates/engine/src/game.rs); `grid::EndRule` on the wire              | `Setup::new`; the UI offers only available ones |
+| board on the page  | `layout.ts`, `BoardView.svelte`                                                               | `layout.test.ts` against the real engine        |
+
+A random board is a square grid with holes, symmetric under the half-turn about the centre, and
+_fair_: connected, every cell with at least 2 neighbours (`MIN_DEGREE`). Between 15 % (rounded up,
+on grids with both sides at least 3, `DENSE_FROM`) and 30 % (rounded down) of the cells are holes
+(`REMOVED_PERCENT`, `hole_bounds`). Narrower grids may hold fewer, or none: 2 × 2, 2 × 3 and 2 × 4
+hold none. It is a pure function of (rows, cols, seed), computed by a seeded `Pcg64`: it draws a
+target number of holes from least to most, then makes up to 8 (`ATTEMPTS`) greedy carvings of
+shuffled `orbits`, each stopping at the target, and falls back on a depth-first `search`. Messages
+carry the holes, not the seed. Decisions and reasons are in [boards.md](design/boards.md) and
+[end-rules.md](design/end-rules.md).
+
+## Build and gates
+
+- [scripts/build-wasm](../scripts/build-wasm) builds `chain-reaction-wasm` with
+  `--release --locked` for `wasm32-unknown-unknown` (the release profile of Cargo.toml: `opt-level
+  = 3`, `lto = true`; `CARGO_TARGET_DIR` is honoured) and runs `wasm-bindgen --target web` into
+  `web/src/lib/wasm` (or a given directory), which then holds `chain_reaction_wasm.js`,
+  `chain_reaction_wasm.d.ts` and `chain_reaction_wasm_bg.wasm`
+  [`build-wasm` tag](../scripts/build-wasm). It needs the dev shell: the C compilers for ring and
+  blake3, and a wasm-bindgen-cli of the pinned version.
+- The output is generated and never committed [`wasm-output` tag](../scripts/build-wasm): git,
+  Prettier and ESLint ignore it, and a check fails if it, `web/dist`, `target` or `theory/.lake` is
+  in the source.
+- Tags tie the build together, and the `tagref` check keeps each reference pointing at its tag:
+  `wasm-bindgen-version` (the wasm-bindgen crate, `=0.2.130` in [Cargo.toml](../Cargo.toml), and
+  `wasm-bindgen-cli` in [flake.nix](../flake.nix) must be the same version); `getrandom-wasm`
+  (browser randomness for iroh's keys needs the cfg in [.cargo/config.toml](../.cargo/config.toml)
+  and the `getrandom` feature `wasm_js`, which [crates/wasm/Cargo.toml](../crates/wasm/Cargo.toml)
+  declares only for `cfg(all(target_family = "wasm", target_os = "unknown"))`); `ring-wasm-cc`
+  (the flake's `wasmCc`, the unwrapped clang and llvm-ar that compile the C code of ring and blake3
+  for wasm, behind iroh's `tls-ring` feature); `wasm-output` (build-wasm, .gitignore,
+  web/.prettierignore, web/eslint.config.js, the flake's web derivation and the
+  `no-generated-files` check).
+
+The web UI's scripts ([web/package.json](../web/package.json)), run from `web/`: `wasm` (runs
+`../scripts/build-wasm src/lib/wasm`; `predev` runs it, so `npm run dev` builds the engine first),
+`dev`, `build`, `preview`, `check` (`svelte-check --fail-on-warnings`), `lint`
+(`eslint --max-warnings 0`), `format` and `format:check` (Prettier), and `test` (`vitest run`).
+`npm run build`, `npm run check` and `npm test` do not build the engine. They use whatever is in
+`web/src/lib/wasm`, and `check` and `test` fail outright on a fresh checkout (layout.test.ts imports
+the module) until `npm run wasm` or `npm run dev` has run.
+
+**The flake.** [flake.nix](../flake.nix) is defined for `aarch64-darwin` and `x86_64-linux`.
+
+- Packages: `engine-wasm` (runs build-wasm), `web` (the default: copies `engine-wasm` into
+  `src/lib/wasm` and runs `vite build`), `devlog-index`, and `lean-packages`, a fixed-output
+  derivation of Mathlib and its dependencies, whose `outputHash` must be updated when
+  `theory/lake-manifest.json` or the toolchain changes. Apps: `default` (`nix run` serves the web
+  build on 127.0.0.1:8080) and `devlog-index`.
+- Each derivation sees a fileset-filtered source (`rustSrc` is Cargo.toml, Cargo.lock, .cargo,
+  clippy.toml, crates, tools and scripts), so editing the devlog rebuilds nothing. Cargo runs
+  offline against crates vendored from Cargo.lock (`importCargoLock`), and npm against
+  `importNpmLock` of web/package-lock.json.
+- The dev shell (`devShells.default`, loaded by direnv through [.envrc](../.envrc)'s `use flake`)
+  provides nixpkgs' cargo, rustc, clippy, rustfmt and rust-analyzer (no rustup, no toolchain file),
+  lld, wasm-bindgen-cli, Node.js, Lean, tagref, lychee, nixfmt and shellcheck. It sets `wasmCc` and
+  `nativeCc` (`CC_<host triple>` is the stdenv compiler, because the Lean release puts first on the
+  PATH a clang that finds no C headers). Its shell hook sets `git config core.hooksPath .githooks`,
+  which enables the commit checklist's `commit-msg` hook.
+
+`nix flake check` is the single gate. Its checks: `web` (the build), `rust-tests`
+(`cargo test --workspace`), `clippy`, `rustfmt`, `web-lint` (exactly
+`npm run check && npm run lint && npm run format:check`), `web-test` (`npm test`), `theory`
+(`lake build --wfail`), `tagref`, `markdown-links` (lychee, offline, anchors included),
+`devlog-index`, `nixfmt`, `shellcheck`, `commit-checklist` and `no-generated-files`. The generated
+TypeScript types are never stale in a check, because `web-lint` and `web-test` type-check and test
+the UI against a fresh `engine-wasm`.
+
+## Testing
+
+Each layer is tested through its public interface, with property tests first.
+
+- **Engine** ([tests/properties](../crates/engine/tests/properties/main.rs), proptest).
+  - [graph.rs](../crates/engine/tests/properties/graph.rs) checks the graph laws in plain
+    `proptest!` blocks (`grids_are_graphs`, `hex_grids_are_graphs`, `induced_grids_are_graphs`,
+    `induced_hex_grids_are_graphs`, `adjacency_graphs_are_graphs`, …), geometry
+    (`hex_cells_are_adjacent_exactly_at_unit_distance`, `interior_hex_cells_have_six_neighbours`,
+    degree sums), `Induced::new` and `without`, and `ConnectedGraph::new`. Its regressions are
+    committed in [proptest-regressions/graph.txt](../crates/engine/tests/proptest-regressions/graph.txt).
+  - [rules.rs](../crates/engine/tests/properties/rules.rs) and
+    [end_rules.rs](../crates/engine/tests/properties/end_rules.rs) use the macro
+    `on_random_games!` of [support.rs](../crates/engine/tests/properties/support.rs), which runs a
+    property on random square, hexagonal and holed grids up to 6 × 6, connected graphs up to 12
+    vertices and "crowded" graphs up to 4 vertices; its `small` variant uses grids up to 4 × 4 and
+    graphs up to 7 vertices. Games have 2 to 4 players. rules.rs checks, under every end rule:
+    waves against a literal reference implementation of firing in random order (chips conserved,
+    only the mover's vertices fire, captures exactly the owner changes); the same board and
+    odometer as random sequential orders; the endless test against brute-force cycle detection
+    (`small`); the turn bound; legal moves and skips; and replay. Its
+    `most_chips_games_end_within_the_turn_bound` runs under Most chips only. Each property of
+    end_rules.rs runs under its own rule (Elimination, Misère against Most chips for two, One owner,
+    Fixed horizon), and end_rules.rs also checks which setups each rule allows and two fixed games
+    (`a_player_who_has_not_moved_is_skipped_not_out`,
+    `an_endless_last_move_under_a_fixed_horizon_wins_for_its_mover`).
+- **Protocol** ([tests/properties](../crates/protocol/tests/properties/main.rs)). `boards.rs` checks
+  `Rules::new` and random boards against an independent oracle on (row, column) positions, and has
+  deterministic tests: the fallback search reaches the density on every size, small grids hold no
+  holes, and different seeds give different boards. `codec.rs` checks round trips, totality and the
+  fixed `Hello`; `convergence.rs` simulates a host and guests under random connects, reloads,
+  disconnects and moves, and checks that honest peers agree; `tampering.rs` rejects rewritten,
+  shortened, illegal or foreign histories and bad seats. `turns.rs` checks that a move is played
+  exactly when it is allowed (for guests' moves and moves here alike), that a rejected move changes
+  nothing and the sender gets the first reason with the move as sent, and that joins and leaves
+  change only their peer's seat: a join seats the peer in its own seat or the first open one, or
+  refuses it; a leave opens the seat before the start and only marks the peer disconnected after
+  it; once started, every seat keeps its holder.
+- **Net** ([tests/sessions](../crates/net/tests/sessions/main.rs), tokio): real iroh endpoints on
+  127.0.0.1 with relays disabled. A game to its end, a full game, reloads, replaced connections,
+  retries, version mismatches, malformed, oversized, truncated and silent peers, backlog, and every
+  way a session ends. These use Classic boards only.
+- **Bindings** (`mod tests` in [lib.rs](../crates/wasm/src/lib.rs) and
+  [online.rs](../crates/wasm/src/online.rs), run natively): the rules re-derived from the interface
+  data alone, without the engine, over random games of every board and rule, so that a wrong
+  conversion shows; setups accepted exactly when the protocol accepts them; keys, tickets and
+  lobbies.
+- **Web** (Vitest and fast-check). [play.test.ts](../web/src/lib/play.test.ts) tests the modes
+  against a `controlledNetwork` whose answers arrive in an order fast-check generates;
+  [match.test.ts](../web/src/lib/match.test.ts) tests the match against a scripted fake game;
+  [online.test.ts](../web/src/lib/online.test.ts) pushes events from a fake session, in a fixed
+  order, over random games, seats and refusals. Others test setups, layout, navigation, timelines,
+  texts, links, storage, and the contrast of player colours (players.test.ts reads app.css, which
+  `test.css.include` in vite.config.ts allows). The shared generators are in
+  [arbitraries.test-support.ts](../web/src/lib/arbitraries.test-support.ts) and
+  [setup.test-support.ts](../web/src/lib/setup.test-support.ts). `.svelte.ts` modules (runes,
+  `$state.raw`) are tested directly, with the Svelte plugin. Only
+  [layout.test.ts](../web/src/lib/layout.test.ts) loads the real WebAssembly module, so it needs
+  the output of `npm run wasm`. Components have no tests and are checked in the browser.
+
+## Further reading
+
+- [README](../README.md): the everyday commands.
+- [Glossary](glossary.md): the terms used here.
+- [Online play](design/online.md): the protocol, the state machines, connections and failures.
+- [Boards](design/boards.md): hexagonal boards and random boards.
+- [End rules](design/end-rules.md): the five end rules and their constraints.
+- [Hot-seat design studies](design/hotseat/engine.md): early studies of the engine,
+  [interface](design/hotseat/interface.md) and [UI](design/hotseat/ui.md), superseded where the
+  devlog records other decisions.
+- [devlog/plan.md](../devlog/plan.md): what is planned and open.

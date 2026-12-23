@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { type Size, arbitrarySize, gameView } from "./arbitraries.test-support";
+import { type Size, arbitrarySize, gameView, setupOf } from "./arbitraries.test-support";
 import type {
   End,
   GameHandle,
@@ -33,7 +33,7 @@ const DRAWN: End = { kind: "noOneCanPlace", outcome: { kind: "drawn" } };
  * it is from the status alone. Turns may skip players. Each move's board is distinct.
  */
 function scriptedGame(size: Size, script: readonly Turn[], end: End) {
-  let setup: Setup = size;
+  let setup: Setup = setupOf(size);
   let index = 0;
   let plays = 0;
 
@@ -81,6 +81,7 @@ function scriptedGame(size: Size, script: readonly Turn[], end: End) {
           { fired: [], captured: [vertex], after: snapshot(index) },
         ],
         settling: { kind: "stable" },
+        eliminated: [],
         skipped: [],
         view: view(),
       };
@@ -147,7 +148,7 @@ const arbitraryGame = arbitrarySize.chain((size) =>
     end: fc.oneof(
       fc
         .integer({ min: 0, max: size.players - 1 })
-        .map((winner): End => ({ kind: "endless", winner })),
+        .map((winner): End => ({ kind: "endless", winner, mover: winner })),
       fc.constant(DRAWN),
       fc
         .integer({ min: 0, max: size.players - 1 })
@@ -212,7 +213,7 @@ describe("a match", () => {
     await flush();
     const abandoned = match.done;
 
-    const next = { rows: 3, cols: 4, players: 3 };
+    const next = setupOf({ rows: 3, cols: 4, players: 3 });
     expect(match.newGame(next).kind).toBe("started");
     await abandoned;
     await flush();
@@ -254,7 +255,7 @@ describe("a match", () => {
     expect(match.phase.kind).toBe("animating");
     const abandoned = match.done;
 
-    expect(match.newGame({ rows: 3, cols: 3, players: 2 }).kind).toBe("started");
+    expect(match.newGame(setupOf({ rows: 3, cols: 3, players: 2 })).kind).toBe("started");
     await abandoned;
     await flush();
 
@@ -290,7 +291,7 @@ describe("a match", () => {
           );
           const played = stop === -1 ? history : history.slice(0, stop);
 
-          expect(replayed.newGame(size, history).kind).toBe("started");
+          expect(replayed.newGame(setupOf(size), history).kind).toBe("started");
           await flush();
           expect(game.index).toBe(played.length);
           expect(replayed.view.moves).toBe(played.length);

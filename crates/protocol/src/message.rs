@@ -19,7 +19,10 @@ use crate::grid::Vertex;
 use crate::record::{IllegalMove, Record};
 
 /// The version of the protocol that this build speaks.
-pub const VERSION: u32 = 1;
+///
+/// - 1: games on a square grid, won by the most chips.
+/// - 2: the setup carries the kind of board (classic, with holes, or hexagonal) and the end rule.
+pub const VERSION: u32 = 2;
 
 /// The application protocol that a guest's connection asks for, in the sense of QUIC's ALPN. It
 /// names the game, not the version, so that peers of different versions still connect and can say
@@ -27,7 +30,7 @@ pub const VERSION: u32 = 1;
 pub const ALPN: &[u8] = b"chain-reaction/game";
 
 /// The greatest size of an encoded message, in bytes. The largest message, a record of the longest
-/// game on the largest grid, takes well under a kilobyte.
+/// game on the largest board, takes a few kilobytes at most.
 pub const MAX_FRAME: usize = 64 * 1024;
 
 /// The first message each side sends.

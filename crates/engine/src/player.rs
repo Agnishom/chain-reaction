@@ -43,6 +43,16 @@ impl Players {
         (0..self.0).map(Player)
     }
 
+    /// The player after `player` in turn order: the next one, or the first after the last.
+    #[must_use]
+    pub fn next(self, player: Player) -> Player {
+        player
+            .0
+            .checked_add(1)
+            .filter(|&index| index < self.0)
+            .map_or(self.first(), Player)
+    }
+
     /// Every player in turn order starting after `player`: the others, then `player` itself.
     pub fn after(self, player: Player) -> impl Iterator<Item = Player> {
         self.all()

@@ -23,6 +23,13 @@ then the mover's.
   ends wins.
   - Because the other players' counts only fall during a stabilization, it makes no difference
     whether a player is put out during the stabilization or after it.
+  - As built: a player who finds every vertex taken before their first move is skipped, not put
+    out. While such a player has not moved, neither Elimination nor One owner can end the game:
+    the player is not out, and not every player has moved. Such a game ends only by a
+    stabilization that never ends, or once the player has moved. Example tests in the engine
+    check this case (four players on a triangle,
+    `a_player_who_has_not_moved_is_skipped_not_out`). The property tests reach it as well, on
+    random graphs of up to four vertices.
 - **Most chips** (the rule so far). Nobody is put out. The mover of a stabilization that never
   ends wins. When nobody can place, the player with the most chips wins; a tie is a draw.
 - **One owner.** Nobody is put out: a player with no chips may place again on an empty vertex.
@@ -33,8 +40,13 @@ then the mover's.
     players, where a player with no chips can come back. The start screen disables it for two
     players, with a tooltip saying why (owner, 2026-12-23, on a side agent's note).
 - **Fixed horizon.** The game ends after a fixed number of moves, *h*, set under *Advanced*. The
-  player with the most chips then wins; a tie is a draw. A stabilization that never ends before
-  then wins for its mover.
+  player with the most chips then wins; a tie is a draw. A stabilization that never ends, on any
+  move up to and including the *h*-th, wins for its mover.
+  - At the horizon itself, the mover wins: if the *h*-th move's stabilization never ends, the
+    game ends as an endless stabilization, not by the horizon. This is the more natural reading
+    (there is no stable board to count chips on), and it is how the engine applies its steps, an
+    endless stabilization first. An example test in the engine checks it
+    (`an_endless_last_move_under_a_fixed_horizon_wins_for_its_mover`).
   - The default *h* is the number of vertices. *h* may be set from 1 up to the longest possible
     game, `2m − n + 1` moves (see the engine's `game` module). Past that, the rule would be Most
     chips.
@@ -64,3 +76,12 @@ then the mover's.
   Elimination) and, for Fixed horizon, *h*. The chosen rule is remembered with the other choices
   in local storage. During a game the rule is shown where it can be looked up (for instance in
   the game-over banner and a tooltip), and the game-over banner names the end.
+  - As built: under *Advanced*, each rule is a radio button with a one-line description beside
+    it. A description says what the rule is, not how to use the control, so it is not
+    instruction text, and it can be read on touch screens, where tooltips do not show. A rule the
+    players do not allow is disabled, and both its tooltip and its line say why. If changing the
+    number of players makes the chosen rule unavailable, the rule falls back to Elimination, and
+    a status line says so. The summary of *Advanced* always shows the current rule. During a
+    game, an info button in the toolbar shows the rule (its tooltip names it, and its popover
+    says what it is). Players who are out are faded on the scoreboard, with their chips struck
+    through and an icon. Their accessible label says "out".

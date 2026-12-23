@@ -2,7 +2,16 @@
 // types only: the UI must not rely on the rules, so the tests must not either.
 
 import * as fc from "fast-check";
-import type { Content, GameView, MoveReport, Snapshot, Status, Vertex, Wave } from "./engine";
+import type {
+  Content,
+  GameView,
+  MoveReport,
+  Setup,
+  Snapshot,
+  Status,
+  Vertex,
+  Wave,
+} from "./engine";
 
 /** A small board size and number of players. */
 export const arbitrarySize = fc.record({
@@ -12,6 +21,11 @@ export const arbitrarySize = fc.record({
 });
 
 export type Size = typeof arbitrarySize extends fc.Arbitrary<infer T> ? T : never;
+
+/** The setup of a size, on the classic board, won by the most chips. */
+export function setupOf(size: Size): Setup {
+  return { ...size, board: { kind: "classic" }, endRule: { kind: "mostChips" } };
+}
 
 /** What a vertex holds, in a game of `players`. */
 export function arbitraryContent(players: number): fc.Arbitrary<Content> {
@@ -61,6 +75,7 @@ export function gameView(
   return {
     rows: size.rows,
     cols: size.cols,
+    tiling: { kind: "square" },
     cells: contents.map((content, vertex) => ({
       vertex,
       row: Math.floor(vertex / size.cols),
@@ -69,6 +84,7 @@ export function gameView(
       content,
     })),
     players: Array.from({ length: size.players }, (_, player) => ({ player, chips: 0 })),
+    out: [],
     moves,
     status,
   };
@@ -99,6 +115,7 @@ export function arbitraryReport(size: Size, waves: fc.Arbitrary<Wave[]>): fc.Arb
     })
     .map(({ final, next, ...report }) => ({
       ...report,
+      eliminated: [],
       skipped: [],
       view: gameView(size, final, { kind: "toMove", player: next, legal: [] }),
     }));

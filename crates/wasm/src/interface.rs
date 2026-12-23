@@ -32,9 +32,29 @@ pub(crate) fn number(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// A vertex of the board: its position in [`GameView::cells`].
+/// A vertex of the board: its position in [`GameView::cells`], the cells left in row-major
+/// order. Not a [`Hole`].
 #[derive(Tsify, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Vertex(pub u32);
+
+/// A hole of a [`Board::Holes`]: a cell of the full `rows × cols` grid, numbered in row-major
+/// order over the whole grid (the cell at `row` and `col` is `row · cols + col`). Not a
+/// [`Vertex`], which numbers only the cells left: a hole before a cell shifts the cell's vertex
+/// but not its hole number.
+#[derive(Tsify, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Hole(pub u32);
+
+impl From<grid::Hole> for Hole {
+    fn from(grid::Hole(index): grid::Hole) -> Self {
+        Self(index)
+    }
+}
+
+impl From<Hole> for grid::Hole {
+    fn from(Hole(index): Hole) -> Self {
+        Self(index)
+    }
+}
 
 impl From<grid::Vertex> for Vertex {
     fn from(grid::Vertex(index): grid::Vertex) -> Self {
@@ -49,7 +69,7 @@ impl From<Vertex> for grid::Vertex {
 }
 
 /// A player, numbered from 0 in turn order.
-#[derive(Tsify, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Tsify, Serialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Player(pub u32);
 
 impl From<player::Player> for Player {
@@ -58,8 +78,95 @@ impl From<player::Player> for Player {
     }
 }
 
-/// What a hot-seat game is played on, and by how many: a grid of `rows × cols` cells.
+/// The kind of board: which cells of the `rows × cols` rectangle are vertices, and which of them
+/// are adjacent.
+#[derive(Tsify, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Board {
+    /// The square grid: each cell is adjacent to the cells above, below, left and right of it.
+    Classic,
+    /// The square grid without some of its cells, the holes.
+    Holes {
+        /// The holes, in increasing order.
+        cells: Vec<Hole>,
+    },
+    /// The hexagonal grid: odd rows are shifted right by half a cell, and each cell is adjacent to
+    /// the cells that touch it, up to six.
+    Hexagon,
+}
+
+impl From<grid::Board> for Board {
+    fn from(board: grid::Board) -> Self {
+        match board {
+            grid::Board::Classic => Self::Classic,
+            grid::Board::Holes(cells) => Self::Holes {
+                cells: cells.into_iter().map(Hole::from).collect(),
+            },
+            grid::Board::Hexagon => Self::Hexagon,
+        }
+    }
+}
+
+impl From<Board> for grid::Board {
+    fn from(board: Board) -> Self {
+        match board {
+            Board::Classic => Self::Classic,
+            Board::Holes { cells } => {
+                Self::Holes(cells.into_iter().map(grid::Hole::from).collect())
+            }
+            Board::Hexagon => Self::Hexagon,
+        }
+    }
+}
+
+/// When a game ends, and who wins (`docs/design/end-rules.md`).
 #[derive(Tsify, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum EndRule {
+    /// A player who owns no chips once they have moved is out; the last player left wins.
+    Elimination,
+    /// Nobody is put out; when nobody can add a chip, the player with the most chips wins.
+    MostChips,
+    /// Once every player has moved, the game ends as soon as one player owns every chip. For
+    /// three or more players.
+    OneOwner,
+    /// The game ends after `moves` moves (see [`HorizonResult`]); the player with the most chips
+    /// wins.
+    FixedHorizon {
+        /// The number of moves.
+        moves: u32,
+    },
+    /// Most chips, except that the mover of a stabilization that never ends loses. For two
+    /// players only.
+    Misere,
+}
+
+impl From<grid::EndRule> for EndRule {
+    fn from(rule: grid::EndRule) -> Self {
+        match rule {
+            grid::EndRule::Elimination => Self::Elimination,
+            grid::EndRule::MostChips => Self::MostChips,
+            grid::EndRule::OneOwner => Self::OneOwner,
+            grid::EndRule::FixedHorizon { moves } => Self::FixedHorizon { moves },
+            grid::EndRule::Misere => Self::Misere,
+        }
+    }
+}
+
+impl From<EndRule> for grid::EndRule {
+    fn from(rule: EndRule) -> Self {
+        match rule {
+            EndRule::Elimination => Self::Elimination,
+            EndRule::MostChips => Self::MostChips,
+            EndRule::OneOwner => Self::OneOwner,
+            EndRule::FixedHorizon { moves } => Self::FixedHorizon { moves },
+            EndRule::Misere => Self::Misere,
+        }
+    }
+}
+
+/// What a game is played on, by how many, and how it ends: a board of `rows × cols` cells.
+#[derive(Tsify, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Setup {
     /// The number of rows.
@@ -68,6 +175,10 @@ pub struct Setup {
     pub cols: u32,
     /// The number of players.
     pub players: u32,
+    /// The kind of board.
+    pub board: Board,
+    /// The end rule.
+    pub end_rule: EndRule,
 }
 
 impl From<grid::Setup> for Setup {
@@ -76,12 +187,16 @@ impl From<grid::Setup> for Setup {
             rows,
             cols,
             players,
+            board,
+            end_rule,
         }: grid::Setup,
     ) -> Self {
         Self {
             rows,
             cols,
             players,
+            board: board.into(),
+            end_rule: end_rule.into(),
         }
     }
 }
@@ -92,12 +207,35 @@ impl From<Setup> for grid::Setup {
             rows,
             cols,
             players,
+            board,
+            end_rule,
         }: Setup,
     ) -> Self {
         Self {
             rows,
             cols,
             players,
+            board: board.into(),
+            end_rule: end_rule.into(),
+        }
+    }
+}
+
+/// How the cells of a board are laid out.
+#[derive(Tsify, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Tiling {
+    /// Squares in rows and columns.
+    Square,
+    /// Hexagons, odd rows shifted right by half a cell.
+    Hexagonal,
+}
+
+impl From<grid::Tiling> for Tiling {
+    fn from(tiling: grid::Tiling) -> Self {
+        match tiling {
+            grid::Tiling::Square => Self::Square,
+            grid::Tiling::Hexagonal => Self::Hexagonal,
         }
     }
 }
@@ -173,6 +311,19 @@ pub enum SetupError {
     Disconnected,
     /// There are fewer than two players.
     TooFewPlayers,
+    /// Misère is for two players only.
+    MisereNeedsTwoPlayers,
+    /// One owner is for three or more players.
+    OneOwnerNeedsThreePlayers,
+    /// A fixed horizon is outside the allowed numbers of moves.
+    HorizonOutOfRange {
+        /// The allowed numbers of moves: from 1 to the longest game on the board.
+        allowed: Bounds,
+    },
+    /// A hole is not a cell of the grid.
+    HoleOutOfRange,
+    /// The holes are not in increasing order: one is listed twice, or out of order.
+    HolesOutOfOrder,
 }
 
 impl From<grid::SetupError> for SetupError {
@@ -192,8 +343,54 @@ impl From<grid::SetupError> for SetupError {
             grid::SetupError::TooFewVertices => Self::TooFewVertices,
             grid::SetupError::Disconnected => Self::Disconnected,
             grid::SetupError::TooFewPlayers => Self::TooFewPlayers,
+            grid::SetupError::MisereNeedsTwoPlayers => Self::MisereNeedsTwoPlayers,
+            grid::SetupError::OneOwnerNeedsThreePlayers => Self::OneOwnerNeedsThreePlayers,
+            grid::SetupError::HorizonOutOfRange { longest } => Self::HorizonOutOfRange {
+                allowed: Bounds {
+                    min: 1,
+                    max: longest,
+                },
+            },
+            grid::SetupError::HoleOutOfRange => Self::HoleOutOfRange,
+            grid::SetupError::HolesOutOfOrder => Self::HolesOutOfOrder,
         }
     }
+}
+
+/// A random board, or why there is none.
+#[derive(Tsify, Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum BoardResult {
+    /// The board.
+    Board {
+        /// The board: a grid with holes.
+        board: Board,
+    },
+    /// The size is outside the limits.
+    Rejected {
+        /// Why.
+        error: SetupError,
+    },
+}
+
+/// The fixed horizons a board allows, or why the board is rejected.
+#[derive(Tsify, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum HorizonResult {
+    /// The board is allowed.
+    Allowed {
+        /// The allowed numbers of moves: from 1 to the longest game on the board, `2m − n + 1`
+        /// moves for `n` vertices and `m` edges.
+        moves: Bounds,
+        /// The horizon to offer first: the number of vertices, or the longest game if it is
+        /// shorter.
+        suggested: u32,
+    },
+    /// The board is rejected.
+    Rejected {
+        /// Why.
+        error: SetupError,
+    },
 }
 
 /// The result of starting a new game.
@@ -293,13 +490,31 @@ impl From<game::Outcome> for Outcome {
 #[derive(Tsify, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum End {
-    /// The last move's stabilization never ends; its mover wins.
+    /// The last move's stabilization never ends. Its mover wins, except under Misère, where the
+    /// other player does.
     Endless {
-        /// The mover of the last move.
+        /// The winner.
         winner: Player,
+        /// The mover of the last move.
+        mover: Player,
     },
     /// No player can add a chip; the player with the most chips wins.
     NoOneCanPlace {
+        /// Who won, if anyone.
+        outcome: Outcome,
+    },
+    /// Elimination: every other player is out, and the last player left wins.
+    Eliminated {
+        /// The last player left.
+        winner: Player,
+    },
+    /// One owner: every player has moved, and one owns every chip, who wins.
+    OneOwner {
+        /// The owner of every chip.
+        winner: Player,
+    },
+    /// Fixed horizon: the last move was made; the player with the most chips wins.
+    Horizon {
         /// Who won, if anyone.
         outcome: Outcome,
     },
@@ -308,10 +523,20 @@ pub enum End {
 impl From<game::End> for End {
     fn from(end: game::End) -> Self {
         match end {
-            game::End::Endless { winner } => Self::Endless {
+            game::End::Endless { winner, mover } => Self::Endless {
                 winner: winner.into(),
+                mover: mover.into(),
             },
             game::End::NoOneCanPlace { outcome } => Self::NoOneCanPlace {
+                outcome: outcome.into(),
+            },
+            game::End::Eliminated { winner } => Self::Eliminated {
+                winner: winner.into(),
+            },
+            game::End::OneOwner { winner } => Self::OneOwner {
+                winner: winner.into(),
+            },
+            game::End::Horizon { outcome } => Self::Horizon {
                 outcome: outcome.into(),
             },
         }
@@ -340,14 +565,19 @@ pub enum Status {
 #[derive(Tsify, Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct GameView {
-    /// The number of rows.
+    /// The number of rows of the board's rectangle.
     pub rows: u32,
-    /// The number of columns.
+    /// The number of columns of the board's rectangle.
     pub cols: u32,
-    /// Every vertex, in row-major order: the cell at `row` and `col` is at `row · cols + col`.
+    /// How the cells are laid out.
+    pub tiling: Tiling,
+    /// Every vertex, in row-major order. The holes of a board are not cells: they are simply
+    /// absent.
     pub cells: Vec<CellView>,
     /// Every player in turn order, with their chips.
     pub players: Vec<PlayerView>,
+    /// The players who are out, in turn order (under Elimination).
+    pub out: Vec<Player>,
     /// The number of moves made: the position in the history of the next move.
     pub moves: u32,
     /// The status.
@@ -382,7 +612,7 @@ pub struct Wave {
 pub enum Settling {
     /// It ends on a stable board.
     Stable,
-    /// It never ends: every vertex has fired. The game is over and the mover wins.
+    /// It never ends: every vertex has fired. The game is over.
     Endless,
 }
 
@@ -409,7 +639,10 @@ pub struct MoveReport {
     pub waves: Vec<Wave>,
     /// How the stabilization settled.
     pub settling: Settling,
+    /// The players the move put out, in turn order (under Elimination).
+    pub eliminated: Vec<Player>,
     /// The players skipped before the next turn, because they could not add a chip anywhere.
+    /// Players who are out are passed over, and not listed.
     pub skipped: Vec<Player>,
     /// The state of the game after the move. Its board is the one after the last wave.
     pub view: GameView,
@@ -448,8 +681,8 @@ impl From<game::MoveError> for MoveError {
 pub enum PlayResult {
     /// The move was made.
     Played {
-        /// What it did.
-        report: MoveReport,
+        /// What it did. (Boxed, as it is much larger than the other variant.)
+        report: Box<MoveReport>,
     },
     /// The move is not allowed; nothing changed.
     Rejected {

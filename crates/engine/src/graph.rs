@@ -3,6 +3,10 @@
 //! A vertex is unstable once it holds at least as many chips as it has neighbours: the degree of a
 //! vertex is its threshold. See `docs/glossary.md` for the terminology.
 //!
+//! The graphs are the square [`Grid`], the hexagonal [`HexGrid`] and arbitrary graphs
+//! ([`AdjacencyGraph`]), and the subgraph of any of them [`Induced`] by some of its vertices (a
+//! grid with holes).
+//!
 //! The rules need a connected graph with at least two vertices. [`ConnectedGraph`] establishes
 //! this once, when the graph is built, so that nothing else checks it again.
 
@@ -45,16 +49,20 @@ pub trait Graph {
     }
 }
 
-/// The `rows × cols` grid graph: each cell is adjacent to the cells directly above, below, left
-/// and right of it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Grid {
-    rows: usize,
-    cols: usize,
-}
-
-/// A cell of a particular [`Grid`]. Only [`Grid::cell`] creates one, so it is in bounds for the
-/// grid that made it; [`Graph::contains`] tells whether it is in bounds for another.
+/// A cell of a `rows × cols` array of cells: a [`Grid`], a [`HexGrid`], or a subgraph of one
+/// (an [`Induced`] grid with holes). Only [`Grid::cell`] and [`HexGrid::cell`] create one, so it
+/// is in bounds for the grid that made it; [`Graph::contains`] tells whether it is a vertex of
+/// another graph.
+///
+/// A cell is a position, not a vertex of one particular graph, in the same way as a [`Node`]:
+/// which cells are adjacent is up to the graph. The square and the hexagonal grids of the same
+/// size have the same cells, and differ only in their edges, so they share this type: the types do
+/// not tell a square grid's cell from a hexagonal one's. Nothing needs them to, since a cell's
+/// neighbours are only ever read through a graph of which it is a vertex (a
+/// [`crate::game::Game`] holds its graph with its boards). Sharing the type lets the board kinds
+/// be handled alike by whatever chooses among them, and keeps rows and columns for the UI.
+///
+/// Cells are ordered by row, then by column: in row-major order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Cell {
     row: usize,
@@ -74,6 +82,45 @@ impl Cell {
         self.col
     }
 }
+
+/// The shape shared by the square and the hexagonal grids: `rows × cols` cells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Rectangle {
+    rows: usize,
+    cols: usize,
+}
+
+impl Rectangle {
+    /// The cell at the given row and column, if it lies within the rectangle.
+    fn cell(self, row: usize, col: usize) -> Option<Cell> {
+        (row < self.rows && col < self.cols).then_some(Cell { row, col })
+    }
+
+    /// The cell `(dr, dc)` rows and columns away from `cell`, if it lies within the rectangle.
+    fn step(self, cell: Cell, (dr, dc): (isize, isize)) -> Option<Cell> {
+        self.cell(
+            cell.row.checked_add_signed(dr)?,
+            cell.col.checked_add_signed(dc)?,
+        )
+    }
+
+    /// The cells in row-major order: the first row from left to right, then the second, and so
+    /// on.
+    fn cells(self) -> impl Iterator<Item = Cell> {
+        let cols = self.cols;
+        (0..self.rows).flat_map(move |row| (0..cols).map(move |col| Cell { row, col }))
+    }
+
+    /// Whether `cell` lies within the rectangle.
+    fn contains(self, cell: Cell) -> bool {
+        self.cell(cell.row, cell.col).is_some()
+    }
+}
+
+/// The `rows × cols` grid graph: each cell is adjacent to the cells directly above, below, left
+/// and right of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Grid(Rectangle);
 
 /// The four directions in which a cell of a grid has neighbours.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,34 +149,25 @@ impl Grid {
     /// The grid with the given numbers of rows and columns.
     #[must_use]
     pub fn new(rows: usize, cols: usize) -> Self {
-        Self { rows, cols }
+        Self(Rectangle { rows, cols })
     }
 
     /// The number of rows.
     #[must_use]
     pub fn rows(self) -> usize {
-        self.rows
+        self.0.rows
     }
 
     /// The number of columns.
     #[must_use]
     pub fn cols(self) -> usize {
-        self.cols
+        self.0.cols
     }
 
     /// The cell at the given row and column, if it lies within the grid.
     #[must_use]
     pub fn cell(self, row: usize, col: usize) -> Option<Cell> {
-        (row < self.rows && col < self.cols).then_some(Cell { row, col })
-    }
-
-    /// The cell one step from `cell` in `direction`, if it lies within the grid.
-    fn step(self, cell: Cell, direction: Direction) -> Option<Cell> {
-        let (dr, dc) = direction.offset();
-        self.cell(
-            cell.row.checked_add_signed(dr)?,
-            cell.col.checked_add_signed(dc)?,
-        )
+        self.0.cell(row, col)
     }
 }
 
@@ -139,19 +177,218 @@ impl Graph for Grid {
     /// The cells in row-major order: the first row from left to right, then the second, and so
     /// on.
     fn vertices(&self) -> impl Iterator<Item = Cell> {
-        let cols = self.cols;
-        (0..self.rows).flat_map(move |row| (0..cols).map(move |col| Cell { row, col }))
+        self.0.cells()
     }
 
     fn neighbours(&self, cell: Cell) -> impl Iterator<Item = Cell> {
-        let grid = *self;
+        let rectangle = self.0;
         Direction::ALL
             .into_iter()
-            .filter_map(move |direction| grid.step(cell, direction))
+            .filter_map(move |direction| rectangle.step(cell, direction.offset()))
     }
 
     fn contains(&self, cell: Cell) -> bool {
-        self.cell(cell.row, cell.col).is_some()
+        self.0.contains(cell)
+    }
+}
+
+/// The `rows × cols` hexagonal grid, in offset coordinates: the rows of hexagons are staggered,
+/// the odd rows (counting from 0) being shifted right by half a cell.
+///
+/// A cell is adjacent to the cells left and right of it in its row, and to the two cells of each
+/// adjacent row that touch it. In an even row these are the cells in its own column and the
+/// column to its left; in an odd row, those in its own column and the column to its right. For
+/// `rows = cols = 3`:
+///
+/// ```text
+///  (0,0) (0,1) (0,2)
+///     (1,0) (1,1) (1,2)
+///  (2,0) (2,1) (2,2)
+/// ```
+///
+/// `(1,1)` touches `(0,1)`, `(0,2)`, `(2,1)` and `(2,2)`, while `(2,1)` touches `(1,0)` and
+/// `(1,1)`. Adjacency is symmetric because a cell of an even row touches the cells of an odd row
+/// in its column and the one to its left, exactly when they touch it in their column and the one
+/// to their right. An interior cell has six neighbours; in a grid of at least two rows and
+/// columns, a corner has two or three.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HexGrid(Rectangle);
+
+/// The six directions in which a cell of a hexagonal grid has neighbours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HexDirection {
+    East,
+    West,
+    NorthEast,
+    NorthWest,
+    SouthEast,
+    SouthWest,
+}
+
+/// Whether a row of a hexagonal grid is shifted right by half a cell: the odd rows are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stagger {
+    Unshifted,
+    Shifted,
+}
+
+impl Stagger {
+    /// The stagger of a row.
+    fn of(row: usize) -> Self {
+        if row.is_multiple_of(2) {
+            Self::Unshifted
+        } else {
+            Self::Shifted
+        }
+    }
+
+    /// The columns, relative to a cell's own, of the cells of an adjacent row that touch it:
+    /// towards the west, then towards the east.
+    fn touching(self) -> (isize, isize) {
+        match self {
+            Self::Unshifted => (-1, 0),
+            Self::Shifted => (0, 1),
+        }
+    }
+}
+
+impl HexDirection {
+    const ALL: [Self; 6] = [
+        Self::East,
+        Self::West,
+        Self::NorthEast,
+        Self::NorthWest,
+        Self::SouthEast,
+        Self::SouthWest,
+    ];
+
+    /// The change in row and column of one step in this direction from a row with this stagger.
+    fn offset(self, stagger: Stagger) -> (isize, isize) {
+        let (west, east) = stagger.touching();
+        match self {
+            Self::East => (0, 1),
+            Self::West => (0, -1),
+            Self::NorthEast => (-1, east),
+            Self::NorthWest => (-1, west),
+            Self::SouthEast => (1, east),
+            Self::SouthWest => (1, west),
+        }
+    }
+}
+
+impl HexGrid {
+    /// The hexagonal grid with the given numbers of rows and columns.
+    #[must_use]
+    pub fn new(rows: usize, cols: usize) -> Self {
+        Self(Rectangle { rows, cols })
+    }
+
+    /// The number of rows.
+    #[must_use]
+    pub fn rows(self) -> usize {
+        self.0.rows
+    }
+
+    /// The number of columns.
+    #[must_use]
+    pub fn cols(self) -> usize {
+        self.0.cols
+    }
+
+    /// The cell at the given row and column, if it lies within the grid.
+    #[must_use]
+    pub fn cell(self, row: usize, col: usize) -> Option<Cell> {
+        self.0.cell(row, col)
+    }
+}
+
+impl Graph for HexGrid {
+    type Vertex = Cell;
+
+    /// The cells in row-major order: the first row from left to right, then the second, and so
+    /// on.
+    fn vertices(&self) -> impl Iterator<Item = Cell> {
+        self.0.cells()
+    }
+
+    fn neighbours(&self, cell: Cell) -> impl Iterator<Item = Cell> {
+        let rectangle = self.0;
+        let stagger = Stagger::of(cell.row);
+        HexDirection::ALL
+            .into_iter()
+            .filter_map(move |direction| rectangle.step(cell, direction.offset(stagger)))
+    }
+
+    fn contains(&self, cell: Cell) -> bool {
+        self.0.contains(cell)
+    }
+}
+
+/// The subgraph of a graph induced by some of its vertices: the vertices kept, two of them
+/// adjacent exactly when they are adjacent in the whole graph. Mathlib calls it
+/// `SimpleGraph.induce`.
+///
+/// A grid with holes is the subgraph of a [`Grid`] induced by the cells that are not holes. The
+/// degree of a vertex, its threshold, counts only its kept neighbours, so a cell next to a hole
+/// fires sooner. Induced subgraphs inherit the laws of [`Graph`]: symmetry and irreflexivity from
+/// the whole graph, closure because only kept neighbours are listed.
+///
+/// Only [`Induced::new`] creates one, so the kept vertices are vertices of the graph.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Induced<G: Graph> {
+    graph: G,
+    kept: BTreeSet<G::Vertex>,
+}
+
+/// A value of the vertex type that is not a vertex of the graph, given where one was expected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotAVertex<V> {
+    /// The value.
+    pub vertex: V,
+}
+
+impl<G: Graph> Induced<G> {
+    /// The subgraph of `graph` induced by `kept`.
+    ///
+    /// # Errors
+    ///
+    /// If one of `kept` is not a vertex of `graph`; the error names the least such.
+    pub fn new(graph: G, kept: BTreeSet<G::Vertex>) -> Result<Self, NotAVertex<G::Vertex>> {
+        match kept.iter().find(|&&v| !graph.contains(v)) {
+            Some(&vertex) => Err(NotAVertex { vertex }),
+            None => Ok(Self { graph, kept }),
+        }
+    }
+
+    /// The subgraph of `graph` induced by its vertices that are not in `removed`: the graph with
+    /// holes. A value in `removed` that is not a vertex of `graph` removes nothing.
+    #[must_use]
+    pub fn without(graph: G, removed: &BTreeSet<G::Vertex>) -> Self {
+        let kept = graph.vertices().filter(|v| !removed.contains(v)).collect();
+        Self { graph, kept }
+    }
+
+    /// The whole graph.
+    #[must_use]
+    pub fn graph(&self) -> &G {
+        &self.graph
+    }
+}
+
+impl<G: Graph> Graph for Induced<G> {
+    type Vertex = G::Vertex;
+
+    /// The kept vertices, in their order (for cells, row-major).
+    fn vertices(&self) -> impl Iterator<Item = G::Vertex> {
+        self.kept.iter().copied()
+    }
+
+    fn neighbours(&self, v: G::Vertex) -> impl Iterator<Item = G::Vertex> {
+        self.graph.neighbours(v).filter(|u| self.kept.contains(u))
+    }
+
+    fn contains(&self, v: G::Vertex) -> bool {
+        self.kept.contains(&v)
     }
 }
 

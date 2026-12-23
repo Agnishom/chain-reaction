@@ -2,12 +2,20 @@
   A board: shows a frame and reports picks of playable cells. It knows neither the engine nor
   turns, so that every mode of play, and the explainers, can show a board with it.
 
-  Keyboard: the WAI-ARIA grid pattern, with a roving tab stop; Enter or Space picks the cell.
+  Cells are laid out on a CSS grid, each placed at its row and column, so that holes are gaps.
+  Squares take one track each way. Hexagons (odd rows shifted right by half a cell, see
+  layout.ts) take two column tracks of half a cell and four row tracks of a quarter, so that a
+  row overlaps the next by a quarter: a hexagon's button is clipped to its shape, which it draws
+  in SVG, with its marks.
+
+  Keyboard: the WAI-ARIA grid pattern, with a roving tab stop (see navigation.ts); Enter or
+  Space picks the cell.
 -->
 <script lang="ts">
-  import type { CellView, Content, Player, Vertex } from "../engine";
+  import type { CellView, Content, Player, Tiling, Vertex } from "../engine";
   import type { Frame } from "../frame";
-  import { type Position, clamp, navigate, navigationOf } from "../navigation";
+  import { outline } from "../layout";
+  import { type Position, layoutOf, navigate, navigationOf, settle } from "../navigation";
   import { playerColour, playerName } from "../players";
   import CellFace from "./CellFace.svelte";
 
@@ -17,6 +25,7 @@
   let {
     rows,
     cols,
+    tiling,
     cells,
     frame,
     playable,
@@ -26,6 +35,7 @@
   }: {
     rows: number;
     cols: number;
+    tiling: Tiling;
     /** The cells, in the order of the vertices. */
     cells: readonly Place[];
     frame: Frame;
@@ -39,10 +49,13 @@
     onclick?: (() => void) | undefined;
   } = $props();
 
+  const hex = $derived(tiling.kind === "hexagonal");
+  const layout = $derived(layoutOf(tiling.kind, cells));
+
   let grid = $state<HTMLElement>();
-  /** The cell with the tab stop, as last set; kept within the board by `focused`. */
+  /** The cell with the tab stop, as last set; kept on a cell of the board by `focused`. */
   let cursor = $state<Position>({ row: 0, col: 0 });
-  const focused = $derived(clamp(cursor, { rows, cols }));
+  const focused = $derived(settle(cursor, layout));
 
   /** Focuses the cell at `position`. */
   function focusCell(position: Position): void {
@@ -55,7 +68,9 @@
 
   /** Moves the keyboard focus to the board: to its cell with the tab stop. */
   export function focus(): void {
-    focusCell(focused);
+    if (focused !== undefined) {
+      focusCell(focused);
+    }
   }
 
   /** A cell as shown: where it is, and what it holds in the frame. */
@@ -67,11 +82,13 @@
     readonly full: boolean;
     readonly playable: boolean;
     readonly label: string;
+    /** Where it sits on the grid's tracks. */
+    readonly area: { readonly row: string; readonly col: string };
   }
 
   function shown(place: Place, content: Content): Shown {
     const at = `Row ${String(place.row + 1)}, column ${String(place.col + 1)}`;
-    const common = { place, content, playable: playable.has(place.vertex) };
+    const common = { place, content, playable: playable.has(place.vertex), area: area(place) };
     switch (content.kind) {
       case "empty":
         return {
@@ -90,42 +107,84 @@
     }
   }
 
-  /** The cells, row by row. */
+  /** The rows that have cells, each with its cells. */
   const lines = $derived.by(() => {
     const all = cells.flatMap((place): Shown[] => {
       const content = frame.contents[place.vertex];
       return content === undefined ? [] : [shown(place, content)];
     });
-    return Array.from({ length: rows }, (_, row) => all.filter(({ place }) => place.row === row));
+    return Array.from({ length: rows }, (_, row) =>
+      all.filter(({ place }) => place.row === row),
+    ).filter((line) => line.length > 0);
   });
+
+  /** Where a cell sits on the grid's tracks. */
+  function area({ row, col }: Place): { row: string; col: string } {
+    return hex
+      ? {
+          row: `${String(3 * row + 1)} / span 4`,
+          col: `${String(2 * col + 1 + (row % 2))} / span 2`,
+        }
+      : { row: String(row + 1), col: String(col + 1) };
+  }
+
+  /** A hexagon's outline in its own box (86.6 × 100), and smaller ones for its marks. */
+  const HEXAGON = outline({ row: 0, col: 0 }, "hexagonal", 0.92);
+  const HEXAGON_PLACED = outline({ row: 0, col: 0 }, "hexagonal", 0.72);
+  /** The box of a hexagon, in the units of `outline`: its width is 1. */
+  const HEX_BOX = `0 0 1 ${(2 / Math.sqrt(3)).toFixed(4)}`;
+
+  /**
+   * The board's proportions: its cells' width to height, and how many gaps (padding included)
+   * lie across and down it.
+   */
+  const shape = $derived(
+    hex
+      ? { ratio: (2 * Math.sqrt(3) * (cols + 0.5)) / (3 * rows + 1), across: 2, down: 2 }
+      : { ratio: cols / rows, across: cols + 1, down: rows + 1 },
+  );
 
   function onkeydown(event: KeyboardEvent): void {
     const navigation = navigationOf(event);
-    if (navigation === undefined) {
+    if (navigation === undefined || focused === undefined) {
       return;
     }
     event.preventDefault();
-    cursor = navigate(focused, navigation, { rows, cols });
-    focusCell(cursor);
+    const to = navigate(focused, navigation, layout);
+    if (to !== undefined) {
+      cursor = to;
+      focusCell(to);
+    }
   }
 </script>
 
 <div
   bind:this={grid}
-  class={["board", { skippable: onclick !== undefined }]}
+  class={["board", hex ? "hex" : "square", { skippable: onclick !== undefined }]}
   role="grid"
   tabindex="-1"
   aria-label="Board"
+  aria-rowcount={rows}
+  aria-colcount={cols}
   style:--rows={rows}
   style:--cols={cols}
+  style:--ratio={shape.ratio}
+  style:--across={shape.across}
+  style:--down={shape.down}
   style:--accent={current === undefined ? undefined : playerColour(current)}
   {onkeydown}
   onclick={() => onclick?.()}
 >
-  {#each lines as line, row (row)}
-    <div class="row" role="row">
+  {#each lines as line (line[0]?.place.row)}
+    <div class="row" role="row" aria-rowindex={(line[0]?.place.row ?? 0) + 1}>
       {#each line as cell (cell.place.vertex)}
-        <div class="gridcell" role="gridcell">
+        <div
+          class="gridcell"
+          role="gridcell"
+          aria-colindex={cell.place.col + 1}
+          style:grid-row={cell.area.row}
+          style:grid-column={cell.area.col}
+        >
           <button
             type="button"
             class={[
@@ -135,7 +194,7 @@
             style:--owner={cell.owner === undefined ? undefined : playerColour(cell.owner)}
             data-row={cell.place.row}
             data-col={cell.place.col}
-            tabindex={cell.place.row === focused.row && cell.place.col === focused.col ? 0 : -1}
+            tabindex={cell.place.row === focused?.row && cell.place.col === focused.col ? 0 : -1}
             aria-label={cell.label}
             aria-disabled={!cell.playable}
             onfocus={() => (cursor = { row: cell.place.row, col: cell.place.col })}
@@ -145,23 +204,41 @@
               }
             }}
           >
+            {#if hex}
+              <svg class="tile" viewBox={HEX_BOX} aria-hidden="true">
+                <path class="shape" d={HEXAGON} />
+                {#if frame.placed === cell.place.vertex}
+                  <path class="placed" d={HEXAGON_PLACED} />
+                {/if}
+                {#key frame}
+                  {#if frame.fired.has(cell.place.vertex)}
+                    <path class="fired" d={HEXAGON} />
+                  {/if}
+                  {#if frame.captured.has(cell.place.vertex)}
+                    <path class="captured" d={HEXAGON} />
+                  {/if}
+                {/key}
+              </svg>
+            {/if}
             <CellFace
               threshold={cell.place.threshold}
               content={cell.content}
               ghost={cell.playable ? current : undefined}
             />
-            {#if frame.placed === cell.place.vertex}
-              <span class="mark placed"></span>
+            {#if !hex}
+              {#if frame.placed === cell.place.vertex}
+                <span class="mark placed"></span>
+              {/if}
+              <!-- Keyed by the frame, so that a mark shown in two frames in a row plays again. -->
+              {#key frame}
+                {#if frame.fired.has(cell.place.vertex)}
+                  <span class="mark fired"></span>
+                {/if}
+                {#if frame.captured.has(cell.place.vertex)}
+                  <span class="mark captured"></span>
+                {/if}
+              {/key}
             {/if}
-            <!-- Keyed by the frame, so that a mark shown in two frames in a row plays again. -->
-            {#key frame}
-              {#if frame.fired.has(cell.place.vertex)}
-                <span class="mark fired"></span>
-              {/if}
-              {#if frame.captured.has(cell.place.vertex)}
-                <span class="mark captured"></span>
-              {/if}
-            {/key}
           </button>
         </div>
       {/each}
@@ -173,17 +250,15 @@
   .board {
     --gap: 3px;
     display: grid;
-    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
     gap: var(--gap);
     box-sizing: border-box;
-    /* Square cells: as wide as the container allows, and as high (or, outside a size
-       container, as the window): the cells take the height left after the gaps, the padding
-       and the border, ((rows + 1) gaps and 6px), in the ratio of columns to rows. */
+    /* As wide as the container allows, and as high (or, outside a size container, as the
+       window): the cells take the height left after the gaps, the padding and the border
+       (`--down` gaps and 6px), in the board's ratio of width to height, `--ratio`. */
     width: min(
       100%,
       calc(
-        (100cqh - (var(--rows) + 1) * var(--gap) - 6px) * var(--cols) / var(--rows) +
-          (var(--cols) + 1) * var(--gap) + 6px
+        (100cqh - var(--down) * var(--gap) - 6px) * var(--ratio) + var(--across) * var(--gap) + 6px
       ),
       calc(var(--cols) * 5rem)
     );
@@ -194,6 +269,19 @@
     background: var(--board-bg);
     touch-action: manipulation;
     transition: border-color 200ms;
+  }
+
+  /* One track per square, the rows as high as the cells (also a row of holes only). */
+  .square {
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    grid-template-rows: repeat(var(--rows), 1fr);
+  }
+
+  /* Half a hexagon per column track, a quarter per row track; the gaps are in the shapes. */
+  .hex {
+    grid-template-columns: repeat(calc(2 * var(--cols) + 1), minmax(0, 1fr));
+    grid-template-rows: repeat(calc(3 * var(--rows) + 1), 1fr);
+    gap: 0;
   }
 
   .board:focus {
@@ -207,6 +295,11 @@
   .gridcell {
     aspect-ratio: 1;
     min-width: 0;
+  }
+
+  /* A hexagon's width to its height. */
+  .hex .gridcell {
+    aspect-ratio: 0.866;
   }
 
   .cell {
@@ -228,12 +321,12 @@
     cursor: pointer;
   }
 
-  .cell.owned {
+  .square .cell.owned {
     background: color-mix(in srgb, var(--owner) var(--tint), var(--cell-bg));
   }
 
   /* One chip below the threshold: the next chip makes it fire. */
-  .cell.full {
+  .square .cell.full {
     border: 3px solid var(--owner);
   }
 
@@ -241,11 +334,11 @@
     cursor: pointer;
   }
 
-  .cell.playable:hover {
+  .square .cell.playable:hover {
     border-color: var(--accent, var(--cell-border));
   }
 
-  .cell.full.playable:hover {
+  .square .cell.full.playable:hover {
     border-color: var(--owner);
   }
 
@@ -254,10 +347,80 @@
     opacity: 0.4;
   }
 
-  .cell:focus-visible {
+  .square .cell:focus-visible {
     outline: 3px solid var(--focus);
     outline-offset: 1px;
     z-index: 1;
+  }
+
+  /* A hexagon takes clicks within its shape only, and draws its own edge, the focus included. */
+  .hex .cell {
+    border: none;
+    border-radius: 0;
+    background: none;
+    clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  }
+
+  .hex .cell:focus-visible {
+    outline: none;
+  }
+
+  .tile {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .tile path {
+    vector-effect: non-scaling-stroke;
+  }
+
+  .shape {
+    fill: var(--cell-bg);
+    stroke: var(--cell-border);
+    stroke-width: 1px;
+  }
+
+  .owned .shape {
+    fill: color-mix(in srgb, var(--owner) var(--tint), var(--cell-bg));
+  }
+
+  .full .shape {
+    stroke: var(--owner);
+    stroke-width: 3px;
+  }
+
+  .playable:hover .shape {
+    stroke: var(--accent, var(--cell-border));
+  }
+
+  .full.playable:hover .shape {
+    stroke: var(--owner);
+  }
+
+  .cell:focus-visible .shape {
+    stroke: var(--focus);
+    stroke-width: 3px;
+  }
+
+  .tile .placed {
+    fill: none;
+    stroke: var(--placed-ring);
+    stroke-width: 2px;
+    stroke-dasharray: 2 3;
+  }
+
+  .tile .fired {
+    fill: transparent;
+    animation: hex-fire 320ms ease-out both;
+  }
+
+  .tile .captured {
+    fill: none;
+    stroke-width: 3px;
+    animation: hex-capture 360ms steps(2, jump-none) both;
   }
 
   .mark {
@@ -267,17 +430,17 @@
     pointer-events: none;
   }
 
-  .placed {
+  .mark.placed {
     inset: 3px;
     border: 2px dotted var(--placed-ring);
     border-radius: 4px;
   }
 
-  .fired {
+  .mark.fired {
     animation: fire 320ms ease-out both;
   }
 
-  .captured {
+  .mark.captured {
     animation: capture 360ms steps(2, jump-none) both;
   }
 
@@ -303,6 +466,24 @@
     }
   }
 
+  @keyframes hex-fire {
+    from {
+      fill: color-mix(in srgb, var(--accent) 60%, transparent);
+    }
+    to {
+      fill: transparent;
+    }
+  }
+
+  @keyframes hex-capture {
+    from {
+      stroke: var(--owner, var(--accent));
+    }
+    to {
+      stroke: transparent;
+    }
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     .cell.full :global(.face) {
       animation: jitter 1.6s ease-in-out infinite;
@@ -324,16 +505,29 @@
 
   /* Reduced motion: static outlines instead of flashes. */
   @media (prefers-reduced-motion: reduce) {
-    .fired {
+    .mark.fired {
       animation: none;
       outline: 2px dashed var(--accent);
       outline-offset: -5px;
     }
 
-    .captured {
+    .mark.captured {
       animation: none;
       outline: 3px solid var(--owner, var(--accent));
       outline-offset: -3px;
+    }
+
+    .tile .fired {
+      animation: none;
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 2px;
+      stroke-dasharray: 4 3;
+    }
+
+    .tile .captured {
+      animation: none;
+      stroke: var(--owner, var(--accent));
     }
 
     .board,

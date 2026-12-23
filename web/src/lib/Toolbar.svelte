@@ -1,19 +1,22 @@
 <!--
   The match's controls: back to the start screen (leaving an online game), a new game of the same
-  setup (hot-seat only), the invitation to a game hosted here, replaying the last move and
-  skipping an animation.
+  setup (hot-seat only), the invitation to a game hosted here, replaying the last move,
+  skipping an animation, and the game's end rule, to look up.
 -->
 <script lang="ts">
   import { tick } from "svelte";
+  import type { EndRule } from "./engine";
   import Icon from "./Icon.svelte";
   import Invite from "./Invite.svelte";
   import type { Seat } from "./online.svelte";
+  import { ruleName, ruleSummary } from "./rules-text";
 
   let {
     leaves,
     invitation,
     animating,
     canReplay,
+    rule,
     onhome,
     onnewgame,
     onreplay,
@@ -25,6 +28,8 @@
     invitation: { readonly link: string; readonly seats: readonly Seat[] } | undefined;
     animating: boolean;
     canReplay: boolean;
+    /** The game's end rule. */
+    rule: EndRule;
     /** Goes back to the start screen. */
     onhome: () => void;
     /** Starts a new game of the same setup, where that is offered (hot-seat). */
@@ -45,6 +50,7 @@
   }
 
   const home = $derived(leaves ? "Leave game" : "Home");
+  const ruleTitle = $derived(`End rule: ${ruleName(rule.kind)}`);
 </script>
 
 <div class="toolbar">
@@ -96,6 +102,20 @@
   >
     <Icon name="skip" />
   </button>
+  <button
+    type="button"
+    class="tool"
+    title={ruleTitle}
+    aria-label={ruleTitle}
+    popovertarget="rule-popover"
+  >
+    <Icon name="info" />
+  </button>
+</div>
+
+<div id="rule-popover" class="popover rule" popover="auto" role="dialog" aria-label="End rule">
+  <h2>{ruleName(rule.kind)}</h2>
+  <p>{ruleSummary(rule)}</p>
 </div>
 
 {#if invitation !== undefined}
@@ -165,5 +185,19 @@
     background: var(--bg);
     color: var(--fg);
     box-shadow: 0 8px 24px var(--shadow);
+  }
+
+  .rule {
+    width: min(20rem, calc(100vw - 32px));
+  }
+
+  .rule h2 {
+    margin: 0 0 4px;
+    font-size: 1rem;
+  }
+
+  .rule p {
+    margin: 0;
+    color: var(--muted);
   }
 </style>

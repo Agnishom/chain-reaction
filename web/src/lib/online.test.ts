@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { gameView } from "./arbitraries.test-support";
+import { gameView, setupOf } from "./arbitraries.test-support";
 import type { GameRecord, GuestUpdate, HostUpdate, Player, Setup, Vertex } from "./engine";
 import { localSeat } from "./moves.svelte";
 import {
@@ -14,7 +14,7 @@ import {
   hostEvent,
 } from "./online.svelte";
 
-const SETUP: Setup = { rows: 3, cols: 3, players: 3 };
+const SETUP: Setup = setupOf({ rows: 3, cols: 3, players: 3 });
 /** Every vertex of the board: the fake game ignores the rules. */
 const ALL: readonly Vertex[] = Array.from({ length: SETUP.rows * SETUP.cols }, (_, v) => v);
 

@@ -1,20 +1,22 @@
 //! Properties of random games: firing, captures, the stopping test, the end of the game, skipping
-//! and replay. Each is checked on random grids and on random connected graphs, with two to four
-//! players, against the reference implementation in `support` where one applies.
+//! and replay. Each is checked on random grids, hexagonal grids, grids with holes and random
+//! connected graphs (`on_random_games`), with two to four players, under every end rule unless
+//! it is about one, against the reference implementation in `support` where one applies. The
+//! properties of each end rule are in `end_rules`.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Debug;
 use std::hash::Hash;
 
-use chain_reaction_engine::game::{End, Game, MoveError, Setup, Status};
+use chain_reaction_engine::game::{End, EndRule, Game, MoveError, Setup, Status, longest_game};
 use chain_reaction_engine::graph::Graph;
 use chain_reaction_engine::stabilization::{Settling, Wave};
 use proptest::prelude::*;
 use proptest::sample::Index;
 
 use crate::support::{
-    choices, config, connected_graphs, edges, fire, fire_all, grids, permute, random_game, setups,
-    unstable,
+    config, edges, fire, fire_all, on_random_games, permute, random_game, setups,
+    setups_under_every_rule, unstable,
 };
 
 /// The bounds a property is checked under.
@@ -33,7 +35,7 @@ fn conservation_and_only_the_mover_moves<G: Graph + Clone + Debug>(
 where
     G::Vertex: Vertex,
 {
-    let graph = setup.graph.clone();
+    let graph = setup.graph().clone();
     for m in random_game(setup, choices) {
         let mover = m.report.mover();
         let before = config(&graph, m.before.board());
@@ -88,7 +90,7 @@ fn waves_agree_with_sequential_orders<G: Graph + Clone + Debug>(
 where
     G::Vertex: Vertex,
 {
-    let graph = setup.graph.clone();
+    let graph = setup.graph().clone();
     for m in random_game(setup, choices) {
         let stabilization = m.report.stabilization();
         let Settling::Stable(stable) = stabilization.settling() else {
@@ -128,7 +130,7 @@ fn stopping_test_agrees_with_cycle_detection<G: Graph + Clone + Debug>(
 where
     G::Vertex: Vertex,
 {
-    let graph = setup.graph.clone();
+    let graph = setup.graph().clone();
     for m in random_game(setup, choices) {
         let mut seen = HashSet::new();
         let mut board = config(&graph, m.report.placed());
@@ -153,18 +155,18 @@ where
     Ok(())
 }
 
-/// A game ends within `2m − n + 1` moves, and only its last move never ends: the mover wins.
-/// Every move that leaves more than `2m − n` chips never ends. No game ends because nobody can
-/// add a chip.
-fn games_end_within_the_turn_bound<G: Graph + Clone + Debug>(
+/// Under Most chips, a game ends within `2m − n + 1` moves, and only its last move never ends: the
+/// mover wins. Every move that leaves more than `2m − n` chips never ends. No game ends because
+/// nobody can add a chip.
+fn most_chips_games_end_within_the_turn_bound<G: Graph + Clone + Debug>(
     setup: Setup<G>,
     choices: &[Index],
 ) -> Result<(), TestCaseError>
 where
     G::Vertex: Vertex,
 {
-    let n = setup.graph.vertices().count();
-    let bound = 2 * edges(&setup.graph) - n;
+    let n = setup.graph().vertices().count();
+    let bound = 2 * edges(setup.graph()) - n;
     let moves = random_game(setup, choices);
     prop_assert!(moves.len() <= bound + 1);
     let (last, init) = moves.split_last().unwrap();
@@ -188,7 +190,11 @@ where
     ));
     prop_assert!(last.report.skipped().is_empty());
     prop_assert!(
-        matches!(last.after.status(), Status::Over { end: End::Endless { winner }, .. } if *winner == last.report.mover()),
+        matches!(
+            last.after.status(),
+            Status::Over { end: End::Endless { winner, mover }, .. }
+                if *winner == last.report.mover() && *mover == last.report.mover()
+        ),
         "{:?}",
         last.after.status()
     );
@@ -196,9 +202,10 @@ where
 }
 
 /// The legal moves are the vertices that are empty or the mover's, every other vertex is
-/// rejected as another player's, nothing is accepted once the game is over, and the players
-/// skipped after a move are exactly those, in turn order after the mover, who may not add a chip
-/// anywhere, up to the next player.
+/// rejected as another player's, nothing is accepted once the game is over, the player to move is
+/// never out, and the players skipped after a move are exactly those, in turn order after the
+/// mover and passing over the players who are out, who may not add a chip anywhere, up to the
+/// next player.
 fn legal_moves_and_skips<G: Graph + Clone + Debug>(
     setup: Setup<G>,
     choices: &[Index],
@@ -206,8 +213,8 @@ fn legal_moves_and_skips<G: Graph + Clone + Debug>(
 where
     G::Vertex: Vertex,
 {
-    let graph = setup.graph.clone();
-    let players = setup.players;
+    let graph = setup.graph().clone();
+    let players = setup.players();
     let moves = random_game(setup, choices);
     for m in &moves {
         let Status::ToMove { player, .. } = m.before.status() else {
@@ -233,7 +240,12 @@ where
                     .vertices()
                     .any(|v| after[&v].1.is_none_or(|owner| owner == p))
             };
-            let order: Vec<_> = players.after(m.report.mover()).collect();
+            let out: BTreeSet<_> = m.after.out().collect();
+            prop_assert!(!out.contains(next), "the player to move is out");
+            let order: Vec<_> = players
+                .after(m.report.mover())
+                .filter(|p| !out.contains(p))
+                .collect();
             let skipped = m.report.skipped();
             prop_assert_eq!(&order[..skipped.len()], skipped);
             prop_assert_eq!(order[skipped.len()], *next);
@@ -244,6 +256,64 @@ where
     let over = &moves.last().unwrap().after;
     for v in graph.vertices() {
         prop_assert_eq!(over.play(v).map(|_| ()), Err(MoveError::GameOver));
+    }
+    Ok(())
+}
+
+/// Under every rule, a game ends within `2m − n + 1` moves ([`longest_game`]), and every move
+/// before the last ends on a stable board, after which the mover owns a chip (so some player can
+/// add one). Every move that leaves more than `2m − n` chips never ends. The game ends by an
+/// endless stabilization exactly when its last move never ends: its mover wins, or the other
+/// player under Misère. No game ends because nobody can add a chip.
+fn every_rule_ends_a_game_within_the_turn_bound<G: Graph + Clone + Debug>(
+    setup: Setup<G>,
+    choices: &[Index],
+) -> Result<(), TestCaseError>
+where
+    G::Vertex: Vertex,
+{
+    let n = setup.graph().vertices().count();
+    let bound = 2 * edges(setup.graph()) - n;
+    prop_assert_eq!(longest_game(setup.graph()), bound + 1);
+    let rule = setup.end_rule();
+    let players = setup.players();
+    let moves = random_game(setup, choices);
+    prop_assert!(moves.len() <= bound + 1);
+    let (last, init) = moves.split_last().unwrap();
+    for m in init {
+        let Settling::Stable(stable) = m.report.stabilization().settling() else {
+            return Err(TestCaseError::fail("a move before the last never ends"));
+        };
+        prop_assert!(stable.board().chips_of(m.report.mover()) > 0);
+        prop_assert!(
+            matches!(m.after.status(), Status::ToMove { .. }),
+            "a game ends before its last move"
+        );
+    }
+    for m in &moves {
+        if m.report.placed().total() > bound {
+            prop_assert!(matches!(
+                m.report.stabilization().settling(),
+                Settling::Endless(_)
+            ));
+        }
+    }
+    let Status::Over { end, .. } = last.after.status() else {
+        return Err(TestCaseError::fail("the game is not over"));
+    };
+    let endless = matches!(last.report.stabilization().settling(), Settling::Endless(_));
+    prop_assert!(!matches!(end, End::NoOneCanPlace { .. }), "{:?}", end);
+    prop_assert_eq!(endless, matches!(end, End::Endless { .. }), "{:?}", end);
+    if let End::Endless { winner, mover } = end {
+        let expected = match rule {
+            EndRule::Misere => players.all().find(|&p| p != *mover).unwrap(),
+            EndRule::Elimination
+            | EndRule::MostChips
+            | EndRule::OneOwner
+            | EndRule::FixedHorizon { .. } => *mover,
+        };
+        prop_assert_eq!(*mover, last.report.mover());
+        prop_assert_eq!(*winner, expected);
     }
     Ok(())
 }
@@ -267,36 +337,13 @@ where
     Ok(())
 }
 
-/// Checks a property on random grids up to 6 × 6 and random connected graphs on up to 12
-/// vertices; with `small`, on grids up to 4 × 4 and graphs on up to 7 vertices.
-macro_rules! on_random_games {
-    ($($property:ident),* $(,)?) => { on_random_games!(@ 6, 12; $($property),*); };
-    (small $($property:ident),*) => { on_random_games!(@ 4, 7; $($property),*); };
-    (@ $grid:expr, $graph:expr; $($property:ident),*) => {
-        $(
-            mod $property {
-                use super::*;
-                proptest! {
-                    #[test]
-                    fn on_grids(setup in setups(grids($grid)), choices in choices()) {
-                        super::$property(setup, &choices)?;
-                    }
-
-                    #[test]
-                    fn on_graphs(setup in setups(connected_graphs($graph)), choices in choices()) {
-                        super::$property(setup, &choices)?;
-                    }
-                }
-            }
-        )*
-    };
-}
-
 on_random_games!(
+    setups_under_every_rule;
     conservation_and_only_the_mover_moves,
     waves_agree_with_sequential_orders,
-    games_end_within_the_turn_bound,
+    every_rule_ends_a_game_within_the_turn_bound,
     legal_moves_and_skips,
     replay_reproduces_the_game,
 );
-on_random_games!(small stopping_test_agrees_with_cycle_detection);
+on_random_games!(setups_under_every_rule; small stopping_test_agrees_with_cycle_detection);
+on_random_games!(setups; most_chips_games_end_within_the_turn_bound);

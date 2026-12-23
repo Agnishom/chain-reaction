@@ -30,8 +30,11 @@ export type Phase =
 export function winnerOf(end: End): Player | undefined {
   switch (end.kind) {
     case "endless":
+    case "eliminated":
+    case "oneOwner":
       return end.winner;
     case "noOneCanPlace":
+    case "horizon":
       switch (end.outcome.kind) {
         case "won":
           return end.outcome.player;

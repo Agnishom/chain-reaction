@@ -1,7 +1,7 @@
 +++
 title = "Keep an architecture document for the web app"
 kind = "task"
-status = "active"
+status = "done"
 depends_on = []
 +++
 
@@ -10,6 +10,6 @@ depends_on = []
 The owner asked (2026-12-23) for `docs/architecture.md`, kept current with the code, as is
 `docs/algorithm.md` ([docs-algorithm](docs-algorithm.md)). CLAUDE.md records the obligation.
 
-**Running:** workflow `wf_c07324a6-751` reads each layer, writes the document, and has it checked
-against the code. To resume without the session, write it from the code and check it with
-lychee.
+**Done (2026-12-23).** Written by workflow `wf_c07324a6-751` from four readers' summaries of
+the code, then fact-checked layer by layer and corrected; lychee passes. Kept current by the
+commit checklist (`architecture-doc`).

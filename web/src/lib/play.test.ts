@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { arbitrarySize } from "./arbitraries.test-support";
+import { arbitrarySize, setupOf } from "./arbitraries.test-support";
 import type { Lobby, Setup, Vertex } from "./engine";
 import { joinFragment } from "./link";
 import { localSeat } from "./moves.svelte";
@@ -8,9 +8,9 @@ import type { Hosted, Joined, Network } from "./network";
 import type { Session, SessionEvent } from "./online.svelte";
 import { type Mode, type Screen, createPlay, hostChoices, screenOf } from "./play.svelte";
 
-const SETUP: Setup = { rows: 4, cols: 5, players: 3 };
+const SETUP: Setup = setupOf({ rows: 4, cols: 5, players: 3 });
 /** The game that the host of every joined game reports. */
-const HOSTS_GAME = { setup: { rows: 2, cols: 3, players: 2 }, moves: [0, 5, 1] };
+const HOSTS_GAME = { setup: setupOf({ rows: 2, cols: 3, players: 2 }), moves: [0, 5, 1] };
 
 /**
  * A session that reports `events`, each once it is in (a promise is in once it resolves), then
@@ -156,11 +156,11 @@ type Choice = Exclude<Step, { kind: "answer" }>;
 const arbitraryOutcome = fc.constantFrom<Outcome>("ok", "refused", "fault");
 
 const arbitraryStep: fc.Arbitrary<Step> = fc.oneof(
-  arbitrarySize.map((setup): Step => ({ kind: "playHere", setup })),
+  arbitrarySize.map((size): Step => ({ kind: "playHere", setup: setupOf(size) })),
   fc.constant<Step>({ kind: "home" }),
   fc.record({
     kind: fc.constant("host" as const),
-    setup: arbitrarySize,
+    setup: arbitrarySize.map(setupOf),
     outcome: arbitraryOutcome,
   }),
   fc.record({

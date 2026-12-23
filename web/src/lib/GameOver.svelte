@@ -1,13 +1,27 @@
-<!-- The result of a game that is over, beside the board, which stays fully visible. -->
+<!--
+  The result of a game that is over, and why it ended, beside the board, which stays fully
+  visible.
+-->
 <script lang="ts">
   import type { End } from "./engine";
   import Glyph from "./Glyph.svelte";
   import Icon from "./Icon.svelte";
   import { winnerOf } from "./match.svelte";
-  import { playerColour, playerTitle } from "./players";
+  import { playerColour } from "./players";
+  import { endReason, resultText } from "./rules-text";
 
-  let { end, onnewgame, onreplay }: { end: End; onnewgame: () => void; onreplay: () => void } =
-    $props();
+  let {
+    end,
+    moves,
+    onnewgame,
+    onreplay,
+  }: {
+    end: End;
+    /** The number of moves made. */
+    moves: number;
+    onnewgame: () => void;
+    onreplay: () => void;
+  } = $props();
 
   let newGame = $state<HTMLButtonElement>();
 
@@ -22,23 +36,29 @@
       case "endless":
         return true;
       case "noOneCanPlace":
+      case "eliminated":
+      case "oneOwner":
+      case "horizon":
         return false;
     }
   });
 </script>
 
 <div class="banner" role="group" aria-label="Game over">
-  <p class="result">
-    {#if endless}
-      <span class="endless" title="Endless reaction"><Icon name="endless" /></span>
-    {/if}
-    {#if winner !== undefined}
-      <Glyph player={winner} />
-      <span style:color={playerColour(winner)}>{playerTitle(winner)} wins</span>
-    {:else}
-      <span>Draw</span>
-    {/if}
-  </p>
+  <div class="summary">
+    <p class="result">
+      {#if winner !== undefined}
+        <Glyph player={winner} />
+        <span style:color={playerColour(winner)}>{resultText(end)}</span>
+      {:else}
+        <span>{resultText(end)}</span>
+      {/if}
+    </p>
+    <p class="reason">
+      {#if endless}<Icon name="endless" />{/if}
+      {endReason(end, moves)}
+    </p>
+  </div>
   <div class="actions">
     <button bind:this={newGame} type="button" class="action primary" onclick={onnewgame}>
       <Icon name="newGame" />
@@ -71,6 +91,19 @@
     backdrop-filter: blur(4px);
   }
 
+  .summary {
+    display: grid;
+    gap: 2px;
+  }
+
+  .reason {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: var(--muted);
+  }
+
   .result {
     display: inline-flex;
     align-items: center;
@@ -83,11 +116,6 @@
   .result :global(.glyph) {
     width: 1.4em;
     height: 1.4em;
-  }
-
-  .endless {
-    display: inline-flex;
-    color: var(--muted);
   }
 
   .actions {

@@ -1,20 +1,33 @@
 <!--
-  The start screen, where the mode is chosen: the setup of the game, at the defaults or as last
-  chosen in this browser, and one button per way to play. Against the computer joins them once the
+  The start screen, where the mode is chosen: the setup of the game (the board, previewed as it
+  will be played, its size, the players and, under Advanced, the end rule), at the defaults or as
+  last chosen in this browser, and one button per way to play. Against the computer joins them once the
   algorithm exists. While a game is being opened online, it stays here, and so does why it could
   not be opened.
 -->
 <script lang="ts">
-  import type { Setup, SetupLimits } from "./engine";
+  import type { Board, EndRule, Setup, SetupLimits } from "./engine";
   import Glyph from "./Glyph.svelte";
   import Icon from "./Icon.svelte";
+  import { cellsOf, extent, outline, tilingOf } from "./layout";
   import { openErrorText } from "./online-text";
   import type { Mode } from "./play.svelte";
-  import { type SetupField, adjust } from "./setup";
+  import { ruleName, ruleSummary, unavailabilityText } from "./rules-text";
+  import {
+    BOARD_KINDS,
+    type BoardOracle,
+    type Change,
+    RULE_KINDS,
+    type SetupField,
+    choose,
+    ruleOfKind,
+    unavailability,
+  } from "./setup";
 
   let {
     setup,
     limits,
+    boards,
     mode,
     onsetup,
     onplayhere,
@@ -22,6 +35,7 @@
   }: {
     setup: Setup;
     limits: SetupLimits;
+    boards: BoardOracle;
     mode: Mode;
     /** Changes the setup shown. */
     onsetup: (setup: Setup) => void;
@@ -38,10 +52,72 @@
     { key: "cols", name: "Columns", fewer: "Fewer columns", more: "More columns" },
   ] as const satisfies readonly { key: SetupField; name: string; fewer: string; more: string }[];
 
+  /** The name of each kind of board on the start screen. */
+  function boardName(kind: Board["kind"]): string {
+    switch (kind) {
+      case "classic":
+        return "Classic";
+      case "holes":
+        return "Random";
+      case "hexagon":
+        return "Hexagon";
+    }
+  }
+
   const opening = $derived(mode.kind === "opening");
   /** Why the game could not be opened, if it could not. */
   const failure = $derived(
     mode.kind === "failed" && mode.failure.kind === "open" ? mode.failure.error : undefined,
+  );
+
+  /** A fresh seed for a random board: the randomness stays here, at the edge. */
+  function drawSeed(): number {
+    return crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
+  }
+
+  /** The seed of the random board shown, or of the next one. */
+  let seed = drawSeed();
+
+  /** What changed by itself in the last change, if anything did: a rule that fell back. */
+  let note = $state<string>();
+
+  /** Makes `asked`, and returns the setup it leads to. */
+  function change(asked: Change): Setup {
+    const next = choose(setup, asked, { limits, boards, seed });
+    const was = setup.endRule.kind;
+    const why = unavailability(was, next.players);
+    note =
+      asked.kind !== "rule" && next.endRule.kind !== was && why !== undefined
+        ? `${ruleName(was)} is ${unavailabilityText(why).toLowerCase()}: the end rule is now ${ruleName(next.endRule.kind)}.`
+        : undefined;
+    onsetup(next);
+    return next;
+  }
+
+  function reroll(): void {
+    seed = drawSeed();
+    change({ kind: "board", board: "holes" });
+  }
+
+  /** The board of the setup, in miniature, as it will be played. */
+  const preview = $derived.by(() => {
+    const tiling = tilingOf(setup.board);
+    const size = extent(setup.rows, setup.cols, tiling);
+    return {
+      size,
+      cells: cellsOf(setup).map((cell) => outline(cell, tiling, tiling === "square" ? 0.84 : 0.9)),
+    };
+  });
+
+  /** The horizons that the board shown allows. */
+  const horizons = $derived(boards.horizons(setup.rows, setup.cols, setup.board));
+
+  /** Each rule as the setup would take it, and why it is not offered, if it is not. */
+  const rules = $derived(
+    RULE_KINDS.map((kind) => {
+      const rule: EndRule = ruleOfKind(setup, kind, boards);
+      return { kind, rule, why: unavailability(kind, setup.players) };
+    }),
   );
 
   let playHere = $state<HTMLButtonElement>();
@@ -51,29 +127,64 @@
     playHere?.focus({ preventScroll: true });
   });
 
-  function step(field: SetupField, delta: number): void {
-    onsetup(adjust(setup, field, delta, limits));
+  /** Sets the moves of a fixed horizon to what `input` holds, within the board's bounds. */
+  function setHorizon(input: HTMLInputElement): void {
+    const moves = input.valueAsNumber;
+    const next = Number.isInteger(moves) ? change({ kind: "horizon", moves }) : setup;
+    // The input shows the moves taken, also when they are those it showed before.
+    input.value = next.endRule.kind === "fixedHorizon" ? String(next.endRule.moves) : "";
   }
 </script>
 
 <main class="start">
   <h1>Chain Reaction</h1>
-  <div class="preview" aria-hidden="true">
-    <div
-      class="grid"
-      style:--rows={setup.rows}
-      style:--cols={setup.cols}
-      style:width="min(100%, {String((10 * setup.cols) / setup.rows)}rem)"
+  <div class="preview">
+    <svg
+      class="board"
+      viewBox="-0.15 -0.15 {String(preview.size.x + 0.3)} {String(preview.size.y + 0.3)}"
+      style:width="min(100%, {String((10 * preview.size.x) / preview.size.y)}rem)"
+      aria-hidden="true"
     >
-      {#each { length: setup.rows * setup.cols }, cell (cell)}
-        <span class="cell"></span>
+      {#each preview.cells as cell, i (i)}
+        <path class="cell" d={cell} />
       {/each}
-    </div>
-    <div class="players">
+    </svg>
+    <div class="players" aria-hidden="true">
       {#each { length: setup.players }, player (player)}
         <Glyph {player} />
       {/each}
     </div>
+  </div>
+  <div class="board-choice">
+    <span></span>
+    <fieldset class="kinds" disabled={opening}>
+      <legend class="visually-hidden">Board</legend>
+      {#each BOARD_KINDS as kind (kind)}
+        <label class="kind">
+          <input
+            type="radio"
+            class="visually-hidden"
+            name="board"
+            value={kind}
+            checked={setup.board.kind === kind}
+            onchange={() => {
+              change({ kind: "board", board: kind });
+            }}
+          />
+          {boardName(kind)}
+        </label>
+      {/each}
+    </fieldset>
+    <button
+      type="button"
+      class={["step", "reroll", { hidden: setup.board.kind !== "holes" }]}
+      title="New random board"
+      aria-label="New random board"
+      disabled={opening}
+      onclick={reroll}
+    >
+      <Icon name="shuffle" />
+    </button>
   </div>
   <fieldset class="setup" disabled={opening}>
     <legend class="visually-hidden">Setup</legend>
@@ -87,7 +198,7 @@
           aria-label={field.fewer}
           disabled={setup[field.key] <= limits[field.key].min}
           onclick={() => {
-            step(field.key, -1);
+            change({ kind: "step", field: field.key, delta: -1 });
           }}
         >
           <Icon name="minus" />
@@ -100,7 +211,7 @@
           aria-label={field.more}
           disabled={setup[field.key] >= limits[field.key].max}
           onclick={() => {
-            step(field.key, 1);
+            change({ kind: "step", field: field.key, delta: 1 });
           }}
         >
           <Icon name="plus" />
@@ -108,10 +219,58 @@
       </div>
     {/each}
   </fieldset>
+  <details class="advanced">
+    <summary>
+      Advanced<span class="current">{ruleName(setup.endRule.kind)}</span>
+    </summary>
+    <fieldset class="rules" disabled={opening}>
+      <legend class="visually-hidden">End rule</legend>
+      {#each rules as { kind, rule, why } (kind)}
+        <label
+          class={["rule", { unavailable: why !== undefined }]}
+          title={why === undefined ? undefined : unavailabilityText(why)}
+        >
+          <input
+            type="radio"
+            name="end-rule"
+            value={kind}
+            checked={setup.endRule.kind === kind}
+            disabled={why !== undefined}
+            aria-describedby="rule-{kind}"
+            onchange={() => {
+              change({ kind: "rule", rule: kind });
+            }}
+          />
+          <span class="rule-name">{ruleName(kind)}</span>
+          <span class="rule-line" id="rule-{kind}">
+            {why === undefined ? ruleSummary(rule) : unavailabilityText(why)}
+          </span>
+        </label>
+      {/each}
+      {#if setup.endRule.kind === "fixedHorizon"}
+        <label class="horizon">
+          <span>Moves</span>
+          <input
+            type="number"
+            inputmode="numeric"
+            min={horizons?.moves.min}
+            max={horizons?.moves.max}
+            value={setup.endRule.moves}
+            title={horizons === undefined
+              ? undefined
+              : `From ${String(horizons.moves.min)} to ${String(horizons.moves.max)}`}
+            onchange={(event) => {
+              setHorizon(event.currentTarget);
+            }}
+          />
+        </label>
+      {/if}
+    </fieldset>
+  </details>
   <!-- The live regions are always there, so that what appears in them is announced. -->
   <div class="messages">
     <p class="message" role="status">
-      {#if opening}<Icon name="online" />Opening the game…{/if}
+      {#if opening}<Icon name="online" />Opening the game…{:else if note !== undefined}{note}{/if}
     </p>
     <p class="message error" role="alert">
       {#if failure !== undefined}<Icon name="warning" />{openErrorText(failure)}{/if}
@@ -168,22 +327,191 @@
   }
 
   /* The board of the setup, in miniature: as wide as its cells need, at most the screen. */
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(var(--cols), 1fr);
-    grid-template-rows: repeat(var(--rows), 1fr);
-    gap: 3px;
+  .board {
     box-sizing: border-box;
-    aspect-ratio: var(--cols) / var(--rows);
     padding: 6px;
     border-radius: 10px;
     background: var(--board-bg);
   }
 
   .cell {
+    fill: var(--cell-bg);
+    stroke: var(--cell-border);
+    stroke-width: 1px;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  /* The kinds of board, as one segmented control; the reroll beside it, under Random. The
+     spacer on the left keeps the control centred, and gives way first on a narrow screen; then
+     the segments narrow their padding, so that the row fits a 320px screen. */
+  .board-choice {
+    display: grid;
+    grid-template-columns: minmax(0, 40px) auto 40px;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+  }
+
+  .kinds {
+    display: flex;
+    margin: 0;
+    padding: 0;
+    border: none;
+  }
+
+  .kind {
+    display: inline-grid;
+    place-items: center;
+    min-height: 40px;
+    padding: 0 clamp(6px, 2.5vw, 12px);
     border: 1px solid var(--cell-border);
-    border-radius: 3px;
     background: var(--cell-bg);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .kind + .kind {
+    margin-left: -1px;
+  }
+
+  .kind:first-of-type {
+    border-radius: 8px 0 0 8px;
+  }
+
+  .kind:last-of-type {
+    border-radius: 0 8px 8px 0;
+  }
+
+  .kind:hover {
+    border-color: var(--fg);
+    z-index: 1;
+  }
+
+  .kind:has(:checked) {
+    border-color: var(--fg);
+    background: var(--fg);
+    color: var(--bg);
+    font-weight: 600;
+    z-index: 1;
+  }
+
+  .kind:has(:focus-visible) {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+    z-index: 2;
+  }
+
+  .kinds:disabled .kind {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .reroll.hidden {
+    visibility: hidden;
+  }
+
+  /* The end rule, under a disclosure: one radio per rule, its line beside it. */
+  .advanced {
+    width: 100%;
+  }
+
+  .advanced summary {
+    width: fit-content;
+    margin: 0 auto;
+    padding: 6px 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .advanced summary:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .current {
+    margin-left: 0.5em;
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .current::before {
+    content: "· ";
+  }
+
+  .rules {
+    display: grid;
+    gap: 4px;
+    margin: 8px 0 0;
+    padding: 0;
+    border: none;
+  }
+
+  .rule {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 10px;
+    align-items: baseline;
+    padding: 6px 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  .rule:hover:not(.unavailable) {
+    border-color: var(--cell-border);
+  }
+
+  .rule:has(:checked) {
+    border-color: var(--fg);
+    background: var(--pill-bg);
+  }
+
+  .rule input {
+    margin: 0;
+    accent-color: var(--fg);
+  }
+
+  .rule-name {
+    font-weight: 600;
+  }
+
+  .rule-line {
+    grid-column: 2;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+
+  .rule.unavailable {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  .horizon {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 4px 10px;
+  }
+
+  .horizon input {
+    box-sizing: border-box;
+    width: 6rem;
+    min-height: 40px;
+    padding: 0 8px;
+    border: 1px solid var(--cell-border);
+    border-radius: 8px;
+    background: var(--cell-bg);
+    color: var(--fg);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .horizon input:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
   }
 
   .players {

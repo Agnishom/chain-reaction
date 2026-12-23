@@ -43,8 +43,13 @@ The crates follow the preamble's split: pure code, then effects at the edges.
 
 - **`chain-reaction-protocol`** (`crates/protocol`) is pure and sans-IO, with no async code.
   - `grid` holds what the wasm crate used to do itself. It defines `Setup` (rows, columns,
-    players), `LIMITS`, `SetupError` and `Vertex` (row-major), and `Rules`, a checked setup that
-    holds the engine's setup and the cells. The wasm crate now uses it.
+    players, the `Board`: classic, with holes or hexagonal, and the `EndRule`), `LIMITS`,
+    `SetupError` and `Vertex` (the cells of the board in row-major order, holes skipped), and
+    `Rules`, a checked setup that holds the engine's setup and the cells. The engine's graph of
+    every board is one type, `BoardGraph`, the sum of the engine's `Grid`, `Induced<Grid>` and
+    `HexGrid`. The wasm crate now uses it.
+  - `random` holds `random_board`, the seeded generator of grids with holes
+    (`docs/design/boards.md`).
   - `record` holds `Record` (a setup and its moves) and `Replica`, a game whose every move was
     played by the engine:
     - `from_record` replays a record from the start.

@@ -7,11 +7,10 @@
 //! the engine, so a replica's history is legal by construction.
 
 use chain_reaction_engine::game::{self, Game};
-use chain_reaction_engine::graph::Grid;
 use chain_reaction_engine::player::Player;
 use serde::{Deserialize, Serialize};
 
-use crate::grid::{Rules, Setup, SetupError, Vertex};
+use crate::grid::{BoardGraph, Rules, Setup, SetupError, Vertex};
 
 /// A game: its setup and the moves made, in order. Not yet checked.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -93,7 +92,7 @@ fn position(index: usize) -> u32 {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Replica {
     rules: Rules,
-    game: Game<Grid>,
+    game: Game<BoardGraph>,
     moves: Vec<Vertex>,
 }
 
@@ -115,7 +114,7 @@ impl Replica {
     ///
     /// If its setup is rejected, or one of its moves is not allowed: the first such move.
     pub fn from_record(record: &Record) -> Result<Self, RecordError> {
-        let rules = Rules::new(record.setup).map_err(RecordError::Setup)?;
+        let rules = Rules::new(record.setup.clone()).map_err(RecordError::Setup)?;
         Self::new(rules)
             .play_all(0, &record.moves)
             .map_err(|(index, error)| RecordError::Illegal {
@@ -141,7 +140,7 @@ impl Replica {
     #[must_use]
     pub fn record(&self) -> Record {
         Record {
-            setup: self.rules.setup(),
+            setup: self.rules.setup().clone(),
             moves: self.moves.clone(),
         }
     }
@@ -154,7 +153,7 @@ impl Replica {
 
     /// The engine's game.
     #[must_use]
-    pub fn game(&self) -> &Game<Grid> {
+    pub fn game(&self) -> &Game<BoardGraph> {
         &self.game
     }
 
@@ -203,7 +202,7 @@ impl Replica {
     /// If the record does not extend this replica: the first reason found, in the order of
     /// [`Divergence`]'s variants.
     pub fn extend(&self, record: &Record) -> Result<Self, Divergence> {
-        if record.setup != self.rules.setup() {
+        if record.setup != *self.rules.setup() {
             return Err(Divergence::OtherSetup);
         }
         let (old, new) = record

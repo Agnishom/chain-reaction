@@ -306,9 +306,10 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{PeerKey, lobby_host, parse_ticket};
-    use crate::SETUP_LIMITS;
+    use crate::Game;
+    use crate::interface::RestartResult;
     use crate::interface::online::{JoinError, Lobby, OpenError, SeatChoice};
-    use crate::interface::{Bounds, Setup, SetupError};
+    use crate::tests::any_setups;
 
     proptest! {
         /// A key's text has 64 lowercase hexadecimal digits and reads back as the same key.
@@ -351,41 +352,34 @@ mod tests {
             prop_assert_ne!(parse_ticket(short), Ok(addr));
         }
 
-        /// A lobby opens exactly when its setup is within the limits and it has one seat choice
-        /// per player; otherwise the error says which.
+        /// A lobby opens exactly when the hot-seat game accepts its setup and it has one seat
+        /// choice per player; otherwise the error says which: the setup's error, the same as the
+        /// hot-seat game's, or the count of seat choices.
         #[test]
-        fn a_lobby_opens_within_the_limits_with_a_seat_per_player(
-            rows in 0u32..16,
-            cols in 0u32..16,
-            players in 0u32..9,
+        fn a_lobby_opens_with_an_accepted_setup_and_a_seat_per_player(
+            setup in any_setups(),
             seats in proptest::collection::vec(
                 prop_oneof![Just(SeatChoice::Here), Just(SeatChoice::Open)],
                 0..9,
             ),
         ) {
-            let within = |Bounds { min, max }: Bounds, n: u32| (min..=max).contains(&n);
-            let setup = Setup { rows, cols, players };
+            let players = setup.players;
             let choices = u32::try_from(seats.len()).unwrap();
-            let opened = lobby_host(Lobby { setup, seats: seats.clone() });
-            if !within(SETUP_LIMITS.rows, rows) {
-                prop_assert_eq!(opened.err(), Some(OpenError::Setup {
-                    error: SetupError::RowsOutOfRange { allowed: SETUP_LIMITS.rows },
-                }));
-            } else if !within(SETUP_LIMITS.cols, cols) {
-                prop_assert_eq!(opened.err(), Some(OpenError::Setup {
-                    error: SetupError::ColsOutOfRange { allowed: SETUP_LIMITS.cols },
-                }));
-            } else if !within(SETUP_LIMITS.players, players) {
-                prop_assert_eq!(opened.err(), Some(OpenError::Setup {
-                    error: SetupError::PlayersOutOfRange { allowed: SETUP_LIMITS.players },
-                }));
-            } else if choices != players {
-                prop_assert_eq!(opened.err(), Some(OpenError::SeatCount { players, choices }));
-            } else {
-                let host = opened.map_err(|error| TestCaseError::fail(format!("{error:?}")))?;
-                prop_assert_eq!(host.replica().record().setup, grid::Setup::from(setup));
-                prop_assert_eq!(host.replica().moves(), &[]);
-                prop_assert_eq!(host.started(), !seats.contains(&SeatChoice::Open));
+            let opened = lobby_host(Lobby { setup: setup.clone(), seats: seats.clone() });
+            match (Game::new().unwrap().restart(setup.clone()), opened) {
+                (RestartResult::Rejected { error }, opened) => {
+                    prop_assert_eq!(opened.err(), Some(OpenError::Setup { error }));
+                }
+                (RestartResult::Started { .. }, Err(error)) => {
+                    prop_assert_ne!(choices, players);
+                    prop_assert_eq!(error, OpenError::SeatCount { players, choices });
+                }
+                (RestartResult::Started { .. }, Ok(host)) => {
+                    prop_assert_eq!(choices, players);
+                    prop_assert_eq!(host.replica().record().setup, grid::Setup::from(setup));
+                    prop_assert_eq!(host.replica().moves(), &[]);
+                    prop_assert_eq!(host.started(), !seats.contains(&SeatChoice::Open));
+                }
             }
         }
     }

@@ -8,23 +8,28 @@ import initWasm, {
   NetHost,
   PeerKey,
   defaultSetup,
+  horizonLimits,
+  randomBoard,
   setupLimits,
 } from "./wasm/chain_reaction_wasm.js";
 import { IDENTITIES } from "./players";
-import { parseSetup } from "./setup";
+import { type BoardOracle, parseSetup } from "./setup";
 
 export type {
+  Board,
   Bounds,
   CellView,
   ConnectionStatus,
   Content,
   Divergence,
   End,
+  EndRule,
   GameRecord,
   GameView,
   GuestPlayResult,
   GuestProblem,
   GuestUpdate,
+  Hole,
   HostPlayResult,
   HostSeat,
   HostUpdate,
@@ -54,6 +59,7 @@ export type {
   Snapshot,
   StateProblem,
   Status,
+  Tiling,
   Vertex,
   Violation,
   Wave,
@@ -67,18 +73,43 @@ export type GameHandle = Pick<Game, "view" | "play" | "restart" | "setup">;
 
 /** The engine, loaded, with a game started. */
 export interface Engine {
-  /** The game, started with the setup in the page's URL. */
+  /** The game, started with the setup kept from the last visit. */
   readonly game: GameHandle;
   /** The setups the game offers. */
   readonly limits: ReturnType<typeof setupLimits>;
+  /** Random boards, and the horizons a board allows. */
+  readonly boards: BoardOracle;
 }
+
+/** The engine's random boards and horizons; for a loaded engine. */
+const boards: BoardOracle = {
+  random: (rows, cols, seed) => {
+    const result = randomBoard(rows, cols, seed);
+    switch (result.kind) {
+      case "board":
+        return result.board;
+      case "rejected":
+        return undefined;
+    }
+  },
+  horizons: (rows, cols, board) => {
+    const result = horizonLimits(rows, cols, board);
+    switch (result.kind) {
+      case "allowed":
+        return { moves: result.moves, suggested: result.suggested };
+      case "rejected":
+        return undefined;
+    }
+  },
+};
 
 /**
  * Loads the engine and starts a game with the setup that `text` writes (see `setup.ts`), which is
- * parsed here, once.
+ * parsed here, once. The WebAssembly module is fetched from `module`, by default from next to the
+ * bindings; the tests, which run outside a browser, pass it inline as a `data:` URL.
  */
-export async function loadEngine(text: string): Promise<Engine> {
-  await initWasm();
+export async function loadEngine(text: string, module?: string): Promise<Engine> {
+  await initWasm(module === undefined ? undefined : { module_or_path: module });
   const limits = setupLimits();
   if (limits.players.max > IDENTITIES.length) {
     throw new Error(
@@ -86,7 +117,7 @@ export async function loadEngine(text: string): Promise<Engine> {
     );
   }
   const game = new Game();
-  const result = game.restart(parseSetup(text, defaultSetup(), limits));
+  const result = game.restart(parseSetup(text, defaultSetup(), limits, boards));
   switch (result.kind) {
     case "started":
       break;
@@ -94,5 +125,5 @@ export async function loadEngine(text: string): Promise<Engine> {
       // The engine has the last word on setups; the game with the default setup goes on.
       break;
   }
-  return { game, limits };
+  return { game, limits, boards };
 }

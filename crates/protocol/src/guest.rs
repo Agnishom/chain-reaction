@@ -26,8 +26,9 @@ use crate::record::{Divergence, IllegalMove, RecordError, Replica};
 pub enum Guest {
     /// No state has been received yet.
     Waiting,
-    /// A state was received and checked.
-    Joined(Table),
+    /// A state was received and checked. Boxed: a table holds a whole game, and a waiting guest
+    /// nothing.
+    Joined(Box<Table>),
 }
 
 /// The game as a guest knows it: a replica, and seats that were checked against it.
@@ -154,7 +155,7 @@ impl Guest {
     pub fn table(&self) -> Option<&Table> {
         match self {
             Self::Waiting => None,
-            Self::Joined(table) => Some(table),
+            Self::Joined(table) => Some(table.as_ref()),
         }
     }
 
@@ -180,11 +181,11 @@ impl Guest {
                 let you = seat_of_guest(&replica, &seats, self.table()).map_err(Problem::Seats)?;
                 let new_moves = replica.moves().get(seen..).unwrap_or_default().to_vec();
                 Ok((
-                    Self::Joined(Table {
+                    Self::Joined(Box::new(Table {
                         replica,
                         seats,
                         you,
-                    }),
+                    })),
                     Update::State { new_moves },
                 ))
             }
@@ -258,7 +259,7 @@ fn seat_of_guest(
     }
     let mut mine = rules
         .engine()
-        .players
+        .players()
         .all()
         .zip(seats)
         .filter(|(_, seat)| matches!(seat, SeatView::You))

@@ -14,6 +14,8 @@
   import OnlineStatus from "./lib/OnlineStatus.svelte";
   import { type Play, screenOf } from "./lib/play.svelte";
   import { playerTitle } from "./lib/players";
+  import { endAnnouncement } from "./lib/rules-text";
+  import type { BoardOracle } from "./lib/setup";
   import Scoreboard from "./lib/Scoreboard.svelte";
   import Start from "./lib/Start.svelte";
   import Toolbar from "./lib/Toolbar.svelte";
@@ -22,12 +24,14 @@
     match,
     local,
     limits,
+    boards,
     play,
     keep,
   }: {
     match: Match;
     local: LocalSeat;
     limits: SetupLimits;
+    boards: BoardOracle;
     play: Play;
     /** Keeps the start screen's choices for the next visit. */
     keep: (setup: Setup) => void;
@@ -98,6 +102,15 @@
   /** The players skipped after the last move, shown once its animation is over. */
   const skipped = $derived(new Set(phase.kind === "animating" ? [] : (match.last?.skipped ?? [])));
 
+  /** The players the last move put out, announced once its animation is over. */
+  const eliminated = $derived(phase.kind === "animating" ? [] : (match.last?.eliminated ?? []));
+
+  /** The players who are out; those the move shown puts out, once its animation is over. */
+  const out = $derived.by(() => {
+    const later = new Set(phase.kind === "animating" ? phase.report.eliminated : []);
+    return new Set(match.view.out.filter((player) => !later.has(player)));
+  });
+
   /** What a screen reader announces. */
   const announcement = $derived.by(() => {
     if (open > 0) {
@@ -106,6 +119,7 @@
     switch (phase.kind) {
       case "awaiting":
         return [
+          ...eliminated.map((p) => `${playerTitle(p)} is out.`),
           ...[...skipped].map((p) => `${playerTitle(p)} skipped.`),
           `${playerTitle(phase.player)} to move.`,
         ].join(" ");
@@ -115,15 +129,8 @@
           cell === undefined ? "" : ` row ${String(cell.row + 1)}, column ${String(cell.col + 1)}`;
         return `${playerTitle(phase.report.mover)} plays${at}.`;
       }
-      case "over": {
-        const { end } = phase;
-        switch (end.kind) {
-          case "endless":
-            return `Endless reaction. ${playerTitle(end.winner)} wins.`;
-          case "noOneCanPlace":
-            return winner === undefined ? "Draw." : `${playerTitle(winner)} wins.`;
-        }
-      }
+      case "over":
+        return endAnnouncement(phase.end, match.view.moves);
     }
   });
 
@@ -208,6 +215,7 @@
   <Start
     setup={chosen}
     {limits}
+    {boards}
     {mode}
     onsetup={(setup: Setup) => {
       edited = setup;
@@ -225,6 +233,7 @@
         players={match.frame.players}
         {current}
         {skipped}
+        {out}
         {winner}
         seats={play.online?.seats}
       />
@@ -233,6 +242,7 @@
         invitation={lobby ? undefined : invitation}
         {animating}
         canReplay={match.last !== undefined && !animating}
+        rule={match.setup.endRule}
         onhome={home}
         onnewgame={mode.kind === "hotSeat"
           ? () => {
@@ -261,6 +271,7 @@
     {#if phase.kind === "over"}
       <GameOver
         end={phase.end}
+        moves={match.view.moves}
         onnewgame={() => {
           newGame();
           void focusBoard();
@@ -276,6 +287,7 @@
         bind:this={board}
         rows={match.view.rows}
         cols={match.view.cols}
+        tiling={match.view.tiling}
         cells={match.view.cells}
         frame={match.frame}
         {playable}

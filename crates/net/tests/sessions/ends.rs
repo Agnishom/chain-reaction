@@ -79,7 +79,7 @@ fn state(moves: Vec<Vertex>) -> ToGuest {
     ToGuest::State {
         seats: vec![SeatView::Host, SeatView::You],
         record: Record {
-            setup: rules(2).setup(),
+            setup: rules(2).setup().clone(),
             moves,
         },
     }

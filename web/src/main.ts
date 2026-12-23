@@ -16,7 +16,7 @@ if (target === null) {
 
 // The start screen's last choices in this browser, if any; the URL carries no setup.
 const storage = (): Storage => window.localStorage;
-const { game, limits } = await loadEngine(keptSetupText(storage));
+const { game, limits, boards } = await loadEngine(keptSetupText(storage));
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 // The players at this device: all of them in hot-seat play, one online.
 const local = localSeat();
@@ -49,6 +49,7 @@ mount(App, {
     match,
     local,
     limits,
+    boards,
     play,
     keep: (setup: Setup) => {
       keepSetup(storage, setup);

@@ -8,10 +8,10 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 
 In the owner's order of priority, from `queue.toml`.
 
-1. [Play on random and hexagonal boards](#random-boards) (feature, open)
-2. [Choose the end rule on the start screen](#end-rules-choice) (feature, open)
-3. [Random and greedy players, and a match runner](#algorithm-baselines) (task, open)
-4. [Which end rule is most natural?](#compare-end-rules) (question, waiting for [Random and greedy players, and a match runner](#algorithm-baselines), [Choose the end rule on the start screen](#end-rules-choice))
+1. [Random and greedy players, and a match runner](#algorithm-baselines) (task, active)
+2. [Play against the algorithm](#play-vs-algorithm) (feature, waiting for [Random and greedy players, and a match runner](#algorithm-baselines))
+3. [An endless reaction keeps going on screen](#endless-animation) (feature, open)
+4. [Which end rule is most natural?](#compare-end-rules) (question, waiting for [Random and greedy players, and a match runner](#algorithm-baselines))
 
 ## Waiting for the owner
 
@@ -22,16 +22,19 @@ In the owner's order of priority, from `queue.toml`.
 
 ```mermaid
 flowchart LR
-  algorithm_baselines["Random and greedy players, and a match runner"]:::open
+  algorithm_baselines["Random and greedy players, and a match runner"]:::active
   board_ui["Board view in the web UI"]:::done
   ci["Continuous integration?"]:::open
   cite_literature["Cite the literature in the theory"]:::open
-  commit_checklists["Enforce the commit checklists"]:::open
+  commit_checklists["Enforce the commit checklists"]:::done
   compare_end_rules["Which end rule is most natural?"]:::open
   counterexamples_rules["Counterexamples to the old loop rule and to the early end"]:::done
   deploy_web["Where is the web UI served from?"]:::open
+  docs_algorithm["Keep a document for the algorithm"]:::open
+  docs_architecture["Keep an architecture document for the web app"]:::done
   editor_setup["Editor setup for Lean"]:::open
-  end_rules_choice["Choose the end rule on the start screen"]:::open
+  end_rules_choice["Choose the end rule on the start screen"]:::done
+  endless_animation["An endless reaction keeps going on screen"]:::open
   engine_rules["Implement the rules in the engine"]:::done
   explainers["Interactive pages explaining what we find"]:::open
   fires_at_most_n_minus_2["Does a finite stabilization of a move leave two vertices unfired?"]:::open
@@ -51,7 +54,7 @@ flowchart LR
   play_hotseat["Play with others on one computer"]:::done
   play_online["Play with others over the network"]:::done
   play_vs_algorithm["Play against the algorithm"]:::open
-  random_boards["Play on random and hexagonal boards"]:::open
+  random_boards["Play on random and hexagonal boards"]:::done
   start_screen["A start screen that decides the mode"]:::done
   theory_vs_engine["How to test the Lean rules against the engine?"]:::open
   thm_endless_test["A stabilization never ends exactly when every vertex fires"]:::done
@@ -71,7 +74,10 @@ flowchart LR
   end_rules_choice --> compare_end_rules
   lean_rules --> counterexamples_rules
   play_online --> deploy_web
+  algorithm_baselines --> docs_algorithm
   start_screen --> end_rules_choice
+  random_boards --> endless_animation
+  end_rules_choice --> endless_animation
   board_ui --> explainers
   play_hotseat --> hotseat_review
   end_rules_choice --> lean_end_rules
@@ -110,25 +116,23 @@ flowchart LR
 
 ## Active
 
-None.
+- [Random and greedy players, and a match runner](#algorithm-baselines) (task)
 
 ## Ready to start
 
-- [Random and greedy players, and a match runner](#algorithm-baselines) (task)
 - [Continuous integration?](#ci) (question)
 - [Cite the literature in the theory](#cite-literature) (task)
-- [Enforce the commit checklists](#commit-checklists) (task)
 - [Where is the web UI served from?](#deploy-web) (question)
 - [Editor setup for Lean](#editor-setup) (task)
-- [Choose the end rule on the start screen](#end-rules-choice) (feature)
+- [An endless reaction keeps going on screen](#endless-animation) (feature)
 - [Interactive pages explaining what we find](#explainers) (feature)
 - [Does a finite stabilization of a move leave two vertices unfired?](#fires-at-most-n-minus-2) (question)
 - [How many firings before a stabilization ends?](#firing-bound) (question)
 - [Does hot-seat play look and feel right?](#hotseat-review) (question)
+- [The end rules in Lean](#lean-end-rules) (task)
 - [Resume a hosted game after a reload](#online-host-resume) (task)
 - [Does online play look and feel right?](#online-review) (question)
 - [Let the host free a seat](#online-seat-control) (question)
-- [Play on random and hexagonal boards](#random-boards) (feature)
 - [How to test the Lean rules against the engine?](#theory-vs-engine) (question)
 - [Some player can always place](#thm-someone-can-place) (theorem)
 - [A TypeScript section in the preamble?](#typescript-guidelines) (question)
@@ -136,8 +140,8 @@ None.
 
 ## Blocked
 
-- [Which end rule is most natural?](#compare-end-rules) (question), waiting for [Random and greedy players, and a match runner](#algorithm-baselines), [Choose the end rule on the start screen](#end-rules-choice)
-- [The end rules in Lean](#lean-end-rules) (task), waiting for [Choose the end rule on the start screen](#end-rules-choice)
+- [Which end rule is most natural?](#compare-end-rules) (question), waiting for [Random and greedy players, and a match runner](#algorithm-baselines)
+- [Keep a document for the algorithm](#docs-algorithm) (task), waiting for [Random and greedy players, and a match runner](#algorithm-baselines)
 - [Play against the algorithm](#play-vs-algorithm) (feature), waiting for [Random and greedy players, and a match runner](#algorithm-baselines)
 - [There are no draws](#thm-no-draws) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
 - [On a tree, every game lasts n − 1 moves](#thm-trees) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
@@ -148,9 +152,9 @@ None.
 
 **Random and greedy players, and a match runner**
 
-- task · open · [note](items/algorithm-baselines.md)
+- task · active · [note](items/algorithm-baselines.md)
 - Depends on: [Implement the rules in the engine](#engine-rules)
-- Needed by: [Which end rule is most natural?](#compare-end-rules), [Play against the algorithm](#play-vs-algorithm)
+- Needed by: [Which end rule is most natural?](#compare-end-rules), [Keep a document for the algorithm](#docs-algorithm), [Play against the algorithm](#play-vs-algorithm)
 
 ### board-ui
 
@@ -178,7 +182,8 @@ None.
 
 **Enforce the commit checklists**
 
-- task · open · [note](items/commit-checklists.md)
+- task · done · [note](items/commit-checklists.md)
+- Log: [A commit checklist, enforced by a hook](entries/2026-12-23-commit-checklist.md)
 
 ### compare-end-rules
 
@@ -203,6 +208,21 @@ None.
 - question · open · [note](items/deploy-web.md)
 - Depends on: [Play with others over the network](#play-online)
 
+### docs-algorithm
+
+**Keep a document for the algorithm**
+
+- task · open · [note](items/docs-algorithm.md)
+- Depends on: [Random and greedy players, and a match runner](#algorithm-baselines)
+- Log: [A commit checklist, enforced by a hook](entries/2026-12-23-commit-checklist.md)
+
+### docs-architecture
+
+**Keep an architecture document for the web app**
+
+- task · done · [note](items/docs-architecture.md)
+- Log: [A commit checklist, enforced by a hook](entries/2026-12-23-commit-checklist.md), [Random and hexagonal boards, and end rules, are in](entries/2026-12-23-boards-and-end-rules.md)
+
 ### editor-setup
 
 **Editor setup for Lean**
@@ -213,10 +233,17 @@ None.
 
 **Choose the end rule on the start screen**
 
-- feature · open · [note](items/end-rules-choice.md)
+- feature · done · [note](items/end-rules-choice.md)
 - Depends on: [A start screen that decides the mode](#start-screen)
-- Needed by: [Which end rule is most natural?](#compare-end-rules), [The end rules in Lean](#lean-end-rules)
-- Log: [End rules on the start screen: decisions](entries/2026-12-23-end-rules-choice.md)
+- Needed by: [Which end rule is most natural?](#compare-end-rules), [An endless reaction keeps going on screen](#endless-animation), [The end rules in Lean](#lean-end-rules)
+- Log: [End rules on the start screen: decisions](entries/2026-12-23-end-rules-choice.md), [Random and hexagonal boards, and end rules, are in](entries/2026-12-23-boards-and-end-rules.md)
+
+### endless-animation
+
+**An endless reaction keeps going on screen**
+
+- feature · open · [note](items/endless-animation.md)
+- Depends on: [Play on random and hexagonal boards](#random-boards), [Choose the end rule on the start screen](#end-rules-choice)
 
 ### engine-early-end
 
@@ -381,9 +408,10 @@ None.
 
 **Play on random and hexagonal boards**
 
-- feature · open · [note](items/random-boards.md)
+- feature · done · [note](items/random-boards.md)
 - Depends on: [A start screen that decides the mode](#start-screen)
-- Log: [Random and hexagonal boards: decisions](entries/2026-12-23-random-boards.md)
+- Needed by: [An endless reaction keeps going on screen](#endless-animation)
+- Log: [Random and hexagonal boards: decisions](entries/2026-12-23-random-boards.md), [Random and hexagonal boards, and end rules, are in](entries/2026-12-23-boards-and-end-rules.md)
 
 ### start-screen
 

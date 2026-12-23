@@ -1,5 +1,6 @@
 <!--
-  One pill per player: their glyph and chips, the player to move raised, the winner crowned. In
+  One pill per player: their glyph and chips, the player to move raised, the winner crowned, a
+  player who is out faded and struck through. In
   an online game, each pill also says where the player is, and whether a remote player is
   connected.
 -->
@@ -15,6 +16,7 @@
     players,
     current,
     skipped,
+    out,
     winner,
     seats,
   }: {
@@ -22,6 +24,8 @@
     players: readonly PlayerView[];
     current: Player | undefined;
     skipped: ReadonlySet<Player>;
+    /** The players who are out (under Elimination). */
+    out: ReadonlySet<Player>;
     winner: Player | undefined;
     /** In an online game, the seats, one per player in turn order. */
     seats: readonly Seat[] | undefined;
@@ -58,6 +62,7 @@
   function label(player: Player, chips: number): string {
     const notes = [
       marks?.[player]?.name,
+      out.has(player) ? "out" : undefined,
       player === current ? "to move" : undefined,
       skipped.has(player) ? "skipped" : undefined,
       player === winner ? "winner" : undefined,
@@ -71,7 +76,12 @@
     <li
       class={[
         "pill",
-        { current: player === current, winner: player === winner, away: away(player) },
+        {
+          current: player === current,
+          winner: player === winner,
+          away: away(player),
+          out: out.has(player),
+        },
       ]}
       style:--colour={playerColour(player)}
       aria-current={player === current ? "true" : undefined}
@@ -81,6 +91,9 @@
       <Glyph {player} />
       <span class="chips">{chips}</span>
       {@render seatNote(marks?.[player])}
+      {#if out.has(player)}
+        <span class="note" title="Out"><Icon name="out" /></span>
+      {/if}
       {#if skipped.has(player)}
         <span class="note" title="Skipped"><Icon name="skipped" /></span>
       {/if}
@@ -138,6 +151,15 @@
     border-style: dashed;
     border-color: var(--muted);
     opacity: 0.7;
+  }
+
+  /* A player who is out: faded, the chips struck through. */
+  .pill.out {
+    opacity: 0.55;
+  }
+
+  .pill.out .chips {
+    text-decoration: line-through;
   }
 
   .chips {
