@@ -145,6 +145,7 @@
                 src = ./web;
                 npmDeps = pkgs.importNpmLock { npmRoot = ./web; };
                 inherit (pkgs.importNpmLock) npmConfigHook;
+                # The generated engine bindings [ref:wasm-output]
                 preBuild = ''
                   mkdir -p src/lib
                   cp -r ${engine-wasm} src/lib/wasm
@@ -269,6 +270,16 @@
             nixfmt = checkRepo "nixfmt" [ pkgs.nixfmt ] "nixfmt --check flake.nix";
 
             shellcheck = checkRepo "shellcheck" [ pkgs.shellcheck ] "shellcheck scripts/*";
+
+            # Generated files are build outputs, never committed. [ref:wasm-output]
+            no-generated-files = checkRepo "no-generated-files" [ ] ''
+              for generated in web/src/lib/wasm web/dist target theory/.lake; do
+                if [ -e "$generated" ]; then
+                  echo "generated output is committed: $generated" >&2
+                  exit 1
+                fi
+              done
+            '';
           };
 
           devShells.default = pkgs.mkShell {

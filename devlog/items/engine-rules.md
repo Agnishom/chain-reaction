@@ -8,5 +8,7 @@ depends_on = []
 # Implement the rules in the engine
 
 Boards, legal moves, firing, stabilizations and the end of the game, in `crates/engine`, for
-arbitrary connected graphs. Until [the early end](engine-early-end.md) is justified, a
-stabilization that never ends must be detected honestly (for instance with the turn bound).
+arbitrary connected graphs. Stabilizations fire in waves (every unstable vertex fires once, then
+again), and stop when the configuration is stable or every vertex has fired, which happens
+exactly when the stabilization never ends; the mover then wins. See
+[the decisions](../entries/2026-12-23-endless-rule-and-hotseat-decisions.md).

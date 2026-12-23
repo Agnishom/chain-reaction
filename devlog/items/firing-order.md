@@ -1,11 +1,11 @@
 +++
 title = "Does the order of firing matter?"
 kind = "question"
-status = "open"
+status = "done"
 depends_on = []
 +++
 
 # Does the order of firing matter?
 
-The chip counts do not depend on it (as in the sandpile; to be proved), but do the colours? The
-owner will decide on an order, if one is needed, after exploring this.
+No: neither the chip counts nor the owners after a move depend on it. The engine fires in waves.
+See [the decisions](../entries/2026-12-23-endless-rule-and-hotseat-decisions.md).

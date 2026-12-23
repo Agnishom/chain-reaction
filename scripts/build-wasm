@@ -2,6 +2,9 @@
 # Builds the engine for the browser: the WebAssembly module and its generated TypeScript
 # bindings, written to OUT_DIR (default: web/src/lib/wasm). Used by the web UI's `npm run wasm`
 # and by the flake's `engine-wasm` package. [tag:build-wasm]
+#
+# The output is generated, never committed: it is ignored by git, Prettier and ESLint, and the
+# flake checks that it is not in the repository. [tag:wasm-output]
 set -euo pipefail
 
 out_dir=${1:-web/src/lib/wasm}

@@ -12,11 +12,10 @@ flowchart LR
   commit_checklists["Enforce the commit checklists"]:::open
   compare_end_rules["Compare the end rule with the usual game's"]:::open
   editor_setup["Editor setup for Lean"]:::open
-  engine_early_end["End decided games early in the engine"]:::open
   engine_rules["Implement the rules in the engine"]:::open
   explainers["Interactive pages explaining what we find"]:::open
   firing_bound["How many firings before a stabilization ends?"]:::open
-  firing_order["Does the order of firing matter?"]:::open
+  firing_order["Does the order of firing matter?"]:::done
   iroh_relays["Which relays for iroh in the browser?"]:::done
   lean_graphs["Base the theory's graphs on Mathlib"]:::open
   lean_rules["Define the rules in Lean"]:::open
@@ -26,7 +25,6 @@ flowchart LR
   play_online["Play with others over the network"]:::open
   play_vs_algorithm["Play against the algorithm"]:::open
   theory_vs_engine["How to test the Lean rules against the engine?"]:::open
-  thm_early_end["Ending once every vertex has one owner does not change the outcome"]:::open
   thm_infinite_fires_all["A never-ending stabilization fires every vertex infinitely often"]:::open
   thm_no_draws["There are no draws"]:::open
   thm_only_mover_moves["Only the mover's chips move"]:::open
@@ -36,10 +34,7 @@ flowchart LR
   engine_rules --> algorithm_baselines
   engine_rules --> board_ui
   algorithm_baselines --> compare_end_rules
-  engine_rules --> engine_early_end
-  thm_early_end --> engine_early_end
   board_ui --> explainers
-  thm_early_end --> firing_bound
   mathlib --> lean_graphs
   lean_graphs --> lean_rules
   engine_rules --> network_protocol
@@ -50,12 +45,8 @@ flowchart LR
   iroh_relays --> play_online
   play_hotseat --> play_vs_algorithm
   algorithm_baselines --> play_vs_algorithm
-  thm_someone_can_place --> thm_early_end
-  thm_turn_bound --> thm_early_end
-  thm_no_draws --> thm_early_end
   lean_rules --> thm_infinite_fires_all
-  thm_only_mover_moves --> thm_no_draws
-  thm_infinite_fires_all --> thm_no_draws
+  thm_someone_can_place --> thm_no_draws
   lean_rules --> thm_only_mover_moves
   lean_rules --> thm_someone_can_place
   lean_rules --> thm_turn_bound
@@ -74,7 +65,7 @@ None.
 - [Enforce the commit checklists](#commit-checklists) (task)
 - [Editor setup for Lean](#editor-setup) (task)
 - [Implement the rules in the engine](#engine-rules) (task)
-- [Does the order of firing matter?](#firing-order) (question)
+- [How many firings before a stabilization ends?](#firing-bound) (question)
 - [Base the theory's graphs on Mathlib](#lean-graphs) (task)
 - [How to test the Lean rules against the engine?](#theory-vs-engine) (question)
 - [A TypeScript section in the preamble?](#typescript-guidelines) (question)
@@ -84,17 +75,14 @@ None.
 - [Random and greedy players, and a match runner](#algorithm-baselines) (task), waiting for [Implement the rules in the engine](#engine-rules)
 - [Board view in the web UI](#board-ui) (task), waiting for [Implement the rules in the engine](#engine-rules)
 - [Compare the end rule with the usual game's](#compare-end-rules) (question), waiting for [Random and greedy players, and a match runner](#algorithm-baselines)
-- [End decided games early in the engine](#engine-early-end) (task), waiting for [Implement the rules in the engine](#engine-rules), [Ending once every vertex has one owner does not change the outcome](#thm-early-end)
 - [Interactive pages explaining what we find](#explainers) (feature), waiting for [Board view in the web UI](#board-ui)
-- [How many firings before a stabilization ends?](#firing-bound) (question), waiting for [Ending once every vertex has one owner does not change the outcome](#thm-early-end)
 - [Define the rules in Lean](#lean-rules) (task), waiting for [Base the theory's graphs on Mathlib](#lean-graphs)
 - [Design the network protocol](#network-protocol) (task), waiting for [Implement the rules in the engine](#engine-rules)
 - [Play with others on one computer](#play-hotseat) (feature), waiting for [Implement the rules in the engine](#engine-rules), [Board view in the web UI](#board-ui)
 - [Play with others over the network](#play-online) (feature), waiting for [Play with others on one computer](#play-hotseat), [Design the network protocol](#network-protocol)
 - [Play against the algorithm](#play-vs-algorithm) (feature), waiting for [Play with others on one computer](#play-hotseat), [Random and greedy players, and a match runner](#algorithm-baselines)
-- [Ending once every vertex has one owner does not change the outcome](#thm-early-end) (theorem), waiting for [Some player can always place](#thm-someone-can-place), [A never-ending stabilization comes within 2m − n + 1 turns](#thm-turn-bound), [There are no draws](#thm-no-draws)
 - [A never-ending stabilization fires every vertex infinitely often](#thm-infinite-fires-all) (theorem), waiting for [Define the rules in Lean](#lean-rules)
-- [There are no draws](#thm-no-draws) (theorem), waiting for [Only the mover's chips move](#thm-only-mover-moves), [A never-ending stabilization fires every vertex infinitely often](#thm-infinite-fires-all)
+- [There are no draws](#thm-no-draws) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
 - [Only the mover's chips move](#thm-only-mover-moves) (theorem), waiting for [Define the rules in Lean](#lean-rules)
 - [Some player can always place](#thm-someone-can-place) (theorem), waiting for [Define the rules in Lean](#lean-rules)
 - [A never-ending stabilization comes within 2m − n + 1 turns](#thm-turn-bound) (theorem), waiting for [Define the rules in Lean](#lean-rules)
@@ -116,6 +104,7 @@ None.
 - task · open · [note](items/board-ui.md)
 - Depends on: [Implement the rules in the engine](#engine-rules)
 - Needed by: [Interactive pages explaining what we find](#explainers), [Play with others on one computer](#play-hotseat)
+- Log: [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 
 ### ci
 
@@ -147,9 +136,9 @@ None.
 
 **End decided games early in the engine**
 
-- task · open · [note](items/engine-early-end.md)
+- task · dropped · [note](items/engine-early-end.md)
 - Depends on: [Implement the rules in the engine](#engine-rules), [Ending once every vertex has one owner does not change the outcome](#thm-early-end)
-- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
+- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 
 ### engine-rules
 
@@ -157,7 +146,7 @@ None.
 
 - task · open · [note](items/engine-rules.md)
 - Needed by: [Random and greedy players, and a match runner](#algorithm-baselines), [Board view in the web UI](#board-ui), [End decided games early in the engine](#engine-early-end), [Design the network protocol](#network-protocol), [Play with others on one computer](#play-hotseat)
-- Log: [The plan as a dependency graph](entries/2026-12-23-plan-graph.md)
+- Log: [The plan as a dependency graph](entries/2026-12-23-plan-graph.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 
 ### explainers
 
@@ -171,15 +160,14 @@ None.
 **How many firings before a stabilization ends?**
 
 - question · open · [note](items/firing-bound.md)
-- Depends on: [Ending once every vertex has one owner does not change the outcome](#thm-early-end)
-- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
+- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 
 ### firing-order
 
 **Does the order of firing matter?**
 
-- question · open · [note](items/firing-order.md)
-- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
+- question · done · [note](items/firing-order.md)
+- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 
 ### iroh-relays
 
@@ -229,6 +217,7 @@ None.
 - feature · open · [note](items/play-hotseat.md)
 - Depends on: [Implement the rules in the engine](#engine-rules), [Board view in the web UI](#board-ui)
 - Needed by: [Play with others over the network](#play-online), [Play against the algorithm](#play-vs-algorithm)
+- Log: [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 
 ### play-online
 
@@ -254,10 +243,10 @@ None.
 
 **Ending once every vertex has one owner does not change the outcome**
 
-- theorem · open · [note](items/thm-early-end.md)
+- theorem · dropped · [note](items/thm-early-end.md)
 - Depends on: [Some player can always place](#thm-someone-can-place), [A never-ending stabilization comes within 2m − n + 1 turns](#thm-turn-bound), [There are no draws](#thm-no-draws)
-- Needed by: [End decided games early in the engine](#engine-early-end), [How many firings before a stabilization ends?](#firing-bound)
-- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
+- Needed by: [End decided games early in the engine](#engine-early-end)
+- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 
 ### thm-infinite-fires-all
 
@@ -265,7 +254,6 @@ None.
 
 - theorem · open · [note](items/thm-infinite-fires-all.md)
 - Depends on: [Define the rules in Lean](#lean-rules)
-- Needed by: [There are no draws](#thm-no-draws)
 - Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
 
 ### thm-no-draws
@@ -273,9 +261,9 @@ None.
 **There are no draws**
 
 - theorem · open · [note](items/thm-no-draws.md)
-- Depends on: [Only the mover's chips move](#thm-only-mover-moves), [A never-ending stabilization fires every vertex infinitely often](#thm-infinite-fires-all)
+- Depends on: [Some player can always place](#thm-someone-can-place)
 - Needed by: [Ending once every vertex has one owner does not change the outcome](#thm-early-end)
-- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
+- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 
 ### thm-only-mover-moves
 
@@ -283,7 +271,6 @@ None.
 
 - theorem · open · [note](items/thm-only-mover-moves.md)
 - Depends on: [Define the rules in Lean](#lean-rules)
-- Needed by: [There are no draws](#thm-no-draws)
 - Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
 
 ### thm-someone-can-place
@@ -292,7 +279,7 @@ None.
 
 - theorem · open · [note](items/thm-someone-can-place.md)
 - Depends on: [Define the rules in Lean](#lean-rules)
-- Needed by: [Ending once every vertex has one owner does not change the outcome](#thm-early-end)
+- Needed by: [Ending once every vertex has one owner does not change the outcome](#thm-early-end), [There are no draws](#thm-no-draws)
 - Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
 
 ### thm-turn-bound

@@ -37,8 +37,7 @@ The game works as follows. It uses the terminology of chip-firing; see the
 - A player who cannot add a chip to any vertex is skipped. The game ends when no player can add a
   chip.
 - The game is won by the player who has the maximum number of chips when the game ends.
-- If stabilization never ends, the game ends. If it enters a loop in which every vertex has the
-  same owner, that owner wins; otherwise the game is a draw.
+- If stabilization never ends, the game ends and the mover wins.
 
 Abelian sandpile theory says that the order of firing does not matter. Currently, I do not
 understand this, but one of my goals is to understand such properties. For now, no order of
