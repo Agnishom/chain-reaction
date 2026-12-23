@@ -104,6 +104,8 @@ The game is usually played on a grid graph.
   - Keep links navigable. A tool generates the index, the tag lists and the plan (with what is
     ready, active and blocked), and checks that every reference resolves and that the
     dependencies have no cycle.
+  - The owner's priorities are kept in `devlog/queue.toml`: what happens next, and what waits for
+    the owner. Every thread of work started in parallel is an item with status `active`.
 - **Do not change this preamble** unless the owner asks.
 
 ### Nix
