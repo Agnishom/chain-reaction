@@ -1,10 +1,13 @@
-//! The match runner: a game is a function of its seed, and a tournament's tallies account for
-//! every game exactly once.
+//! The match runner: a game is a function of its seed; a tournament plays each game once, and its
+//! tallies account for every game exactly once, crediting each result to the agent that played
+//! it.
 
 use chain_reaction_ai::agent::Agent;
-use chain_reaction_ai::arena::{Tournament, play};
+use std::collections::BTreeSet;
+
+use chain_reaction_ai::arena::{Fixture, Tournament, play};
 use chain_reaction_ai::roster::Named;
-use chain_reaction_engine::game::{Game, Setup, Status};
+use chain_reaction_engine::game::{Game, Outcome, Setup, Status};
 use chain_reaction_engine::graph::Grid;
 use chain_reaction_engine::player::Players;
 use proptest::collection::vec;
@@ -129,6 +132,88 @@ proptest! {
         }
         let tally = tournament.tally(games.iter().map(|(fixture, record)| (*fixture, record)));
         prop_assert_eq!(tally, tournament.run().unwrap());
+    }
+}
+
+proptest! {
+    /// The tally of one game credits its result to the agent in the winner's seat: that agent has
+    /// one win, every other agent of the game one loss, and the win counts as one moving first
+    /// exactly when the winner moved first. (Or, if the game is drawn, one draw each.)
+    #[test]
+    fn a_result_goes_to_the_agent_that_played_it(
+        board in grids(3),
+        order in subsequence(vec![0usize, 1, 2], 2..=3).prop_shuffle(),
+        seed: u64,
+    ) {
+        let agents = quick_agents();
+        let lineup: Vec<Named<&dyn Agent<Grid>>> = agents
+            .iter()
+            .map(|a| Named { name: a.name.clone(), value: a.value.as_ref() })
+            .collect();
+        let boards = [Named { name: "board".to_owned(), value: board }];
+        let player_counts = [Players::new(u8::try_from(order.len()).unwrap()).unwrap()];
+        let tournament = Tournament {
+            boards: &boards,
+            player_counts: &player_counts,
+            lineup: &lineup,
+            seeds: seed..seed.saturating_add(1),
+        };
+        let fixture = Fixture { board: 0, order: order.clone(), seed };
+        let record = tournament.play(&fixture).unwrap();
+        let matchups = tournament.tally([(&fixture, &record)]);
+        prop_assert_eq!(matchups.len(), 1);
+        let matchup = &matchups[0];
+        let seat_of = |name: &str| order.iter().position(|&i| lineup[i].name == name).unwrap();
+        for (standing, first) in matchup.standings.iter().zip(&matchup.first_seat) {
+            let seat = seat_of(&standing.name);
+            let (t, f) = (standing.value, first.value);
+            match record.outcome {
+                Outcome::Won(winner) => {
+                    let won = usize::from(winner.index()) == seat;
+                    prop_assert_eq!((t.wins, t.draws, t.losses), (u32::from(won), 0, u32::from(!won)));
+                    prop_assert_eq!(f.wins, u32::from(won && seat == 0));
+                }
+                Outcome::Drawn => prop_assert_eq!((t.wins, t.draws, t.losses), (0, 1, 0)),
+            }
+            prop_assert_eq!(f.wins + f.draws + f.losses, u32::from(seat == 0));
+        }
+    }
+
+    /// A tournament plays each game once: its fixtures are distinct, even when a number of
+    /// players is listed more than once, and they are those of the tournament with each number
+    /// listed once.
+    #[test]
+    fn a_tournament_plays_each_game_once(
+        boards in vec(grids(3), 1..=2),
+        counts in vec(2u8..=3, 1..=4),
+        seeds in 1u64..4,
+    ) {
+        let agents = quick_agents();
+        let lineup: Vec<Named<&dyn Agent<Grid>>> = agents
+            .iter()
+            .map(|a| Named { name: a.name.clone(), value: a.value.as_ref() })
+            .collect();
+        let boards: Vec<_> = boards
+            .into_iter()
+            .enumerate()
+            .map(|(i, value)| Named { name: i.to_string(), value })
+            .collect();
+        let tournament = |counts: &[u8]| {
+            let player_counts: Vec<Players> =
+                counts.iter().map(|&k| Players::new(k).unwrap()).collect();
+            Tournament {
+                boards: &boards,
+                player_counts: &player_counts,
+                lineup: &lineup,
+                seeds: 0..seeds,
+            }
+            .fixtures()
+        };
+        let fixtures = tournament(&counts);
+        let distinct: BTreeSet<&Fixture> = fixtures.iter().collect();
+        prop_assert_eq!(distinct.len(), fixtures.len());
+        let once: Vec<u8> = counts.iter().copied().collect::<BTreeSet<_>>().into_iter().collect();
+        prop_assert_eq!(fixtures, tournament(&once));
     }
 }
 

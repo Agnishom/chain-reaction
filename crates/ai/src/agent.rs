@@ -85,7 +85,10 @@ impl<G: Graph> Turn<'_, G> {
 /// - *determinism:* the vertex returned depends only on the turn and the state of the generator,
 ///   so the same seed gives the same choice.
 ///
-/// An agent sees only the game (through the turn); it keeps no hidden state between calls.
+/// An agent sees only the game (through the turn); it keeps no hidden state between calls. So a
+/// game between agents replays from its seed. A search under a time budget breaks determinism,
+/// since what it finds in the time depends on the machine; it is therefore not an agent (see
+/// [`Search`](crate::search::Search)), and its games replay only from their recorded moves.
 pub trait Agent<G: Graph> {
     /// The move to make in `turn`, drawing any randomness from `rng`.
     fn choose(&self, turn: &Turn<'_, G>, rng: &mut SeededRng) -> G::Vertex;

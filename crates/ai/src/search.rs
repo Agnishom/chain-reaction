@@ -27,11 +27,27 @@
 //! are chosen uniformly and the choice is a function of the seed.
 //!
 //! **Iterative deepening.** [`Search`] searches to depth 1, 2, 3, … in turn, each a full
-//! alpha-beta search, until the budget runs out, the maximum depth is reached, or a search sees
-//! the end of every line it visits (its value is then exact, and deeper searches would repeat
-//! it). It plays the move of the deepest search that completed; a search cut off by the budget
-//! is discarded. The search to depth 1 needs no nodes beyond the turn's own moves, so it always
-//! completes.
+//! alpha-beta search, until the budget runs out, the maximum depth is reached, the move is
+//! forced, or a search's result is *final*: deeper searches would give the same value and the
+//! same move. It plays the move of the deepest search that completed; a search cut off by the
+//! budget is discarded. The search to depth 1 needs no nodes beyond the turn's own moves, so it
+//! always completes.
+//!
+//! A depth-`d` result is final in two cases:
+//!
+//! - **Exact:** the search saw the end of every line it visited, so no position was valued at the
+//!   horizon, and a deeper search visits the same positions with the same values.
+//! - **Decisive:** the value is [`Value::Won`]` { ply: p }` or [`Value::Lost`]` { ply: p }`, with
+//!   `p ≤ d`. A win at the root means that the root player has a strategy that wins within `p`
+//!   moves against every play of the others: a value at the horizon is an estimate, below every
+//!   win, so every line of that strategy ends, within the depth, in a game that is over. A deeper
+//!   search finds the same strategy, and no faster one, since a win within `q < p` moves would
+//!   have been found within depth `d` too. Symmetrically, a loss within `p` moves means that the
+//!   others can beat the root player within `p` moves whatever it plays, and no slower loss
+//!   exists. The same holds of each of the root's moves whose value is the root's, while the
+//!   others stay below it (a win found deeper takes more than `d ≥ p` moves); so the best moves
+//!   are the same at every greater depth, and the first of them in the search order, which does
+//!   not change from one depth to the next, is the move chosen.
 //!
 //! **Cost.** A node is one move played through the engine (see [`crate::budget`]); expanding a
 //! position plays all its legal moves at once, so that they can be ordered.
@@ -89,6 +105,17 @@ impl Value {
         }
     }
 
+    /// Whether the value is a win or a loss, as opposed to an estimate or a draw: a game that is
+    /// over, within reach of the root whatever the others play (a win) or whatever the root
+    /// player plays (a loss).
+    #[must_use]
+    pub fn is_decisive(self) -> bool {
+        match self {
+            Self::Lost { .. } | Self::Won { .. } => true,
+            Self::Estimate(_) => false,
+        }
+    }
+
     /// A key whose order is the order of values: the kind of value, then the quantity that the
     /// root player prefers greater within it.
     fn key(self) -> (u8, i64) {
@@ -140,7 +167,9 @@ pub struct Analysis<V> {
 /// The agent that searches: alpha-beta with iterative deepening, under a budget, to at most a
 /// maximum depth (see the module documentation).
 ///
-/// Under [`Budget::Nodes`] its choice is a function of the turn and the seed.
+/// Under [`Budget::Nodes`] its choice is a function of the turn and the seed, and it is an
+/// [`Agent`]. Under [`Budget::Time`] its choice depends on the machine and its load too, so it is
+/// not an agent, and a game it plays replays only from the recorded moves, not from the seed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Search<C = Unclocked> {
     /// What one choice may spend.
@@ -173,7 +202,7 @@ impl<C: Clock> Search<C> {
         let deepest = (2..=self.max_depth.get())
             .filter_map(NonZeroU32::new)
             .try_fold(shallow(&children), |done, depth| {
-                if forced || done.certainty == Certainty::Exact {
+                if forced || done.is_final() {
                     return Err(done);
                 }
                 searcher.root(&children, depth).map_err(|Exhausted| done)
@@ -186,7 +215,18 @@ impl<C: Clock> Search<C> {
     }
 }
 
-impl<G: Graph + Clone, C: Clock> Agent<G> for Search<C> {
+impl<V> Analysis<V> {
+    /// Whether a deeper search would give the same value and move: the value is exact or
+    /// decisive (see the module documentation).
+    fn is_final(&self) -> bool {
+        self.certainty == Certainty::Exact || self.value.is_decisive()
+    }
+}
+
+/// Only the search without a clock is an [`Agent`]: under a node budget its choice is a function
+/// of the turn and the seed, as the law of agents requires. Under a time budget it is not, so a
+/// timed search is made through [`Search::analyse`] alone.
+impl<G: Graph + Clone> Agent<G> for Search {
     fn choose(&self, turn: &Turn<'_, G>, rng: &mut SeededRng) -> G::Vertex {
         self.analyse(turn, rng).best
     }

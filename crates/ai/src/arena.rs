@@ -4,7 +4,7 @@
 //! Everything here is deterministic: a game is a function of its graph, its seats and its seed,
 //! and a tournament of its boards, player counts, lineup and seeds.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Add, Range};
 
 use chain_reaction_engine::game::{Game, Outcome, Setup, Status};
@@ -103,6 +103,9 @@ pub fn play<G: Graph + Clone>(
 /// A tournament: every board, every number of players, every seat order of distinct agents of the
 /// lineup, and every seed.
 ///
+/// The numbers of players are a set: one listed twice is played once, so that no game is played,
+/// and counted, twice.
+///
 /// A *seat order* for `k` players is a sequence of `k` distinct agents of the lineup, the first
 /// seated first; so with `k` players every subset of `k` agents meets in every order. A number of
 /// players larger than the lineup has no seat order, and plays no game.
@@ -177,7 +180,18 @@ pub struct Matchup {
     pub first_player_wins: u32,
     /// The total number of moves over all games.
     pub moves: usize,
+    /// The number of distinct games: of distinct pairs of a seat order and a history. Agents
+    /// that break ties alike replay the same game from different seeds, and then the games are
+    /// fewer independent trials than they seem.
+    pub distinct_games: usize,
+    /// The number of distinct openings: of distinct pairs of a seat order and the first
+    /// [`OPENING`] moves of a history (all of it, if it is shorter).
+    pub distinct_openings: usize,
 }
+
+/// The length of an opening, in moves, for [`Matchup::distinct_openings`]: two moves of each
+/// player in a game of two.
+pub const OPENING: usize = 4;
 
 impl Matchup {
     /// The fraction of games won by the player who moved first.
@@ -196,8 +210,8 @@ impl Matchup {
 }
 
 /// What one matchup has gathered so far.
-#[derive(Clone, Debug, Default)]
-struct Accumulator {
+#[derive(Clone, Debug)]
+struct Accumulator<V> {
     /// Each agent's tally, by position in the lineup.
     tallies: BTreeMap<usize, Tally>,
     /// Each agent's tally in the games where it moved first, by position in the lineup.
@@ -205,11 +219,26 @@ struct Accumulator {
     games: u32,
     first_player_wins: u32,
     moves: usize,
+    /// The seat orders and histories of the games.
+    histories: BTreeSet<(Vec<usize>, Vec<V>)>,
 }
 
-impl Accumulator {
+impl<V> Default for Accumulator<V> {
+    fn default() -> Self {
+        Self {
+            tallies: BTreeMap::new(),
+            first_seat: BTreeMap::new(),
+            games: 0,
+            first_player_wins: 0,
+            moves: 0,
+            histories: BTreeSet::new(),
+        }
+    }
+}
+
+impl<V: Ord + Clone> Accumulator<V> {
     /// Adds a game, whose seats hold the agents of `order` (by position in the lineup).
-    fn record<V>(&mut self, order: &[usize], record: &Record<V>) {
+    fn record(&mut self, order: &[usize], record: &Record<V>) {
         for (player, &i) in record.players.all().zip(order) {
             let tally = self.tallies.entry(i).or_default();
             *tally = *tally + Tally::of(record.outcome, player);
@@ -222,6 +251,17 @@ impl Accumulator {
         self.games += 1;
         self.first_player_wins += u32::from(record.outcome == Outcome::Won(record.players.first()));
         self.moves += record.history.len();
+        self.histories
+            .insert((order.to_vec(), record.history.clone()));
+    }
+
+    /// The number of distinct openings among the games.
+    fn openings(&self) -> usize {
+        self.histories
+            .iter()
+            .map(|(order, history)| (order, history.iter().take(OPENING).collect::<Vec<_>>()))
+            .collect::<BTreeSet<_>>()
+            .len()
     }
 }
 
@@ -237,14 +277,18 @@ pub struct Fixture {
 }
 
 impl<G: Graph + Clone> Tournament<'_, G> {
-    /// Every game of the tournament: by board, number of players, seat order and seed, in that
-    /// order.
+    /// Every game of the tournament: by board, number of players (each once, fewest first), seat
+    /// order and seed, in that order.
     #[must_use]
     pub fn fixtures(&self) -> Vec<Fixture> {
+        let counts: BTreeSet<usize> = self
+            .player_counts
+            .iter()
+            .map(|players| players.all().count())
+            .collect();
         (0..self.boards.len())
             .flat_map(|board| {
-                self.player_counts.iter().flat_map(move |players| {
-                    let k = players.all().count();
+                counts.iter().flat_map(move |&k| {
                     arrangements(self.lineup.len(), k)
                         .into_iter()
                         .flat_map(move |order| {
@@ -287,12 +331,12 @@ impl<G: Graph + Clone> Tournament<'_, G> {
     ///
     /// The result does not depend on the order of the games, so they may be played in any order,
     /// or in parallel. Games of a board the tournament does not have are left out.
-    pub fn tally<'r, V: 'r>(
+    pub fn tally<'r, V: Ord + Clone + 'r>(
         &self,
         games: impl IntoIterator<Item = (&'r Fixture, &'r Record<V>)>,
     ) -> Vec<Matchup> {
         let matchups = games.into_iter().fold(
-            BTreeMap::<(usize, usize, Vec<usize>), Accumulator>::new(),
+            BTreeMap::<(usize, usize, Vec<usize>), Accumulator<V>>::new(),
             |mut matchups, (fixture, record)| {
                 let mut agents = fixture.order.clone();
                 agents.sort_unstable();
@@ -326,6 +370,8 @@ impl<G: Graph + Clone> Tournament<'_, G> {
                     games: acc.games,
                     first_player_wins: acc.first_player_wins,
                     moves: acc.moves,
+                    distinct_games: acc.histories.len(),
+                    distinct_openings: acc.openings(),
                 })
             })
             .collect()

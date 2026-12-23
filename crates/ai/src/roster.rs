@@ -17,8 +17,9 @@ pub struct Named<T> {
     pub value: T,
 }
 
-/// The node budget of the roster's search: about 10 ms a move on a 9×6 grid, natively (the
-/// `search_speed` example measures the rate).
+/// The node budget of the roster's search: from about 4 ms a move early in a 9×6 game to about
+/// 60 ms late in it, natively (the `search_speed` example measures the rate; see
+/// `docs/algorithm-results.md`).
 pub const SEARCH_NODES: u64 = 10_000;
 
 /// Every agent, with its default settings, under its name.

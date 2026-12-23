@@ -9,7 +9,11 @@
 //! Every option has the default shown; `--agents` defaults to every agent of the roster, and also
 //! takes `search:N`, the search with a budget of `N` nodes per move. Each seat order of distinct
 //! agents plays one game per seed, from `--first-seed` on, on every board with every number of
-//! players.
+//! players. No list may name an agent, a board or a number of players twice.
+//!
+//! `--format markdown` prints, before the table of every matchup, a summary: for two players, a
+//! matrix of the games each agent won against each other; for more, each agent's share of the
+//! wins in each matchup.
 //!
 //! `--suite` runs one of the named benchmark suites instead (see [`SUITES`]): `quick`, for
 //! frequent runs, and `full`. A suite fixes the agents, the boards, the players and the seeds.
@@ -18,6 +22,7 @@
 //! The results do not depend on the number of threads: a game is a function of its fixture, and
 //! the tally does not depend on the order of the games. The time taken goes to standard error.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::num::NonZeroUsize;
 use std::process::ExitCode;
@@ -26,7 +31,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use chain_reaction_ai::agent::Agent;
-use chain_reaction_ai::arena::{Fixture, Matchup, PlayError, Record, Tournament};
+use chain_reaction_ai::arena::{Fixture, Matchup, OPENING, PlayError, Record, Tournament};
 use chain_reaction_ai::roster::{Named, by_name, roster};
 use chain_reaction_engine::graph::{ConnectedGraph, Graph, Grid};
 use chain_reaction_engine::player::Players;
@@ -120,6 +125,7 @@ enum ArgError {
     UnknownFormat(String),
     UnknownSuite(String),
     SuiteWith(String),
+    Repeated(String),
 }
 
 impl fmt::Display for ArgError {
@@ -148,6 +154,7 @@ impl fmt::Display for ArgError {
                 write!(f, "unknown suite {arg} (known: {})", known.join(", "))
             }
             Self::SuiteWith(option) => write!(f, "--suite fixes {option}; leave it out"),
+            Self::Repeated(item) => write!(f, "{item} is listed twice"),
         }
     }
 }
@@ -190,14 +197,37 @@ fn format(arg: &str) -> Result<Format, ArgError> {
     }
 }
 
-fn list<T>(arg: &str, item: impl Fn(&str) -> Result<T, ArgError>) -> Result<Vec<T>, ArgError> {
-    arg.split(',').map(item).collect()
+/// The items of a comma-separated list, parsed by `item`, none of which `key` names twice: a
+/// repeated item would play, and count, the same games twice.
+fn list<T>(
+    arg: &str,
+    item: impl Fn(&str) -> Result<T, ArgError>,
+    key: impl Fn(&T) -> String,
+) -> Result<Vec<T>, ArgError> {
+    let items = arg.split(',').map(item).collect::<Result<Vec<T>, _>>()?;
+    items
+        .iter()
+        .map(&key)
+        .try_fold(BTreeSet::new(), |mut seen, k| {
+            if seen.insert(k.clone()) {
+                Ok(seen)
+            } else {
+                Err(ArgError::Repeated(k))
+            }
+        })?;
+    Ok(items)
+}
+
+fn agents(arg: &str) -> Result<Vec<String>, ArgError> {
+    list(arg, agent, Clone::clone)
 }
 
 fn part(boards: &str, player_counts: &str) -> Result<Part, ArgError> {
     Ok(Part {
-        boards: list(boards, grid)?,
-        player_counts: list(player_counts, players)?,
+        boards: list(boards, grid, |board| board.name.clone())?,
+        player_counts: list(player_counts, players, |players| {
+            players.all().count().to_string()
+        })?,
     })
 }
 
@@ -230,7 +260,7 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, ArgError> {
             fixed = Some(option.clone());
         }
         match option.as_str() {
-            "--agents" => agents = list(&value, agent)?,
+            "--agents" => agents = self::agents(&value)?,
             "--boards" => boards = value,
             "--players" => player_counts = value,
             "--seeds" => seeds = number(&value)?,
@@ -253,7 +283,7 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, ArgError> {
     let options = match (suite, fixed) {
         (Some(_), Some(option)) => return Err(ArgError::SuiteWith(option)),
         (Some(suite), None) => Options {
-            agents: list(suite.agents, agent)?,
+            agents: self::agents(suite.agents)?,
             parts: suite
                 .parts
                 .iter()
@@ -448,9 +478,14 @@ struct Row {
     first_seat: String,
     first_player: String,
     moves: String,
+    distinct_games: String,
+    distinct_openings: String,
 }
 
-const HEADER: [&str; 12] = [
+/// The number of columns of the table.
+const COLUMNS: usize = 14;
+
+const HEADER: [&str; COLUMNS] = [
     "board",
     "players",
     "agent",
@@ -463,6 +498,8 @@ const HEADER: [&str; 12] = [
     "wins moving 1st",
     "1st player win%",
     "mean moves",
+    "distinct games",
+    "distinct openings",
 ];
 
 /// The rows of the matchups: one per agent of each matchup, with the matchup's own columns on its
@@ -493,6 +530,8 @@ fn rows(matchups: &[Matchup]) -> Vec<Row> {
                         first_seat: format!("{}/{first_games}", first.value.wins),
                         first_player: shared(percent(m.first_player_win_rate())),
                         moves: shared(format!("{:.1}", m.mean_length())),
+                        distinct_games: shared(m.distinct_games.to_string()),
+                        distinct_openings: shared(m.distinct_openings.to_string()),
                     }
                 })
         })
@@ -500,7 +539,7 @@ fn rows(matchups: &[Matchup]) -> Vec<Row> {
 }
 
 impl Row {
-    fn cells(&self) -> [&str; 12] {
+    fn cells(&self) -> [&str; COLUMNS] {
         [
             &self.board,
             &self.players,
@@ -514,6 +553,8 @@ impl Row {
             &self.first_seat,
             &self.first_player,
             &self.moves,
+            &self.distinct_games,
+            &self.distinct_openings,
         ]
     }
 }
@@ -530,7 +571,7 @@ fn table(matchups: &[Matchup]) -> String {
                 w.get(c).map_or(width, |&w| w.max(width))
             })
         });
-    let line = |cells: [&str; 12]| {
+    let line = |cells: [&str; COLUMNS]| {
         cells
             .iter()
             .zip(widths)
@@ -555,9 +596,23 @@ fn table(matchups: &[Matchup]) -> String {
         .join("\n")
 }
 
-/// The results as a Markdown table.
-fn markdown(matchups: &[Matchup]) -> String {
-    let line = |cells: [&str; 12]| format!("| {} |", cells.join(" | "));
+/// A row of a Markdown table.
+fn markdown_line<S: AsRef<str>>(cells: &[S]) -> String {
+    let cells: Vec<&str> = cells.iter().map(AsRef::as_ref).collect();
+    format!("| {} |", cells.join(" | "))
+}
+
+/// The rule under a Markdown table's header, for `columns` columns: the first aligned left, the
+/// others right.
+fn markdown_rule(columns: usize) -> String {
+    let aligns: Vec<&str> = (0..columns)
+        .map(|c| if c == 0 { ":--" } else { "--:" })
+        .collect();
+    format!("|{}|", aligns.join("|"))
+}
+
+/// The results as Markdown: the summary (see [`summary`]), then a table of every matchup.
+fn markdown(matchups: &[Matchup], names: &[String]) -> String {
     let rule = format!(
         "|{}|",
         HEADER
@@ -567,18 +622,146 @@ fn markdown(matchups: &[Matchup]) -> String {
             .collect::<Vec<_>>()
             .join("|")
     );
-    [line(HEADER), rule]
+    let table = [markdown_line(&HEADER), rule]
         .into_iter()
-        .chain(rows(matchups).iter().map(|row| line(row.cells())))
+        .chain(rows(matchups).iter().map(|row| markdown_line(&row.cells())))
         .collect::<Vec<_>>()
-        .join("\n")
+        .join("\n");
+    format!(
+        "{}\n\n**Every matchup.** An opening is the first {OPENING} moves of a game; games and \
+         openings are distinct when their seat orders or their moves differ.\n\n{table}",
+        summary(matchups, names)
+    )
+}
+
+/// The summary of the results, as Markdown, for each board and number of players in the order of
+/// the matchups: with two players, a matrix of the games that each agent (a row) won against each
+/// other (a column); with more, each agent's share of the games won in each matchup. The agents
+/// are in the order of `names`.
+fn summary(matchups: &[Matchup], names: &[String]) -> String {
+    let groups = matchups.iter().fold(Vec::new(), |mut groups, m| {
+        let group = (m.board.as_str(), m.players);
+        if !groups.contains(&group) {
+            groups.push(group);
+        }
+        groups
+    });
+    groups
+        .into_iter()
+        .map(|(board, players)| {
+            let group: Vec<&Matchup> = matchups
+                .iter()
+                .filter(|m| m.board == board && m.players == players)
+                .collect();
+            let plays = |m: &Matchup, name: &str| m.standings.iter().any(|s| s.name == name);
+            let present: Vec<&str> = names
+                .iter()
+                .map(String::as_str)
+                .filter(|&name| group.iter().any(|m| plays(m, name)))
+                .collect();
+            if players == 2 {
+                pairs(board, &group, &present)
+            } else {
+                shares(board, players, &group, &present)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// The games of `matchup` that the agent `name` won, if it played in it.
+fn wins(matchup: &Matchup, name: &str) -> Option<u32> {
+    matchup
+        .standings
+        .iter()
+        .find(|s| s.name == name)
+        .map(|s| s.value.wins)
+}
+
+/// The games that the agent `row` won against the agent `column`, in the matchup of the two
+/// among `group`, if there is one.
+fn wins_against(group: &[&Matchup], row: &str, column: &str) -> Option<u32> {
+    group
+        .iter()
+        .filter(|_| row != column)
+        .find_map(|m| wins(m, column).and(wins(m, row)))
+}
+
+/// The matrix of a board's 2-player matchups: the games the row's agent won against the
+/// column's. In a tournament every pair plays the same number of games.
+fn pairs(board: &str, group: &[&Matchup], present: &[&str]) -> String {
+    let games = group.first().map_or(0, |m| m.games);
+    let header: Vec<String> = std::iter::once(String::new())
+        .chain(present.iter().map(|&name| name.to_owned()))
+        .collect();
+    let rows = present.iter().map(|&row| {
+        let cells = present.iter().map(|&column| {
+            wins_against(group, row, column).map_or_else(|| "–".to_owned(), |w| w.to_string())
+        });
+        markdown_line(
+            &std::iter::once(format!("`{row}`"))
+                .chain(cells)
+                .collect::<Vec<_>>(),
+        )
+    });
+    [
+        format!("**{board}, 2 players:** the games, of {games} per pair, that the row's agent won against the column's."),
+        String::new(),
+        markdown_line(&header),
+        markdown_rule(header.len()),
+    ]
+    .into_iter()
+    .chain(rows)
+    .collect::<Vec<_>>()
+    .join("\n")
+}
+
+/// The table of a board's matchups of three or more players: each agent's share of the games won,
+/// and the first player's.
+fn shares(board: &str, players: usize, group: &[&Matchup], present: &[&str]) -> String {
+    let games = group.first().map_or(0, |m| m.games);
+    let header: Vec<String> = std::iter::once("matchup".to_owned())
+        .chain(present.iter().map(|&name| name.to_owned()))
+        .chain(["1st player win%".to_owned()])
+        .collect();
+    let rows = group.iter().map(|m| {
+        let matchup = m
+            .standings
+            .iter()
+            .map(|s| s.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let cells = present.iter().map(|&name| {
+            wins(m, name).map_or_else(
+                || "–".to_owned(),
+                |w| format!("{}%", percent(f64::from(w) / f64::from(m.games))),
+            )
+        });
+        markdown_line(
+            &std::iter::once(matchup)
+                .chain(cells)
+                .chain([format!("{}%", percent(m.first_player_win_rate()))])
+                .collect::<Vec<_>>(),
+        )
+    });
+    [
+        format!("**{board}, {players} players:** the share of the games, of {games} per matchup, that each agent won."),
+        String::new(),
+        markdown_line(&header),
+        markdown_rule(header.len()),
+    ]
+    .into_iter()
+    .chain(rows)
+    .collect::<Vec<_>>()
+    .join("\n")
 }
 
 /// The results as comma-separated values: one row per agent of each matchup, every column filled.
 /// No cell holds a comma or a quote.
 fn csv(matchups: &[Matchup]) -> String {
     let header = "board,players,matchup,agent,games,wins,draws,losses,\
-                  first_seat_games,first_seat_wins,first_player_wins,moves";
+                  first_seat_games,first_seat_wins,first_player_wins,moves,\
+                  distinct_games,distinct_openings";
     let rows = matchups.iter().flat_map(|m| {
         let matchup = m
             .standings
@@ -593,7 +776,7 @@ fn csv(matchups: &[Matchup]) -> String {
                 let t = s.value;
                 let f = first.value;
                 format!(
-                    "{},{},{matchup},{},{},{},{},{},{},{},{},{}",
+                    "{},{},{matchup},{},{},{},{},{},{},{},{},{},{},{}",
                     m.board,
                     m.players,
                     s.name,
@@ -604,7 +787,9 @@ fn csv(matchups: &[Matchup]) -> String {
                     f.wins + f.draws + f.losses,
                     f.wins,
                     m.first_player_wins,
-                    m.moves
+                    m.moves,
+                    m.distinct_games,
+                    m.distinct_openings
                 )
             })
     });
@@ -627,7 +812,7 @@ fn main() -> ExitCode {
                     let output = match options.format {
                         Format::Table => table(&matchups),
                         Format::Csv => csv(&matchups),
-                        Format::Markdown => markdown(&matchups),
+                        Format::Markdown => markdown(&matchups, &options.agents),
                     };
                     println!("{output}");
                     eprintln!(
@@ -652,7 +837,7 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{Command, SUITES, parse, run};
+    use super::{Command, SUITES, parse, run, wins_against};
 
     /// Every suite names known agents and valid boards and numbers of players.
     #[test]
@@ -660,6 +845,29 @@ mod tests {
         for suite in SUITES {
             let args = ["--suite", suite.name].map(str::to_owned);
             assert!(matches!(parse(args), Ok(Command::Run(_))), "{}", suite.name);
+        }
+    }
+
+    /// In the matrix of 2-player results, the games each agent of a pair won against the other,
+    /// and the draws, add up to the games of the pair; no agent has a result against itself.
+    #[test]
+    fn the_matrix_accounts_for_every_game_of_a_pair() {
+        let args = "--agents random,greedy,search:16 --boards 3x3 --players 2,3 --seeds 3";
+        let Ok(Command::Run(options)) = parse(args.split(' ').map(str::to_owned)) else {
+            panic!("the options parse");
+        };
+        let (matchups, _) = run(&options).unwrap();
+        let pairs: Vec<_> = matchups.iter().filter(|m| m.players == 2).collect();
+        assert_eq!(pairs.len(), 3);
+        for m in &pairs {
+            let [a, b] = [&m.standings[0], &m.standings[1]];
+            let against = |row: &str, column: &str| wins_against(&pairs, row, column).unwrap();
+            assert_eq!(
+                against(&a.name, &b.name) + against(&b.name, &a.name) + a.value.draws,
+                m.games
+            );
+            assert_eq!(against(&a.name, &b.name), a.value.wins);
+            assert_eq!(wins_against(&pairs, &a.name, &a.name), None);
         }
     }
 

@@ -1,7 +1,8 @@
-//! The search: alpha-beta computes the minimax value; iterative deepening plays the move of
-//! alpha-beta at the depth it reaches, and stops only when it must; the choice is a function of
-//! the seed and the budget; and the search takes a win in one and avoids a loss in two, on random
-//! positions and on positions made by hand.
+//! The search: alpha-beta computes the minimax value, also where a player is skipped; a final
+//! value stays the same at greater depths; iterative deepening plays the move of alpha-beta at
+//! the depth it reaches, stops only when it must, and stops at the first final value; the choice
+//! is a function of the seed and the budget; and the search takes a win in one and avoids a loss
+//! in two, on random positions and on positions made by hand.
 
 use std::cell::Cell as Shared;
 use std::num::NonZeroU32;
@@ -11,7 +12,7 @@ use chain_reaction_ai::agent::{Agent, Turn, seeded};
 use chain_reaction_ai::budget::{Budget, Clock};
 use chain_reaction_ai::evaluation::{Score, score};
 use chain_reaction_ai::greedy::Greedy;
-use chain_reaction_ai::search::{Certainty, Ply, Search, Value, alpha_beta};
+use chain_reaction_ai::search::{Analysis, Certainty, Ply, Search, Value, alpha_beta};
 use chain_reaction_engine::game::{Game, Setup};
 use chain_reaction_engine::graph::{Cell, ConnectedGraph, Grid};
 use chain_reaction_engine::player::{Player, Players};
@@ -88,8 +89,9 @@ impl Clock for Ticking {
 }
 
 proptest! {
-    /// Alpha-beta to depth `d` finds the minimax value of the root, its move has that value,
-    /// and a value it calls exact is the value at any greater depth.
+    /// Alpha-beta to depth `d` finds the minimax value of the root, and its move has that value.
+    /// A final value, exact or decisive (a win or a loss), is the value at depth `d + 1` too,
+    /// with the same move: what lets iterative deepening stop there.
     #[test]
     fn alpha_beta_is_minimax(
         setup in small_setups(),
@@ -105,15 +107,19 @@ proptest! {
         prop_assert_eq!(analysis.value, minimax(&game, root, depth, 0));
         let chosen = game.play(analysis.best).unwrap().0;
         prop_assert_eq!(minimax(&chosen, root, depth - 1, 1), analysis.value);
-        if analysis.certainty == Certainty::Exact {
+        if analysis.certainty == Certainty::Exact || analysis.value.is_decisive() {
             prop_assert_eq!(minimax(&game, root, depth + 1, 0), analysis.value);
+            let deeper = alpha_beta(&turn, NonZeroU32::new(depth + 1).unwrap(), &mut seeded(seed));
+            prop_assert_eq!(deeper.best, analysis.best);
         }
     }
 
     /// Iterative deepening under any budget plays the move, and reports the value, of plain
-    /// alpha-beta at the depth it reaches; it plays no more nodes than its budget; and it stops
-    /// short of its maximum depth only when the move is forced, the value is exact, or the next
-    /// depth would not fit in the budget.
+    /// alpha-beta at the depth it reaches; it plays no more nodes than its budget; it stops
+    /// short of its maximum depth only when the move is forced, the value is final (exact or
+    /// decisive), or the next depth would not fit in the budget; and when it stops at a final
+    /// value, that is the first depth with one, and it has spent only the nodes of the searches
+    /// up to it.
     #[test]
     fn deepening_is_alpha_beta_at_the_depth_it_reaches(
         setup in small_setups(),
@@ -136,18 +142,24 @@ proptest! {
         }
         prop_assert!(analysis.depth.get() <= max_depth);
         prop_assert!(analysis.nodes <= nodes);
-        let stopped_early = analysis.depth.get() < max_depth
-            && !forced
-            && analysis.certainty == Certainty::Estimated;
+        let is_final = |a: &Analysis<Cell>| a.certainty == Certainty::Exact || a.value.is_decisive();
+        let stopped_early = analysis.depth.get() < max_depth && !forced && !is_final(&analysis);
         if stopped_early {
             let needed: u64 = (2..=analysis.depth.get() + 1).map(|d| plain(d).nodes).sum();
             prop_assert!(needed > nodes, "stopped at depth {} with {needed} ≤ {nodes} nodes", analysis.depth);
+        }
+        if !forced && is_final(&analysis) {
+            for d in 1..analysis.depth.get() {
+                prop_assert!(!is_final(&plain(d)), "depth {d} was already final");
+            }
+            let spent: u64 = (2..=analysis.depth.get()).map(|d| plain(d).nodes).sum();
+            prop_assert_eq!(analysis.nodes, spent);
         }
     }
 
     /// Under a time budget, the search plays the move of alpha-beta at the depth it reaches; with
     /// some time to spend on a clock that stands still, it reaches its maximum depth (unless the
-    /// move is forced or the value exact), as with no budget at all.
+    /// move is forced or the value final), as with no budget at all.
     #[test]
     fn a_time_budget_is_alpha_beta_at_the_depth_it_reaches(
         setup in small_setups(),
@@ -173,7 +185,8 @@ proptest! {
             prop_assert_eq!(analysis.value, reached.value);
         }
         prop_assert!(analysis.depth.get() <= max_depth);
-        if tick == 0 && limit > 0 && !forced && analysis.certainty == Certainty::Estimated {
+        let is_final = analysis.certainty == Certainty::Exact || analysis.value.is_decisive();
+        if tick == 0 && limit > 0 && !forced && !is_final {
             prop_assert_eq!(analysis.depth.get(), max_depth);
         }
     }
@@ -285,6 +298,91 @@ fn search_avoids_the_immediate_loss() {
         assert_eq!(
             Search::with_nodes(1000).choose(&turn, &mut seeded(seed)),
             safe
+        );
+    }
+}
+
+/// The paranoid minimax value of `game` for `root` to `depth`, as [`minimax`], but wrongly taking
+/// the player to move to be `seat`, and then always the next seat after the player who moved:
+/// the mistake of a search that ignores skipped players.
+fn next_seat_minimax(game: &Game<Grid>, root: Player, seat: Player, depth: u32, ply: Ply) -> Value {
+    let leaf = Value::of(score(game, root), ply);
+    match Turn::of(game) {
+        None => leaf,
+        Some(_) if depth == 0 => leaf,
+        Some(turn) => {
+            let next = game.setup().players.after(turn.player()).next().unwrap();
+            let values = turn
+                .moves()
+                .iter()
+                .map(|(_, after)| next_seat_minimax(after, root, next, depth - 1, ply + 1));
+            if seat == root {
+                values.max().unwrap()
+            } else {
+                values.min().unwrap()
+            }
+        }
+    }
+}
+
+/// On the 3×3 grid with three players, after these nine moves the first player is to move, with
+/// two vertices empty. After some of its moves, the second player has a reply that captures every
+/// chip of the third and leaves no vertex empty: the third player, who may add a chip nowhere, is
+/// skipped, and the first player moves twice in a row. A search to depth 3 must take that into
+/// account: alpha-beta finds the minimax value, and its move is none of those that a search
+/// assuming that the next seat always moves would choose.
+#[test]
+fn search_follows_a_skipped_player() {
+    let grid = Grid::new(3, 3);
+    let setup = Setup {
+        graph: ConnectedGraph::new(grid).unwrap(),
+        players: Players::new(3).unwrap(),
+    };
+    let moves = [
+        (0, 0),
+        (1, 2),
+        (2, 1),
+        (0, 2),
+        (1, 2),
+        (0, 1),
+        (2, 0),
+        (2, 2),
+        (2, 1),
+    ];
+    let game = Game::replay(setup, moves.iter().map(|&(r, c)| grid.cell(r, c).unwrap())).unwrap();
+    let turn = Turn::of(&game).unwrap();
+    let root = turn.player();
+    let players: Vec<Player> = game.setup().players.all().collect();
+    assert_eq!(root, players[0]);
+    // Some move and reply skip the third player.
+    let skips = turn.moves().iter().any(|(_, after)| {
+        Turn::of(after).is_some_and(|reply| {
+            reply.player() == players[1]
+                && reply
+                    .moves()
+                    .iter()
+                    .any(|&(v, _)| after.play(v).unwrap().1.skipped() == [players[2]])
+        })
+    });
+    assert!(skips);
+    let depth = 3;
+    let value = minimax(&game, root, depth, 0);
+    let next_seat = next_seat_minimax(&game, root, root, depth, 0);
+    assert_ne!(value, next_seat);
+    let after_root = players[1];
+    let next_seat_best: Vec<Cell> = turn
+        .moves()
+        .iter()
+        .filter(|(_, after)| next_seat_minimax(after, root, after_root, depth - 1, 1) == next_seat)
+        .map(|&(v, _)| v)
+        .collect();
+    for seed in 0..8 {
+        let analysis = alpha_beta(&turn, NonZeroU32::new(depth).unwrap(), &mut seeded(seed));
+        assert_eq!(analysis.value, value);
+        assert!(
+            !next_seat_best.contains(&analysis.best),
+            "{:?}",
+            analysis.best
         );
     }
 }
