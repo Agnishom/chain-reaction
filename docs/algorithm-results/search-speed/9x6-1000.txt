@@ -1,0 +1,30 @@
+9×6, 2 players, 1000 nodes per search
+seed 0 ply  2: depth 1      988 nodes in 0.000s,   3067132 nodes/s
+seed 0 ply  6: depth 1      951 nodes in 0.000s,   2146325 nodes/s
+seed 0 ply 12: depth 1      988 nodes in 0.001s,   1279654 nodes/s
+seed 0 ply 24: depth 1      968 nodes in 0.001s,    849837 nodes/s
+seed 0 ply 40: depth 1      997 nodes in 0.002s,    538919 nodes/s
+seed 0 ply 60: depth 1      981 nodes in 0.003s,    375293 nodes/s
+seed 0 ply 80: depth 1      978 nodes in 0.006s,    164357 nodes/s
+seed 1 ply  2: depth 1      988 nodes in 0.000s,   3132778 nodes/s
+seed 1 ply  6: depth 1      951 nodes in 0.000s,   2173506 nodes/s
+seed 1 ply 12: depth 1      962 nodes in 0.001s,   1493209 nodes/s
+seed 1 ply 24: depth 1      992 nodes in 0.001s,    877973 nodes/s
+seed 1 ply 40: depth 1      969 nodes in 0.002s,    626036 nodes/s
+seed 1 ply 60: depth 1      993 nodes in 0.003s,    354891 nodes/s
+seed 1 ply 80: depth 2      980 nodes in 0.005s,    207009 nodes/s
+seed 2 ply  2: depth 1      988 nodes in 0.000s,   3137753 nodes/s
+seed 2 ply  6: depth 1     1000 nodes in 0.000s,   2190979 nodes/s
+seed 2 ply 12: depth 1      961 nodes in 0.001s,   1315613 nodes/s
+seed 2 ply 24: depth 1      992 nodes in 0.001s,    813337 nodes/s
+seed 2 ply 40: depth 1      989 nodes in 0.002s,    559415 nodes/s
+seed 2 ply 60: depth 1      995 nodes in 0.003s,    323096 nodes/s
+seed 2 ply 80: depth 2      997 nodes in 0.004s,    256263 nodes/s
+seed 3 ply  2: depth 1      988 nodes in 0.000s,   3170060 nodes/s
+seed 3 ply  6: depth 1     1000 nodes in 0.000s,   2213408 nodes/s
+seed 3 ply 12: depth 1      960 nodes in 0.001s,   1284711 nodes/s
+seed 3 ply 24: depth 1      990 nodes in 0.001s,    898706 nodes/s
+seed 3 ply 40: depth 1      994 nodes in 0.002s,    537806 nodes/s
+seed 3 ply 60: depth 1      970 nodes in 0.003s,    289776 nodes/s
+seed 3 ply 80: depth 1      979 nodes in 0.003s,    351179 nodes/s
+total: 27489 nodes in 0.047s, 587963 nodes/s

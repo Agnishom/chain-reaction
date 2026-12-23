@@ -1,0 +1,49 @@
+board,players,matchup,agent,games,wins,draws,losses,first_seat_games,first_seat_wins,first_player_wins,moves
+3×3,2,random greedy,random,128,10,0,118,64,6,66,1669
+3×3,2,random greedy,greedy,128,118,0,10,64,60,66,1669
+3×3,2,random search:1000,random,128,0,0,128,64,0,64,1645
+3×3,2,random search:1000,search:1000,128,128,0,0,64,64,64,1645
+3×3,2,random search:10000,random,128,0,0,128,64,0,64,1642
+3×3,2,random search:10000,search:10000,128,128,0,0,64,64,64,1642
+3×3,2,greedy search:1000,greedy,128,15,0,113,64,7,63,1642
+3×3,2,greedy search:1000,search:1000,128,113,0,15,64,56,63,1642
+3×3,2,greedy search:10000,greedy,128,4,0,124,64,4,68,1608
+3×3,2,greedy search:10000,search:10000,128,124,0,4,64,64,68,1608
+3×3,2,search:1000 search:10000,search:1000,128,13,0,115,64,13,77,1717
+3×3,2,search:1000 search:10000,search:10000,128,115,0,13,64,64,77,1717
+5×5,2,random greedy,random,128,1,0,127,64,1,65,5409
+5×5,2,random greedy,greedy,128,127,0,1,64,64,65,5409
+5×5,2,random search:1000,random,128,1,0,127,64,1,65,5386
+5×5,2,random search:1000,search:1000,128,127,0,1,64,64,65,5386
+5×5,2,random search:10000,random,128,0,0,128,64,0,64,5378
+5×5,2,random search:10000,search:10000,128,128,0,0,64,64,64,5378
+5×5,2,greedy search:1000,greedy,128,14,0,114,64,8,66,5326
+5×5,2,greedy search:1000,search:1000,128,114,0,14,64,58,66,5326
+5×5,2,greedy search:10000,greedy,128,2,0,126,64,1,64,5274
+5×5,2,greedy search:10000,search:10000,128,126,0,2,64,63,64,5274
+5×5,2,search:1000 search:10000,search:1000,128,15,0,113,64,11,71,5579
+5×5,2,search:1000 search:10000,search:10000,128,113,0,15,64,60,71,5579
+9×6,2,random greedy,random,128,0,0,128,64,0,64,12514
+9×6,2,random greedy,greedy,128,128,0,0,64,64,64,12514
+9×6,2,random search:1000,random,128,0,0,128,64,0,64,12551
+9×6,2,random search:1000,search:1000,128,128,0,0,64,64,64,12551
+9×6,2,random search:10000,random,128,0,0,128,64,0,64,12402
+9×6,2,random search:10000,search:10000,128,128,0,0,64,64,64,12402
+9×6,2,greedy search:1000,greedy,128,20,0,108,64,9,62,12342
+9×6,2,greedy search:1000,search:1000,128,108,0,20,64,53,62,12342
+9×6,2,greedy search:10000,greedy,128,1,0,127,64,1,65,12219
+9×6,2,greedy search:10000,search:10000,128,127,0,1,64,64,65,12219
+9×6,2,search:1000 search:10000,search:1000,128,9,0,119,64,4,63,12553
+9×6,2,search:1000 search:10000,search:10000,128,119,0,9,64,59,63,12553
+5×5,3,random greedy search:1000,random,384,10,0,374,128,7,138,16442
+5×5,3,random greedy search:1000,greedy,384,110,0,274,128,42,138,16442
+5×5,3,random greedy search:1000,search:1000,384,264,0,120,128,89,138,16442
+5×5,3,random greedy search:10000,random,384,9,0,375,128,7,129,16305
+5×5,3,random greedy search:10000,greedy,384,77,0,307,128,21,129,16305
+5×5,3,random greedy search:10000,search:10000,384,298,0,86,128,101,129,16305
+5×5,3,random search:1000 search:10000,random,384,9,0,375,128,7,136,16885
+5×5,3,random search:1000 search:10000,search:1000,384,142,0,242,128,50,136,16885
+5×5,3,random search:1000 search:10000,search:10000,384,233,0,151,128,79,136,16885
+5×5,3,greedy search:1000 search:10000,greedy,384,82,0,302,128,35,155,16611
+5×5,3,greedy search:1000 search:10000,search:1000,384,113,0,271,128,49,155,16611
+5×5,3,greedy search:1000 search:10000,search:10000,384,189,0,195,128,71,155,16611

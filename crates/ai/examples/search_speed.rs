@@ -1,9 +1,12 @@
-//! How fast the search plays nodes: searches positions of games between Greedy players on a 9×6
-//! grid, under a node budget, and prints the nodes played per second.
+//! How fast the search plays nodes: searches positions of games between Greedy players on a grid
+//! (9×6 by default), with two players, under a node budget, and prints the depth reached and the
+//! nodes played per second.
 //!
 //! ```text
-//! cargo run -p chain-reaction-ai --release --example search_speed [NODES]
+//! cargo run -p chain-reaction-ai --release --example search_speed [NODES] [ROWSxCOLS]
 //! ```
+//!
+//! A position is left out if its game ends before it.
 
 use std::time::Instant;
 
@@ -15,20 +18,28 @@ use chain_reaction_engine::graph::{ConnectedGraph, Grid};
 use chain_reaction_engine::player::Players;
 
 /// The positions searched: after these many moves of a game between Greedy players.
-const PLIES: [usize; 4] = [4, 12, 24, 40];
+const PLIES: [usize; 7] = [2, 6, 12, 24, 40, 60, 80];
 
 /// The seeds of those games.
 const SEEDS: std::ops::Range<u64> = 0..4;
 
 fn main() {
-    let nodes = std::env::args()
-        .nth(1)
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let nodes = args
+        .first()
         .and_then(|arg| arg.parse().ok())
         .unwrap_or(20_000);
-    let (Ok(graph), Ok(players)) = (ConnectedGraph::new(Grid::new(9, 6)), Players::new(2)) else {
-        eprintln!("a 9×6 grid with two players is a valid setup");
+    let (rows, cols) = args
+        .get(1)
+        .and_then(|arg| arg.split_once('x'))
+        .and_then(|(rows, cols)| Some((rows.parse().ok()?, cols.parse().ok()?)))
+        .unwrap_or((9, 6));
+    let (Ok(graph), Ok(players)) = (ConnectedGraph::new(Grid::new(rows, cols)), Players::new(2))
+    else {
+        eprintln!("usage: search_speed [NODES] [ROWSxCOLS], a grid of at least two cells");
         return;
     };
+    println!("{rows}×{cols}, 2 players, {nodes} nodes per search");
     let search = Search::with_nodes(nodes);
     let (total_nodes, total_seconds) = SEEDS
         .flat_map(|seed| PLIES.map(|plies| (seed, plies)))

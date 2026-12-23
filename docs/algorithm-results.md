@@ -1,0 +1,292 @@
+# Strength of the agents: results
+
+This page records how strong the agents of `crates/ai` are against each other, as the preamble asks
+("strength is measured, not asserted"). The agents and the match runner are described in
+[design/algorithm.md](design/algorithm.md). The raw data is in [algorithm-results/](algorithm-results/).
+It is generated, and the section "Reproducing" below says how to generate it again.
+
+## What was measured
+
+**Agents.** Four agents, all deterministic given a seed:
+
+- `random`: a uniformly random legal move.
+- `greedy`: plays every legal move and keeps the one whose result scores best under the
+  evaluation. Ties are broken by the seeded generator.
+- `search:1000` and `search:10000`: alpha-beta search with iterative deepening, using the same
+  evaluation as Greedy. The budget is 1,000 or 10,000 *nodes* per move, where a node is one move
+  the search plays. With three players the search uses the paranoid reduction: it assumes both
+  other players play against it.
+
+**Suites.** The arena (`crates/ai/src/bin/arena.rs`) has two named suites. Both play the four
+agents above on the same boards:
+
+- 3×3, 5×5 and 9×6 grids with 2 players;
+- the 5×5 grid with 3 players.
+
+They differ only in their seeds:
+
+| suite   | seeds   | games | wall time                       |
+| :------ | :------ | ----: | :------------------------------ |
+| `quick` | 0 to 3  |   240 | 19.4 s on 10 threads (42.3 s on 3) |
+| `full`  | 0 to 63 | 3,840 | 298.9 s on 10 threads           |
+
+The quick suite's games are the first games of the full suite's. It is for frequent checks; its
+samples are small (8 games per pair of agents), so its intervals are wide. The tables below are
+from the full suite.
+
+**Matchups.** With *k* players, every set of *k* distinct agents is a *matchup*. A matchup plays
+every *seat order* (each of the *k*! orders, the first agent moving first) once with every seed.
+So a 2-player matchup has 2 × 64 = 128 games, and a 3-player one has 6 × 64 = 384. Each agent
+moves first in exactly 1/*k* of its matchup's games.
+
+**Columns.**
+
+- *win%*: the agent's wins as a share of the matchup's games.
+- *95% interval*: the Wilson score interval for that share. It assumes the games are independent
+  trials, which holds only roughly (see "Caveats").
+- *wins moving 1st*: the agent's wins in the games where it moved first, out of those games.
+- *1st player win%*: the share of the matchup's games won by whoever moved first.
+- *mean moves*: the mean number of moves in a game, counting the moves of all players.
+
+**Draws.** None of the 3,840 games was drawn.
+
+## Reproducing
+
+- **Commit.** The suite results were produced at commit `e9bf8bb` ("Arena: named benchmark
+  suites, parallel games, CSV and Markdown output"). Nothing in `crates/ai` or `crates/engine`
+  that affects play has changed since.
+- **Machine.** The owner's laptop, aarch64-darwin, with 10 threads.
+- **Commands.** Run from the repository root:
+
+  ```sh
+  nix develop -c cargo build --release -p chain-reaction-ai --bin arena --example search_speed
+  ./target/release/arena --suite full --format csv  > docs/algorithm-results/full.csv
+  ./target/release/arena --suite quick --format csv > docs/algorithm-results/quick.csv
+  ./target/release/arena --suite full --format markdown   # the table below
+  for b in 3x3 5x5 9x6; do for n in 1000 10000; do
+    ./target/release/examples/search_speed $n $b > docs/algorithm-results/search-speed/$b-$n.txt
+  done; done
+  ```
+
+- **What should repeat.** The suite results are a function of the code and the seeds, not of the
+  machine or the number of threads (`--threads N`). The arena prints the same bytes on 3 and on
+  10 threads, and a unit test checks that the results do not depend on the number of threads.
+  The wall times and the node rates depend on the machine and its load.
+
+## Results: 2 players
+
+Each cell is the number of games, out of 128, that the row's agent won against the column's
+agent. These matrices are read off `full.csv`.
+
+**3×3**
+
+|                | random | greedy | search:1000 | search:10000 |
+| :------------- | -----: | -----: | ----------: | -----------: |
+| `random`       |      – |     10 |           0 |            0 |
+| `greedy`       |    118 |      – |          15 |            4 |
+| `search:1000`  |    128 |    113 |           – |           13 |
+| `search:10000` |    128 |    124 |         115 |            – |
+
+**5×5**
+
+|                | random | greedy | search:1000 | search:10000 |
+| :------------- | -----: | -----: | ----------: | -----------: |
+| `random`       |      – |      1 |           1 |            0 |
+| `greedy`       |    127 |      – |          14 |            2 |
+| `search:1000`  |    127 |    114 |           – |           15 |
+| `search:10000` |    128 |    126 |         113 |            – |
+
+**9×6**
+
+|                | random | greedy | search:1000 | search:10000 |
+| :------------- | -----: | -----: | ----------: | -----------: |
+| `random`       |      – |      0 |           0 |            0 |
+| `greedy`       |    128 |      – |          20 |            1 |
+| `search:1000`  |    128 |    108 |           – |            9 |
+| `search:10000` |    128 |    127 |         119 |            – |
+
+On every board, the four agents are strictly ordered: `search:10000` > `search:1000` > `greedy` >
+`random`. In each pair the stronger agent wins between 84% and 100% of the games, and the lower
+end of its 95% interval is above 77% (the full table below has the intervals). The closest pair is
+`search:1000` against `greedy` on 9×6: 108 wins of 128, 84.4%, with interval 77.1–89.7%.
+
+## Results: 3 players, 5×5
+
+| matchup                             | random | greedy | search:1000 | search:10000 | 1st player win% |
+| :---------------------------------- | -----: | -----: | ----------: | -----------: | --------------: |
+| random, greedy, search:1000         |   2.6% |  28.6% |       68.8% |            – |           35.9% |
+| random, greedy, search:10000        |   2.3% |  20.1% |            – |        77.6% |           33.6% |
+| random, search:1000, search:10000   |   2.3% |      – |       37.0% |        60.7% |           35.4% |
+| greedy, search:1000, search:10000   |      – |  21.4% |       29.4% |        49.2% |           40.4% |
+
+Each matchup has 384 games. With three players, a share of 1/3 is what an agent wins if it is no
+better than the others. The order holds in every matchup, but the margins are smaller than with
+two players. In the last matchup, `search:1000` (29.4%, interval 25.1–34.2%) and `greedy` (21.4%,
+interval 17.5–25.7%) are barely separated: their intervals overlap.
+
+## First-player win rates and game lengths
+
+In a matchup between agents of unequal strength, the first player's win rate mostly shows how
+often the stronger agent wins. It is near 50% whenever the stronger agent wins nearly every game
+from both seats. Two cases show something more:
+
+- **3×3, between the two searches,** the first player won 60.2% of the games. `search:10000` won
+  all 64 games in which it moved first, and 51 of the 64 in which it moved second. All 13 of
+  `search:1000`'s wins came when it moved first. `greedy`'s 4 wins against `search:10000` also all
+  came when it moved first. This suggests that on 3×3 moving first is an advantage between strong
+  players. It is a conjecture: these agents are not perfect players, and we have not solved 3×3.
+- **With 3 players on 5×5,** the first player won 33.6–40.4% of the games, against 33.3% if seats
+  did not matter. The strongest agent's win rate barely depends on its seat. `search:10000` won
+  101 of its 128 games as first mover (79%), and 77.6% overall with `random` and `greedy`.
+
+On 5×5 and 9×6, Greedy's few wins against the searches are split between the two seats. For
+example, on 9×6 `greedy` beat `search:1000` 9 times moving first and 11 times moving second. The
+exception is `search:1000` against `search:10000` on 5×5: 11 of its 15 wins came when it moved
+first.
+
+The mean game lengths depend mostly on the board: about 13 moves on 3×3, 42 on 5×5 and 96 on 9×6
+with 2 players, and 42–44 on 5×5 with 3 players. Games between the two searches are a little
+longer than games between a search and Greedy: up to 1 move longer on 3×3, and about 2 moves
+longer on 5×5 and 9×6.
+
+## Speed of the search
+
+The `search_speed` example searches positions from games between Greedy players. It uses 4 seeds,
+the positions after 2, 6, 12, 24, 40, 60 and 80 moves (where the game lasts that long), and
+2 players. It reports the depth that iterative deepening completed and the nodes played per second
+(release build, one thread):
+
+| board | budget | nodes/s, all positions | completed depth, by moves already played             |
+| :---- | -----: | ---------------------: | :--------------------------------------------------- |
+| 3×3   |  1,000 |   0.46M (noisy: 17 ms in all) | 3 after 2 moves, 4 after 6                      |
+| 3×3   | 10,000 |                  0.71M | 6 after 2 moves, 7–8 after 6                          |
+| 5×5   |  1,000 |                  0.69M | 2 throughout, 3 in one position after 40 moves        |
+| 5×5   | 10,000 |                  0.67M | mostly 3; 2 to 5 after 40 moves                       |
+| 9×6   |  1,000 |                  0.59M | **1** through 60 moves; 2 in two positions after 80   |
+| 9×6   | 10,000 |                  0.57M | mostly 2 for the first 24 moves, then mostly 3        |
+
+The rate falls as the game goes on, from about 2.7M nodes/s after 2 moves to about 0.2M after
+80 moves on 9×6, because later positions hold more chips and take longer to stabilize. So a move
+of `search:10000` on 9×6 takes between 4 and 57 ms. This stage did not profile again. The
+earlier profile of the search found most of the time in three places: allocating the engine's
+board maps, stabilization, and evaluating every child to order the moves.
+
+## Discussion
+
+**Where Search fails to beat Greedy.** Search loses some games to Greedy in every 2-player setting:
+`search:1000` loses 15, 14 and 20 of 128 on 3×3, 5×5 and 9×6, and `search:10000` loses 4, 2 and 1.
+With three players, `search:1000` is barely ahead of `greedy` when `search:10000` also plays. We
+think the reasons are these:
+
+1. **The search is shallow.** On 9×6, 1,000 nodes do not complete depth 2 for most of the game:
+   depth 2 needs about one node per move of the opponent after each move of the mover, roughly
+   50 × 50 nodes early on. At depth 1 the search chooses as Greedy does, up to how ties are
+   broken: it compares the same children by the same evaluation. So for most of a 9×6 game,
+   `search:1000` *is* Greedy. Its 84% against Greedy must come from late positions, where fewer
+   vertices are open to each player, depth 2 or 3 fits in the budget, and the game is decided. We
+   have not checked this directly, for example by logging the depth reached in arena games.
+2. **Chain reactions go past the horizon.** A move's stabilization can cross the whole board, and
+   which player profits depends on the configuration several moves ahead. The evaluation (chips,
+   safe vertices one chip short of firing, vulnerable ones) is static: it scores a position
+   without looking at what the next chain reaction would do. A search of depth 2–3 then misjudges
+   positions where a decisive chain reaction is 4 or more moves away. This fits 3×3, where
+   `search:1000` reaches depth 3–4 in a game of about 13 moves and still loses 15 of 128 to
+   Greedy, split evenly between the seats.
+3. **Paranoia is a poor model of three players.** With three players the search assumes both
+   opponents play against it. In fact each opponent plays for itself. The search then plays too
+   defensively and passes up chances that would be safe against real, self-interested opponents.
+   The two searches lose most of their 3-player margin when they meet each other and Greedy.
+   That is consistent with this explanation, but it does not prove it; a max-n or
+   best-reply search would test it.
+
+**Goodhart's law.** Several things limit what these numbers show:
+
+- **All the opponents share one evaluation.** Greedy and both searches use the same evaluation.
+  So "Search beats Greedy" measures the value of depth under that evaluation, not the quality of
+  the evaluation. A systematic flaw in the evaluation would be shared by every opponent in the
+  suite and would not show up. An opponent independent of the evaluation would catch it, for
+  example Monte Carlo tree search with random playouts, or human play.
+- **Random is saturated.** Every agent other than Random beats it in 92–100% of games, so those
+  rows only check that the agents are sane. They would not show a regression in strength.
+- **The weights were not tuned,** neither on these seeds nor on any others (see
+  [design/algorithm.md](design/algorithm.md)). If they are tuned later, the tuning should use other
+  seeds, and its result should be checked on a range held out from both, for example
+  `--first-seed 1000`. Otherwise the suite would measure fit to its own 64 seeds.
+- **A node budget is not a time budget.** At equal nodes, a move costs about ten times more on
+  9×6 late in the game than early on. The browser will use a time budget, so its strength can
+  differ from these numbers.
+
+**Caveats on the statistics.**
+
+- **Openings repeat.** The agents other than Random are deterministic except for how they break
+  ties, so games between them share openings. A one-off check, not kept in the repository, replayed
+  the 64 seeds of each seat order in some matchups. It found 53–62 distinct games of 64 on 3×3 and
+  64 of 64 on 5×5 and 9×6. In every pairing of Greedy and the searches it found only 15–24
+  distinct 4-move openings.
+- **So the intervals are too narrow on 3×3,** where games are fewer than independent trials; on
+  the larger boards they are roughly right.
+- **The 95% intervals are per row,** not corrected for the many comparisons in these tables.
+
+**What would make Search stronger** (not done, and to be checked on held-out seeds):
+
+- Spend the budget where it matters, for example by allotting nodes by the number of legal moves,
+  or by using a time budget.
+- Order the root moves by the previous depth's best move.
+- Add a transposition table.
+- Make the engine's configurations denser, so that more nodes fit in the same time.
+- Extend the search at moves that set off a chain reaction (quiescence search).
+
+## The full suite, as generated
+
+This table is the output of `./target/release/arena --suite full --format markdown`, unchanged.
+
+| board | players | agent | games | wins | draws | losses | win% | 95% interval | wins moving 1st | 1st player win% | mean moves |
+|:--|--:|:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| 3×3 | 2 | random | 128 | 10 | 0 | 118 | 7.8 | 4.3–13.8 | 6/64 | 51.6 | 13.0 |
+|  |  | greedy | 128 | 118 | 0 | 10 | 92.2 | 86.2–95.7 | 60/64 |  |  |
+| 3×3 | 2 | random | 128 | 0 | 0 | 128 | 0.0 | 0.0–2.9 | 0/64 | 50.0 | 12.9 |
+|  |  | search:1000 | 128 | 128 | 0 | 0 | 100.0 | 97.1–100.0 | 64/64 |  |  |
+| 3×3 | 2 | random | 128 | 0 | 0 | 128 | 0.0 | 0.0–2.9 | 0/64 | 50.0 | 12.8 |
+|  |  | search:10000 | 128 | 128 | 0 | 0 | 100.0 | 97.1–100.0 | 64/64 |  |  |
+| 3×3 | 2 | greedy | 128 | 15 | 0 | 113 | 11.7 | 7.2–18.4 | 7/64 | 49.2 | 12.8 |
+|  |  | search:1000 | 128 | 113 | 0 | 15 | 88.3 | 81.6–92.8 | 56/64 |  |  |
+| 3×3 | 2 | greedy | 128 | 4 | 0 | 124 | 3.1 | 1.2–7.8 | 4/64 | 53.1 | 12.6 |
+|  |  | search:10000 | 128 | 124 | 0 | 4 | 96.9 | 92.2–98.8 | 64/64 |  |  |
+| 3×3 | 2 | search:1000 | 128 | 13 | 0 | 115 | 10.2 | 6.0–16.6 | 13/64 | 60.2 | 13.4 |
+|  |  | search:10000 | 128 | 115 | 0 | 13 | 89.8 | 83.4–94.0 | 64/64 |  |  |
+| 5×5 | 2 | random | 128 | 1 | 0 | 127 | 0.8 | 0.1–4.3 | 1/64 | 50.8 | 42.3 |
+|  |  | greedy | 128 | 127 | 0 | 1 | 99.2 | 95.7–99.9 | 64/64 |  |  |
+| 5×5 | 2 | random | 128 | 1 | 0 | 127 | 0.8 | 0.1–4.3 | 1/64 | 50.8 | 42.1 |
+|  |  | search:1000 | 128 | 127 | 0 | 1 | 99.2 | 95.7–99.9 | 64/64 |  |  |
+| 5×5 | 2 | random | 128 | 0 | 0 | 128 | 0.0 | 0.0–2.9 | 0/64 | 50.0 | 42.0 |
+|  |  | search:10000 | 128 | 128 | 0 | 0 | 100.0 | 97.1–100.0 | 64/64 |  |  |
+| 5×5 | 2 | greedy | 128 | 14 | 0 | 114 | 10.9 | 6.6–17.5 | 8/64 | 51.6 | 41.6 |
+|  |  | search:1000 | 128 | 114 | 0 | 14 | 89.1 | 82.5–93.4 | 58/64 |  |  |
+| 5×5 | 2 | greedy | 128 | 2 | 0 | 126 | 1.6 | 0.4–5.5 | 1/64 | 50.0 | 41.2 |
+|  |  | search:10000 | 128 | 126 | 0 | 2 | 98.4 | 94.5–99.6 | 63/64 |  |  |
+| 5×5 | 2 | search:1000 | 128 | 15 | 0 | 113 | 11.7 | 7.2–18.4 | 11/64 | 55.5 | 43.6 |
+|  |  | search:10000 | 128 | 113 | 0 | 15 | 88.3 | 81.6–92.8 | 60/64 |  |  |
+| 9×6 | 2 | random | 128 | 0 | 0 | 128 | 0.0 | 0.0–2.9 | 0/64 | 50.0 | 97.8 |
+|  |  | greedy | 128 | 128 | 0 | 0 | 100.0 | 97.1–100.0 | 64/64 |  |  |
+| 9×6 | 2 | random | 128 | 0 | 0 | 128 | 0.0 | 0.0–2.9 | 0/64 | 50.0 | 98.1 |
+|  |  | search:1000 | 128 | 128 | 0 | 0 | 100.0 | 97.1–100.0 | 64/64 |  |  |
+| 9×6 | 2 | random | 128 | 0 | 0 | 128 | 0.0 | 0.0–2.9 | 0/64 | 50.0 | 96.9 |
+|  |  | search:10000 | 128 | 128 | 0 | 0 | 100.0 | 97.1–100.0 | 64/64 |  |  |
+| 9×6 | 2 | greedy | 128 | 20 | 0 | 108 | 15.6 | 10.3–22.9 | 9/64 | 48.4 | 96.4 |
+|  |  | search:1000 | 128 | 108 | 0 | 20 | 84.4 | 77.1–89.7 | 53/64 |  |  |
+| 9×6 | 2 | greedy | 128 | 1 | 0 | 127 | 0.8 | 0.1–4.3 | 1/64 | 50.8 | 95.5 |
+|  |  | search:10000 | 128 | 127 | 0 | 1 | 99.2 | 95.7–99.9 | 64/64 |  |  |
+| 9×6 | 2 | search:1000 | 128 | 9 | 0 | 119 | 7.0 | 3.7–12.8 | 4/64 | 49.2 | 98.1 |
+|  |  | search:10000 | 128 | 119 | 0 | 9 | 93.0 | 87.2–96.3 | 59/64 |  |  |
+| 5×5 | 3 | random | 384 | 10 | 0 | 374 | 2.6 | 1.4–4.7 | 7/128 | 35.9 | 42.8 |
+|  |  | greedy | 384 | 110 | 0 | 274 | 28.6 | 24.4–33.4 | 42/128 |  |  |
+|  |  | search:1000 | 384 | 264 | 0 | 120 | 68.8 | 63.9–73.2 | 89/128 |  |  |
+| 5×5 | 3 | random | 384 | 9 | 0 | 375 | 2.3 | 1.2–4.4 | 7/128 | 33.6 | 42.5 |
+|  |  | greedy | 384 | 77 | 0 | 307 | 20.1 | 16.4–24.3 | 21/128 |  |  |
+|  |  | search:10000 | 384 | 298 | 0 | 86 | 77.6 | 73.2–81.5 | 101/128 |  |  |
+| 5×5 | 3 | random | 384 | 9 | 0 | 375 | 2.3 | 1.2–4.4 | 7/128 | 35.4 | 44.0 |
+|  |  | search:1000 | 384 | 142 | 0 | 242 | 37.0 | 32.3–41.9 | 50/128 |  |  |
+|  |  | search:10000 | 384 | 233 | 0 | 151 | 60.7 | 55.7–65.4 | 79/128 |  |  |
+| 5×5 | 3 | greedy | 384 | 82 | 0 | 302 | 21.4 | 17.5–25.7 | 35/128 | 40.4 | 43.3 |
+|  |  | search:1000 | 384 | 113 | 0 | 271 | 29.4 | 25.1–34.2 | 49/128 |  |  |
+|  |  | search:10000 | 384 | 189 | 0 | 195 | 49.2 | 44.3–54.2 | 71/128 |  |  |
