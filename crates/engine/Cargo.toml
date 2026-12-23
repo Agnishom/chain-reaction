@@ -1,0 +1,13 @@
+[package]
+name = "chain-reaction-engine"
+description = "The rules of Chain Reaction: a pure, deterministic game engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

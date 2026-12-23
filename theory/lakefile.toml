@@ -1,0 +1,11 @@
+name = "chain-reaction"
+version = "0.1.0"
+defaultTargets = ["ChainReaction"]
+
+# Strictness: every warning fails the build; public declarations need docstrings.
+[leanOptions]
+warningAsError = true
+linter.missingDocs = true
+
+[[lean_lib]]
+name = "ChainReaction"

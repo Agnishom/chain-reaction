@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Builds the engine for the browser: the WebAssembly module and its generated TypeScript
+# bindings, written to OUT_DIR (default: web/src/lib/wasm). Used by the web UI's `npm run wasm`
+# and by the flake's `engine-wasm` package. [tag:build-wasm]
+set -euo pipefail
+
+out_dir=${1:-web/src/lib/wasm}
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+target_dir=${CARGO_TARGET_DIR:-$root/target}
+
+cargo build --manifest-path "$root/Cargo.toml" --release --locked \
+  --target wasm32-unknown-unknown -p chain-reaction-wasm
+wasm-bindgen --target web --out-dir "$out_dir" \
+  "$target_dir/wasm32-unknown-unknown/release/chain_reaction_wasm.wasm"

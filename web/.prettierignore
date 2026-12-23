@@ -1,0 +1,4 @@
+dist/
+node_modules/
+src/lib/wasm/
+package-lock.json

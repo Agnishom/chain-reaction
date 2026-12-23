@@ -1,0 +1,8 @@
+/target/
+/result
+/result-*
+/.direnv/
+/theory/.lake/
+/web/node_modules/
+/web/dist/
+/web/src/lib/wasm/

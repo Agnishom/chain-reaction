@@ -1,0 +1,33 @@
+# Chain Reaction
+
+The game Chain Reaction: a web UI to play it (on one computer, over the network, or against an
+algorithm), an algorithm that plays it, a Lean theory of the game, and interactive pages that
+explain what we find. See [preamble.md](preamble.md) for the aims and principles, and the
+[devlog](devlog/index.md) for the state of the work.
+
+## Layout
+
+| Path            | What                                                         |
+| --------------- | ------------------------------------------------------------ |
+| `crates/engine` | The rules: a pure, deterministic Rust engine                 |
+| `crates/wasm`   | WebAssembly bindings of the engine for the browser           |
+| `web/`          | The web UI (Svelte, TypeScript, Vite)                        |
+| `theory/`       | The Lean theory of the game                                  |
+| `tools/devlog`  | Generates `devlog/index.md` from the entries                 |
+| `scripts/`      | Shared build scripts                                         |
+| `devlog/`       | Decisions, progress and open items                           |
+
+## Commands
+
+Everything runs in the Nix dev shell (`nix develop`, or direnv with `.envrc`).
+
+```sh
+nix flake check              # every check: tests, lints, formatting, builds, theory, links
+nix run                      # serve the built web UI on http://localhost:8080
+nix run .#devlog-index       # regenerate devlog/index.md after adding an entry
+
+cargo test --workspace       # Rust tests
+(cd web && npm run wasm)     # build the engine for the browser
+(cd web && npm run dev)      # web UI with hot reload
+(cd theory && lake build)    # check the theory
+```
