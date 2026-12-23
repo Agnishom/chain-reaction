@@ -15,7 +15,7 @@ explain what we find. See [preamble.md](preamble.md) for the aims and principles
 | `theory/`       | The Lean theory of the game                                  |
 | `tools/devlog`  | Generates `devlog/index.md` from the entries                 |
 | `scripts/`      | Shared build scripts                                         |
-| `devlog/`       | Decisions, progress and open items                           |
+| `devlog/`       | Decisions and progress, and the plan as a dependency graph   |
 
 ## Commands
 
@@ -24,7 +24,7 @@ Everything runs in the Nix dev shell (`nix develop`, or direnv with `.envrc`).
 ```sh
 nix flake check              # every check: tests, lints, formatting, builds, theory, links
 nix run                      # serve the built web UI on http://localhost:8080
-nix run .#devlog-index       # regenerate devlog/index.md after adding an entry
+nix run .#devlog-index       # regenerate devlog/index.md and plan.md after editing notes
 
 cargo test --workspace       # Rust tests
 (cd web && npm run wasm)     # build the engine for the browser

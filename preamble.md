@@ -2,8 +2,8 @@
 
 This is for anyone, human or agent, who takes over development of this project. It covers what the
 project is for and the principles it is built on. It does not plan features. For the state of the
-work, read `devlog/index.md` (the entries, newest first; what is still open in `devlog/open.md`)
-and `README.md`.
+work, read `devlog/plan.md` (what is planned and open, and how it depends on what),
+`devlog/index.md` (the entries, newest first) and `README.md`.
 
 ## Aim of the project
 
@@ -94,9 +94,16 @@ The game is usually played on a grid graph.
   - Maintain a git repository and commit meaningful chunks of work with meaningful messages.
   - Stage explicit paths. Never commit scratch files, logs or screenshots.
   - Never push to a remote unless the owner allows it.
-- **Devlog.** Keep a devlog in `devlog/`, one markdown note per entry, which serves as the way to
-  communicate with the owner, as memory, and as the tracker for open items. Keep navigable links,
-  tags and an index; generate the index and the tag pages with a tool rather than by hand.
+- **Devlog.** Keep a devlog in `devlog/`, which serves as the way to communicate with the owner,
+  as memory across sessions, and as the tracker for plans and open items:
+  - *Entries* (`devlog/entries/`) record decisions and progress, one note each.
+  - *Items* (`devlog/items/`) are the units of planned work (features, slices, tasks, questions,
+    theorems), one note each, with a status. They form a directed acyclic graph: each item lists
+    the items it depends on, so that plans, and what blocks what, are explicit. Entries name the
+    items they are about.
+  - Keep links navigable. A tool generates the index, the tag lists and the plan (with what is
+    ready, active and blocked), and checks that every reference resolves and that the
+    dependencies have no cycle.
 - **Do not change this preamble** unless the owner asks.
 
 ### Nix

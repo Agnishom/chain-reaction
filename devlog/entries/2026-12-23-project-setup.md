@@ -40,4 +40,4 @@ tags = ["setup", "nix", "decisions"]
 
 ## Next
 
-Settle the open questions about the rules ([open.md](../open.md)) before writing the engine.
+Settle the open questions about the rules before writing the engine.

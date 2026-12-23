@@ -25,6 +25,7 @@
       rustSrc = sourceOf [
         ./Cargo.toml
         ./Cargo.lock
+        ./clippy.toml
         ./crates
         ./tools
         ./scripts

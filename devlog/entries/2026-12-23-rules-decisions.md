@@ -2,6 +2,7 @@
 title = "First decisions on the rules"
 date = 2026-12-23
 tags = ["rules", "decisions", "theory"]
+items = ["toppling-order", "compare-end-rules", "engine-early-end", "thm-someone-can-place", "thm-turn-bound", "thm-only-mover-moves", "thm-infinite-topples-all", "thm-no-draws", "thm-early-end", "toppling-bound"]
 +++
 
 # First decisions on the rules
@@ -19,7 +20,8 @@ Written into the rules in the [preamble](../../preamble.md):
 - The usual game's rule (eliminate players without orbs; end as soon as one player owns every
   orb) is to be compared with this one later.
 
-Left open on purpose: **the order of toppling.** The owner will decide after exploring it.
+Left open on purpose: **the order of toppling** ([item](../plan.md#toppling-order)). The owner
+will decide after exploring it.
 
 Not a rule, but part of the theory and the implementation: **ending early.** Once the outcome is
 determined, for instance when every vertex has the same owner, the implementation may end the
