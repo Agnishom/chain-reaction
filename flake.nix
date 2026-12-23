@@ -7,10 +7,9 @@
     { self, nixpkgs }:
     let
       inherit (nixpkgs) lib;
+      # The systems for which an official Lean release is pinned in nix/lean.nix.
       systems = [
         "aarch64-darwin"
-        "x86_64-darwin"
-        "aarch64-linux"
         "x86_64-linux"
       ];
       forAllSystems = f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
@@ -36,6 +35,61 @@
         let
           # Must match the `wasm-bindgen` crate version in Cargo.toml exactly. [tag:wasm-bindgen-version]
           wasm-bindgen-cli = pkgs.wasm-bindgen-cli_0_2_130;
+
+          lean = pkgs.callPackage ./nix/lean.nix { };
+
+          # Mathlib and its dependencies, at the revisions in theory/lake-manifest.json, with the
+          # oleans from Mathlib's cache, so that Mathlib is never built here. A fixed-output
+          # derivation may use the network; its hash pins the result. Update `outputHash` whenever
+          # the manifest or the toolchain changes. [tag:lean-packages]
+          lean-packages = pkgs.stdenv.mkDerivation {
+            name = "chain-reaction-lean-packages";
+            src = lib.fileset.toSource {
+              root = ./theory;
+              fileset = lib.fileset.unions [
+                ./theory/lakefile.toml
+                ./theory/lake-manifest.json
+                ./theory/lean-toolchain
+              ];
+            };
+            nativeBuildInputs = [
+              lean
+              pkgs.git
+              pkgs.curl
+            ];
+            env = {
+              GIT_SSL_CAINFO = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+              SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+            };
+            buildPhase = ''
+              export HOME=$TMPDIR
+              # Clones the packages at the manifest's revisions, then fetches the oleans.
+              lake exe cache get
+            '';
+            # Keep only what was fetched, which does not depend on the platform or the clone: no
+            # git metadata and no native objects. Modules built here (for the `cache` tool) are
+            # dropped too, since their traces record this build's paths; the theory check
+            # rebuilds any of them it needs.
+            installPhase = ''
+              cd .lake/packages
+              find . -maxdepth 2 -name .git -exec rm -rf {} +
+              find . -name '*.c.o*' -delete
+              rm -rf mathlib/.lake/build/bin
+              grep -rl --include='*.trace' ${lean} . | while read -r trace; do
+                dir=$(dirname "$trace")
+                module=$(basename "$trace")
+                module=''${module%%.*}
+                for d in "$dir" "''${dir/\/lib\/lean\//\/ir\/}" "''${dir/\/ir\//\/lib\/lean\/}"; do
+                  rm -f "$d/$module".*
+                done
+              done
+              cp -r . $out
+            '';
+            dontFixup = true;
+            outputHashMode = "recursive";
+            outputHashAlgo = "sha256";
+            outputHash = "sha256-Dchtmo5O5/c8H40Q7xQ4S8iL3shFeKvs6A6c8iKq2a8=";
+          };
 
           # A derivation that runs cargo offline, against dependencies vendored from Cargo.lock.
           cargoDerivation =
@@ -115,7 +169,12 @@
         in
         {
           packages = {
-            inherit engine-wasm devlog-index web;
+            inherit
+              engine-wasm
+              devlog-index
+              web
+              lean-packages
+              ;
             default = web;
           };
 
@@ -176,10 +235,23 @@
             theory = pkgs.stdenv.mkDerivation {
               name = "chain-reaction-theory";
               src = ./theory;
-              nativeBuildInputs = [ pkgs.lean4 ];
+              nativeBuildInputs = [
+                lean
+                pkgs.jq
+              ];
               buildPhase = ''
                 export HOME=$TMPDIR
-                lake build
+                # The prefetched packages become path dependencies: as git dependencies, Lake would
+                # want to clone them. Lake writes a few files next to them, so their directories
+                # are made writable; the files themselves stay links into the store.
+                mkdir -p .lake
+                cp -rs ${lean-packages} .lake/packages
+                find .lake/packages -type d -exec chmod u+w {} +
+                jq '.packages |= map({type: "path", scope, name, manifestFile, inherited, configFile,
+                  dir: ("./.lake/packages/" + .name)})' lake-manifest.json > manifest.json
+                mv manifest.json lake-manifest.json
+                sed -i 's|^git = .*|path = ".lake/packages/mathlib"|; /^rev = /d' lakefile.toml
+                lake build --wfail
               '';
               installPhase = "touch $out";
             };
@@ -212,7 +284,7 @@
               # Web UI
               pkgs.nodejs
               # Theory
-              pkgs.lean4
+              lean
               # Repository checks
               pkgs.tagref
               pkgs.lychee

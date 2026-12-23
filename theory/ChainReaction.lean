@@ -1,1 +1,3 @@
-import ChainReaction.Graph
+module
+
+public import ChainReaction.Graph

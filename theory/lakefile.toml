@@ -7,5 +7,12 @@ defaultTargets = ["ChainReaction"]
 warningAsError = true
 linter.missingDocs = true
 
+# The tag must match the Lean toolchain in nix/lean.nix [ref:lean-version]. Changing it, or the
+# manifest, changes the hash of the flake's `lean-packages` [ref:lean-packages].
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.37.1"
+
 [[lean_lib]]
 name = "ChainReaction"

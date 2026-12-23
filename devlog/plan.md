@@ -15,23 +15,23 @@ flowchart LR
   engine_early_end["End decided games early in the engine"]:::open
   engine_rules["Implement the rules in the engine"]:::open
   explainers["Interactive pages explaining what we find"]:::open
+  firing_bound["How many firings before a stabilization ends?"]:::open
+  firing_order["Does the order of firing matter?"]:::open
   iroh_relays["Which relays for iroh in the browser?"]:::open
   lean_graphs["Base the theory's graphs on Mathlib"]:::open
   lean_rules["Define the rules in Lean"]:::open
-  mathlib["Package Mathlib for the Nix build"]:::open
+  mathlib["Package Mathlib for the Nix build"]:::done
   network_protocol["Design the network protocol"]:::open
   play_hotseat["Play with others on one computer"]:::open
   play_online["Play with others over the network"]:::open
   play_vs_algorithm["Play against the algorithm"]:::open
   theory_vs_engine["How to test the Lean rules against the engine?"]:::open
   thm_early_end["Ending once every vertex has one owner does not change the outcome"]:::open
-  thm_infinite_topples_all["A never-ending chain reaction topples every vertex infinitely often"]:::open
+  thm_infinite_fires_all["A never-ending stabilization fires every vertex infinitely often"]:::open
   thm_no_draws["There are no draws"]:::open
-  thm_only_mover_moves["Only the mover's orbs move"]:::open
+  thm_only_mover_moves["Only the mover's chips move"]:::open
   thm_someone_can_place["Some player can always place"]:::open
-  thm_turn_bound["A never-ending chain reaction comes within 2m − n + 1 turns"]:::open
-  toppling_bound["How many topplings before a chain reaction ends?"]:::open
-  toppling_order["Does the order of toppling matter?"]:::open
+  thm_turn_bound["A never-ending stabilization comes within 2m − n + 1 turns"]:::open
   typescript_guidelines["A TypeScript section in the preamble?"]:::open
   engine_rules --> algorithm_baselines
   engine_rules --> board_ui
@@ -39,6 +39,7 @@ flowchart LR
   engine_rules --> engine_early_end
   thm_early_end --> engine_early_end
   board_ui --> explainers
+  thm_early_end --> firing_bound
   mathlib --> lean_graphs
   lean_graphs --> lean_rules
   engine_rules --> network_protocol
@@ -52,13 +53,12 @@ flowchart LR
   thm_someone_can_place --> thm_early_end
   thm_turn_bound --> thm_early_end
   thm_no_draws --> thm_early_end
-  lean_rules --> thm_infinite_topples_all
+  lean_rules --> thm_infinite_fires_all
   thm_only_mover_moves --> thm_no_draws
-  thm_infinite_topples_all --> thm_no_draws
+  thm_infinite_fires_all --> thm_no_draws
   lean_rules --> thm_only_mover_moves
   lean_rules --> thm_someone_can_place
   lean_rules --> thm_turn_bound
-  thm_early_end --> toppling_bound
   classDef open fill:#fff,stroke:#888
   classDef active fill:#ffe9a8,stroke:#b8860b
   classDef done fill:#c9f0c9,stroke:#2e7d32
@@ -74,10 +74,10 @@ None.
 - [Enforce the commit checklists](#commit-checklists) (task)
 - [Editor setup for Lean](#editor-setup) (task)
 - [Implement the rules in the engine](#engine-rules) (task)
+- [Does the order of firing matter?](#firing-order) (question)
 - [Which relays for iroh in the browser?](#iroh-relays) (question)
-- [Package Mathlib for the Nix build](#mathlib) (task)
+- [Base the theory's graphs on Mathlib](#lean-graphs) (task)
 - [How to test the Lean rules against the engine?](#theory-vs-engine) (question)
-- [Does the order of toppling matter?](#toppling-order) (question)
 - [A TypeScript section in the preamble?](#typescript-guidelines) (question)
 
 ## Blocked
@@ -87,19 +87,18 @@ None.
 - [Compare the end rule with the usual game's](#compare-end-rules) (question), waiting for [Random and greedy players, and a match runner](#algorithm-baselines)
 - [End decided games early in the engine](#engine-early-end) (task), waiting for [Implement the rules in the engine](#engine-rules), [Ending once every vertex has one owner does not change the outcome](#thm-early-end)
 - [Interactive pages explaining what we find](#explainers) (feature), waiting for [Board view in the web UI](#board-ui)
-- [Base the theory's graphs on Mathlib](#lean-graphs) (task), waiting for [Package Mathlib for the Nix build](#mathlib)
+- [How many firings before a stabilization ends?](#firing-bound) (question), waiting for [Ending once every vertex has one owner does not change the outcome](#thm-early-end)
 - [Define the rules in Lean](#lean-rules) (task), waiting for [Base the theory's graphs on Mathlib](#lean-graphs)
 - [Design the network protocol](#network-protocol) (task), waiting for [Implement the rules in the engine](#engine-rules)
 - [Play with others on one computer](#play-hotseat) (feature), waiting for [Implement the rules in the engine](#engine-rules), [Board view in the web UI](#board-ui)
 - [Play with others over the network](#play-online) (feature), waiting for [Play with others on one computer](#play-hotseat), [Design the network protocol](#network-protocol), [Which relays for iroh in the browser?](#iroh-relays)
 - [Play against the algorithm](#play-vs-algorithm) (feature), waiting for [Play with others on one computer](#play-hotseat), [Random and greedy players, and a match runner](#algorithm-baselines)
-- [Ending once every vertex has one owner does not change the outcome](#thm-early-end) (theorem), waiting for [Some player can always place](#thm-someone-can-place), [A never-ending chain reaction comes within 2m − n + 1 turns](#thm-turn-bound), [There are no draws](#thm-no-draws)
-- [A never-ending chain reaction topples every vertex infinitely often](#thm-infinite-topples-all) (theorem), waiting for [Define the rules in Lean](#lean-rules)
-- [There are no draws](#thm-no-draws) (theorem), waiting for [Only the mover's orbs move](#thm-only-mover-moves), [A never-ending chain reaction topples every vertex infinitely often](#thm-infinite-topples-all)
-- [Only the mover's orbs move](#thm-only-mover-moves) (theorem), waiting for [Define the rules in Lean](#lean-rules)
+- [Ending once every vertex has one owner does not change the outcome](#thm-early-end) (theorem), waiting for [Some player can always place](#thm-someone-can-place), [A never-ending stabilization comes within 2m − n + 1 turns](#thm-turn-bound), [There are no draws](#thm-no-draws)
+- [A never-ending stabilization fires every vertex infinitely often](#thm-infinite-fires-all) (theorem), waiting for [Define the rules in Lean](#lean-rules)
+- [There are no draws](#thm-no-draws) (theorem), waiting for [Only the mover's chips move](#thm-only-mover-moves), [A never-ending stabilization fires every vertex infinitely often](#thm-infinite-fires-all)
+- [Only the mover's chips move](#thm-only-mover-moves) (theorem), waiting for [Define the rules in Lean](#lean-rules)
 - [Some player can always place](#thm-someone-can-place) (theorem), waiting for [Define the rules in Lean](#lean-rules)
-- [A never-ending chain reaction comes within 2m − n + 1 turns](#thm-turn-bound) (theorem), waiting for [Define the rules in Lean](#lean-rules)
-- [How many topplings before a chain reaction ends?](#toppling-bound) (question), waiting for [Ending once every vertex has one owner does not change the outcome](#thm-early-end)
+- [A never-ending stabilization comes within 2m − n + 1 turns](#thm-turn-bound) (theorem), waiting for [Define the rules in Lean](#lean-rules)
 
 ## Items
 
@@ -168,6 +167,21 @@ None.
 - feature · open · [note](items/explainers.md)
 - Depends on: [Board view in the web UI](#board-ui)
 
+### firing-bound
+
+**How many firings before a stabilization ends?**
+
+- question · open · [note](items/firing-bound.md)
+- Depends on: [Ending once every vertex has one owner does not change the outcome](#thm-early-end)
+- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
+
+### firing-order
+
+**Does the order of firing matter?**
+
+- question · open · [note](items/firing-order.md)
+- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
+
 ### iroh-relays
 
 **Which relays for iroh in the browser?**
@@ -182,6 +196,7 @@ None.
 - task · open · [note](items/lean-graphs.md)
 - Depends on: [Package Mathlib for the Nix build](#mathlib)
 - Needed by: [Define the rules in Lean](#lean-rules)
+- Log: [Mathlib, and the standard terminology](entries/2026-12-23-mathlib-and-terminology.md)
 
 ### lean-rules
 
@@ -189,15 +204,15 @@ None.
 
 - task · open · [note](items/lean-rules.md)
 - Depends on: [Base the theory's graphs on Mathlib](#lean-graphs)
-- Needed by: [A never-ending chain reaction topples every vertex infinitely often](#thm-infinite-topples-all), [Only the mover's orbs move](#thm-only-mover-moves), [Some player can always place](#thm-someone-can-place), [A never-ending chain reaction comes within 2m − n + 1 turns](#thm-turn-bound)
+- Needed by: [A never-ending stabilization fires every vertex infinitely often](#thm-infinite-fires-all), [Only the mover's chips move](#thm-only-mover-moves), [Some player can always place](#thm-someone-can-place), [A never-ending stabilization comes within 2m − n + 1 turns](#thm-turn-bound)
 
 ### mathlib
 
 **Package Mathlib for the Nix build**
 
-- task · open · [note](items/mathlib.md)
+- task · done · [note](items/mathlib.md)
 - Needed by: [Base the theory's graphs on Mathlib](#lean-graphs)
-- Log: [The plan as a dependency graph](entries/2026-12-23-plan-graph.md)
+- Log: [The plan as a dependency graph](entries/2026-12-23-plan-graph.md), [Mathlib, and the standard terminology](entries/2026-12-23-mathlib-and-terminology.md)
 
 ### network-protocol
 
@@ -240,15 +255,15 @@ None.
 **Ending once every vertex has one owner does not change the outcome**
 
 - theorem · open · [note](items/thm-early-end.md)
-- Depends on: [Some player can always place](#thm-someone-can-place), [A never-ending chain reaction comes within 2m − n + 1 turns](#thm-turn-bound), [There are no draws](#thm-no-draws)
-- Needed by: [End decided games early in the engine](#engine-early-end), [How many topplings before a chain reaction ends?](#toppling-bound)
+- Depends on: [Some player can always place](#thm-someone-can-place), [A never-ending stabilization comes within 2m − n + 1 turns](#thm-turn-bound), [There are no draws](#thm-no-draws)
+- Needed by: [End decided games early in the engine](#engine-early-end), [How many firings before a stabilization ends?](#firing-bound)
 - Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
 
-### thm-infinite-topples-all
+### thm-infinite-fires-all
 
-**A never-ending chain reaction topples every vertex infinitely often**
+**A never-ending stabilization fires every vertex infinitely often**
 
-- theorem · open · [note](items/thm-infinite-topples-all.md)
+- theorem · open · [note](items/thm-infinite-fires-all.md)
 - Depends on: [Define the rules in Lean](#lean-rules)
 - Needed by: [There are no draws](#thm-no-draws)
 - Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
@@ -258,13 +273,13 @@ None.
 **There are no draws**
 
 - theorem · open · [note](items/thm-no-draws.md)
-- Depends on: [Only the mover's orbs move](#thm-only-mover-moves), [A never-ending chain reaction topples every vertex infinitely often](#thm-infinite-topples-all)
+- Depends on: [Only the mover's chips move](#thm-only-mover-moves), [A never-ending stabilization fires every vertex infinitely often](#thm-infinite-fires-all)
 - Needed by: [Ending once every vertex has one owner does not change the outcome](#thm-early-end)
 - Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
 
 ### thm-only-mover-moves
 
-**Only the mover's orbs move**
+**Only the mover's chips move**
 
 - theorem · open · [note](items/thm-only-mover-moves.md)
 - Depends on: [Define the rules in Lean](#lean-rules)
@@ -282,26 +297,11 @@ None.
 
 ### thm-turn-bound
 
-**A never-ending chain reaction comes within 2m − n + 1 turns**
+**A never-ending stabilization comes within 2m − n + 1 turns**
 
 - theorem · open · [note](items/thm-turn-bound.md)
 - Depends on: [Define the rules in Lean](#lean-rules)
 - Needed by: [Ending once every vertex has one owner does not change the outcome](#thm-early-end)
-- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
-
-### toppling-bound
-
-**How many topplings before a chain reaction ends?**
-
-- question · open · [note](items/toppling-bound.md)
-- Depends on: [Ending once every vertex has one owner does not change the outcome](#thm-early-end)
-- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
-
-### toppling-order
-
-**Does the order of toppling matter?**
-
-- question · open · [note](items/toppling-order.md)
 - Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
 
 ### typescript-guidelines

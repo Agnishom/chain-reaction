@@ -9,6 +9,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-23 [First decisions on the rules](entries/2026-12-23-rules-decisions.md) · [rules](#rules) [decisions](#decisions) [theory](#theory)
 - 2026-12-23 [Project setup](entries/2026-12-23-project-setup.md) · [setup](#setup) [nix](#nix) [decisions](#decisions)
 - 2026-12-23 [The plan as a dependency graph](entries/2026-12-23-plan-graph.md) · [process](#process) [devlog](#devlog)
+- 2026-12-23 [Mathlib, and the standard terminology](entries/2026-12-23-mathlib-and-terminology.md) · [theory](#theory) [nix](#nix) [decisions](#decisions)
 
 ## Tags
 
@@ -16,6 +17,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 - 2026-12-23 [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
 - 2026-12-23 [Project setup](entries/2026-12-23-project-setup.md)
+- 2026-12-23 [Mathlib, and the standard terminology](entries/2026-12-23-mathlib-and-terminology.md)
 
 ### devlog
 
@@ -24,6 +26,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 ### nix
 
 - 2026-12-23 [Project setup](entries/2026-12-23-project-setup.md)
+- 2026-12-23 [Mathlib, and the standard terminology](entries/2026-12-23-mathlib-and-terminology.md)
 
 ### process
 
@@ -40,3 +43,4 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 ### theory
 
 - 2026-12-23 [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
+- 2026-12-23 [Mathlib, and the standard terminology](entries/2026-12-23-mathlib-and-terminology.md)

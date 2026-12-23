@@ -33,10 +33,11 @@ impl Grid {
         self.0.cols()
     }
 
-    /// The critical mass of the cell at `row` and `col`, or `undefined` if it is off the board.
-    #[wasm_bindgen(js_name = criticalMass)]
+    /// The threshold of the vertex at `row` and `col` (its degree), or `undefined` if it is off
+    /// the grid.
+    #[wasm_bindgen]
     #[must_use]
-    pub fn critical_mass(&self, row: usize, col: usize) -> Option<usize> {
+    pub fn threshold(&self, row: usize, col: usize) -> Option<usize> {
         self.0.cell(row, col).map(|cell| self.0.degree(cell))
     }
 }

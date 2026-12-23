@@ -1,7 +1,7 @@
 +++
 title = "Package Mathlib for the Nix build"
 kind = "task"
-status = "open"
+status = "done"
 depends_on = []
 +++
 

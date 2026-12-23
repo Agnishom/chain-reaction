@@ -2,8 +2,9 @@
 
 The game Chain Reaction: a web UI to play it (on one computer, over the network, or against an
 algorithm), an algorithm that plays it, a Lean theory of the game, and interactive pages that
-explain what we find. See [preamble.md](preamble.md) for the aims and principles, and the
-[devlog](devlog/index.md) for the state of the work.
+explain what we find. See [preamble.md](preamble.md) for the aims and principles, the
+[devlog](devlog/index.md) for the state of the work, and the [glossary](docs/glossary.md) for the
+terminology.
 
 ## Layout
 
@@ -29,5 +30,6 @@ nix run .#devlog-index       # regenerate devlog/index.md and plan.md after edit
 cargo test --workspace       # Rust tests
 (cd web && npm run wasm)     # build the engine for the browser
 (cd web && npm run dev)      # web UI with hot reload
+(cd theory && lake exe cache get)  # fetch Mathlib and its prebuilt oleans (once)
 (cd theory && lake build)    # check the theory
 ```

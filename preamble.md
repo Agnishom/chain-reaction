@@ -17,31 +17,32 @@ Its goals are:
   properties.
 - **Interactive web pages explaining the ideas** we discover.
 
-The game works as follows:
+The game works as follows. It uses the terminology of chip-firing; see the
+[glossary](docs/glossary.md).
 
 - The game is played on a finite connected graph G with at least two vertices.
 - There are L players with a distinct color each, who take turns to play.
-- Each player controls tokens of their color known as orbs.
-- Each turn consists of placing one orb on a vertex of the graph.
-- WLOG, consider the red player. The red player can only place orbs on vertices that are either
-  empty or already contain red orbs.
-- If the number of orbs on a vertex reaches its degree, it is called 'unstable'. The unstable
-  vertex topples, distributing one orb to each of its neighbors.
-  - When a red orb is distributed to the neighbors, and the neighboring vertex contains blue orbs,
-    all the blue orbs in that vertex become red, and the total number of orbs in that neighboring
-    vertex increases by one.
-  - Toppling one vertex may cause another vertex to be unstable.
-  - Before the next turn, a chain reaction of toppling must be carried out until no vertex is
-    unstable.
-- A player who cannot place an orb on any vertex is skipped. The game ends when no player can
-  place an orb.
-- The game is won by the player who has the maximum number of orbs when the game ends.
-- If a chain reaction never stops, the game ends. If the chain reaction enters a loop in which
-  every vertex has the same owner, that owner wins; otherwise the game is a draw.
+- Each player controls tokens of their color known as chips.
+- Each turn consists of adding one chip to a vertex of the graph.
+- WLOG, consider the red player. The red player can only add chips to vertices that are either
+  empty or already contain red chips.
+- If the number of chips on a vertex reaches its degree (its threshold), it is called 'unstable'.
+  An unstable vertex fires, sending one chip to each of its neighbors.
+  - When a red chip is sent to a neighboring vertex that contains blue chips, all the blue chips
+    in that vertex become red, and the total number of chips in that neighboring vertex increases
+    by one.
+  - Firing one vertex may cause another vertex to be unstable.
+  - Before the next turn, the configuration must be stabilized: unstable vertices are fired until
+    no vertex is unstable.
+- A player who cannot add a chip to any vertex is skipped. The game ends when no player can add a
+  chip.
+- The game is won by the player who has the maximum number of chips when the game ends.
+- If stabilization never ends, the game ends. If it enters a loop in which every vertex has the
+  same owner, that owner wins; otherwise the game is a draw.
 
-Abelian sandpile theory says that the order of toppling does not matter. Currently, I do not
+Abelian sandpile theory says that the order of firing does not matter. Currently, I do not
 understand this, but one of my goals is to understand such properties. For now, no order of
-toppling is prescribed.
+firing is prescribed.
 
 The game is usually played on a grid graph.
 
@@ -67,7 +68,7 @@ The game is usually played on a grid graph.
   only when it is trivial or there is something substantial to gain.
 - **Trust tools over judgement** for mechanical work: compilers and their linters, formatters,
   type checkers, tagref and link checkers.
-- **Tests.** Prioritise testing logic that could go wrong through incorrect reasoning (toppling,
+- **Tests.** Prioritise testing logic that could go wrong through incorrect reasoning (firing,
   captures, termination, the end of the game, the AI's search, the network protocol). Don't test
   trivial properties, or write tests which simply mirror the implementation. Prefer a property
   test over many inputs to a handful of examples, and a theorem where the proof is within reach.
@@ -141,9 +142,9 @@ These apply in every language.
   - Leaning on partial or panicking operations (`unwrap`, `expect`, `panic!`, indexing that can go
     out of bounds, TypeScript's `!` and `any`, Lean's `get!` and `partial def`) is a smell that
     the domain needs remodelling.
-  - Be honest about termination. Where a process may not terminate (a chain reaction on a graph
+  - Be honest about termination. Where a process may not terminate (a stabilization on a graph
     with no sink), say so in its type (for instance a result that reports "did not stabilise
-    within n topplings") rather than looping or hiding it.
+    within n firings") rather than looping or hiding it.
   - Use the type system to remove side conditions (newtypes for indices, Lean's dependent types).
 - **Wildcards.** Avoid a wildcard (`_ =>`, `default:`) in a match on a type that may gain
   variants later, where an addition would silently fall through. List the cases.
@@ -163,12 +164,12 @@ algebraic structure and invariants, not in indices, flags and buffers.
 - **Type-driven development:**
   - Model the domain with enums (sum types) and structs (product types), and make illegal states
     unrepresentable.
-  - Use newtypes for distinct quantities (vertices, players, orb counts), with smart constructors
+  - Use newtypes for distinct quantities (vertices, players, chip counts), with smart constructors
     that establish their invariants.
   - Parse, don't validate: untrusted input (a network message, a URL, user input) is turned into
     typed values once, at the boundary, and the core never re-checks it.
   - Use typestate and phantom types where they remove runtime checks (for instance, a stable
-    board versus one in the middle of a chain reaction).
+    board versus one in the middle of a stabilization).
   - Errors are values: return `Option` or `Result` with error enums, not strings. No sentinel
     values (`-1`, `usize::MAX`), and no boolean flags where an enum says more.
   - `unwrap`, `expect`, `panic!` and indexing that can fail are a smell that the types need
@@ -197,7 +198,7 @@ algebraic structure and invariants, not in indices, flags and buffers.
 
 ## Engine guidelines
 
-- **A pure, deterministic core.** The engine (rules, moves, toppling, end of game) does no I/O and
+- **A pure, deterministic core.** The engine (rules, moves, firing, end of game) does no I/O and
   uses no hidden randomness. The UI, the AI, the network layer and the explainers all go through
   its interface.
 - **The theory and the engine agree.** Where the Lean definitions and the engine describe the same
@@ -232,7 +233,7 @@ The theory (definitions of the rules, theorems about the game) lives in Lean and
   number of players), and specialise to grids only where the grid matters.
 - **Theorems over fragments.** A clean theorem for a restricted setting is worth stating even
   when it fails in general: take the restriction as a named hypothesis, and put a counterexample
-  beyond it beside it. (For instance: orb counts may obey the abelian property while the colours
+  beyond it beside it. (For instance: chip counts may obey the abelian property while the colours
   do not.)
 - **Definitions that connect.** Prefer a definition built from a few well-known library notions
   (lists, finite sets, functions, Mathlib's graphs) that is easy to understand and inherits the
@@ -244,13 +245,13 @@ The theory (definitions of the rules, theorems about the game) lives in Lean and
 - **Three ways to play:** hot-seat on one computer, peer to peer over the network, and against
   the algorithm. They share one board view and differ only in where moves come from.
 - **The UI holds no game logic.** It shows the engine's state and submits moves to it.
-- **Make chain reactions visible.** Animate toppling so the player can see what a move did: which
-  vertices toppled and which cells changed owner, wave by wave, with a way to replay or skip it.
+- **Make stabilization visible.** Animate firing so the player can see what a move did: which
+  vertices fired and which vertices changed owner, wave by wave, with a way to replay or skip it.
 - **Easy start.** One click to a game with sensible defaults (grid size, players, difficulty),
   which the player can then adjust. Don't make the player state what is obvious.
 - **No instruction text.** Don't explain controls in captions ("click to…"). Use well-known
   patterns: hover states, cursors, standard icons, and tooltips on icon-only buttons.
-- **Status at a glance:** whose turn it is, and each player's orb count.
+- **Status at a glance:** whose turn it is, and each player's chip count.
 - **Accessible and robust.** Players are distinguishable without colour too (a shape or letter
   per player). Pointer, touch and keyboard all work. Layouts work at phone width, in light and
   dark themes.
@@ -315,5 +316,5 @@ The theory (definitions of the rules, theorems about the game) lives in Lean and
 - **Generate rather than copy.** Generate documentation from code and data wherever possible
   (API docs from doc comments, benchmark plots from their data, the devlog index from its notes).
 - **Positions as examples.** Keep a few named boards and positions that illustrate the rules and
-  the theorems (a capture, a long chain reaction, a counterexample), shared by the tests, the Lean
+  the theorems (a capture, a long stabilization, a counterexample), shared by the tests, the Lean
   examples and the explainers. Ask before adding a new kind of example.

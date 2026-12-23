@@ -1,7 +1,7 @@
 //! Graphs on which Chain Reaction is played.
 //!
-//! A vertex becomes unstable once it holds as many orbs as it has neighbours, so the degree of a
-//! vertex is its *critical mass*.
+//! A vertex is unstable once it holds at least as many chips as it has neighbours: the degree of a
+//! vertex is its threshold. See `docs/glossary.md` for the terminology.
 
 /// A finite, undirected graph without self-loops.
 ///
@@ -20,7 +20,7 @@ pub trait Graph {
     /// The neighbours of a vertex, each exactly once.
     fn neighbours(&self, v: Self::Vertex) -> impl Iterator<Item = Self::Vertex>;
 
-    /// The degree of a vertex: its number of neighbours, which is also its critical mass.
+    /// The degree of a vertex: its number of neighbours, which is also its threshold.
     fn degree(&self, v: Self::Vertex) -> usize {
         self.neighbours(v).count()
     }

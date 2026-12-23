@@ -1,12 +1,12 @@
 <script lang="ts">
   import { Grid } from "./lib/wasm/chain_reaction_wasm.js";
 
-  // Placeholder slice: shows each cell's critical mass, as computed by the engine.
+  // Placeholder slice: shows each vertex's threshold, as computed by the engine.
   const grid = new Grid(9, 6);
   const cells = Array.from({ length: grid.rows }, (_, row) =>
     Array.from({ length: grid.cols }, (_, col) => ({
       key: `${String(row)},${String(col)}`,
-      criticalMass: grid.criticalMass(row, col),
+      threshold: grid.threshold(row, col),
     })),
   ).flat();
 </script>
@@ -15,7 +15,7 @@
   <h1>Chain Reaction</h1>
   <div class="board" style:--cols={grid.cols}>
     {#each cells as cell (cell.key)}
-      <div class="cell">{cell.criticalMass ?? ""}</div>
+      <div class="cell">{cell.threshold ?? ""}</div>
     {/each}
   </div>
 </main>

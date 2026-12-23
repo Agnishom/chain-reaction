@@ -7,5 +7,5 @@ depends_on = ["algorithm-baselines"]
 
 # Compare the end rule with the usual game's
 
-The usual game eliminates players without orbs and ends as soon as one player owns every orb.
+The usual game eliminates players without chips and ends as soon as one player owns every chip.
 What changes: game length, who wins?

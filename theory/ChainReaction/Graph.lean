@@ -1,11 +1,19 @@
+module
+
+-- Mathlib's graphs are to replace `Graph` below (see the `lean-graphs` item in the devlog).
+public import Mathlib.Combinatorics.SimpleGraph.Basic
+
 /-!
 # Graphs
 
-The board of Chain Reaction is a finite graph. A vertex becomes unstable once it holds
-as many orbs as it has neighbours, so the degree of a vertex is its *critical mass*.
+Chain Reaction is played on a finite graph. A vertex is unstable once it holds at least as many
+chips as it has neighbours: the degree of a vertex is its *threshold*. See `docs/glossary.md`
+for the terminology.
 
 Vertices are `Fin g.size`, and each vertex carries an explicit list of neighbours.
 -/
+
+@[expose] public section
 
 namespace ChainReaction
 
@@ -18,7 +26,7 @@ structure Graph where
 
 namespace Graph
 
-/-- The degree of a vertex: its number of neighbours, which is also its critical mass. -/
+/-- The degree of a vertex: its number of neighbours, which is also its threshold. -/
 def degree (g : Graph) (v : Fin g.size) : Nat :=
   (g.adj v).length
 
@@ -56,3 +64,5 @@ namespace ChainReaction.Graph
 example : ∀ v, (grid 3 4).degree v ≤ 4 := by decide
 
 end ChainReaction.Graph
+
+end

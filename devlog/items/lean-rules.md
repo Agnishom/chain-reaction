@@ -7,5 +7,5 @@ depends_on = ["lean-graphs"]
 
 # Define the rules in Lean
 
-Boards, moves, toppling and chain reactions, as in the preamble's rules, with no toppling order
+Boards, moves, firing and stabilizations, as in the preamble's rules, with no firing order
 prescribed.
