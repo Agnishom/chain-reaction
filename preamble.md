@@ -224,8 +224,10 @@ The theory (definitions of the rules, theorems about the game) lives in Lean and
   when it fails in general: take the restriction as a named hypothesis, and put a counterexample
   beyond it beside it. (For instance: orb counts may obey the abelian property while the colours
   do not.)
-- **Prefer the primitive notion.** Between two candidate definitions, choose the one from which
-  the other is definable.
+- **Definitions that connect.** Prefer a definition built from a few well-known library notions
+  (lists, finite sets, functions, Mathlib's graphs) that is easy to understand and inherits the
+  library's lemmas, over a new inductive definition from which everything must be rederived. Don't
+  overdo generality or minimality.
 
 ## Web UI guidelines
 
