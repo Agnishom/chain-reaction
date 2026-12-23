@@ -17,7 +17,7 @@ flowchart LR
   explainers["Interactive pages explaining what we find"]:::open
   firing_bound["How many firings before a stabilization ends?"]:::open
   firing_order["Does the order of firing matter?"]:::open
-  iroh_relays["Which relays for iroh in the browser?"]:::open
+  iroh_relays["Which relays for iroh in the browser?"]:::done
   lean_graphs["Base the theory's graphs on Mathlib"]:::open
   lean_rules["Define the rules in Lean"]:::open
   mathlib["Package Mathlib for the Nix build"]:::done
@@ -75,7 +75,6 @@ None.
 - [Editor setup for Lean](#editor-setup) (task)
 - [Implement the rules in the engine](#engine-rules) (task)
 - [Does the order of firing matter?](#firing-order) (question)
-- [Which relays for iroh in the browser?](#iroh-relays) (question)
 - [Base the theory's graphs on Mathlib](#lean-graphs) (task)
 - [How to test the Lean rules against the engine?](#theory-vs-engine) (question)
 - [A TypeScript section in the preamble?](#typescript-guidelines) (question)
@@ -91,7 +90,7 @@ None.
 - [Define the rules in Lean](#lean-rules) (task), waiting for [Base the theory's graphs on Mathlib](#lean-graphs)
 - [Design the network protocol](#network-protocol) (task), waiting for [Implement the rules in the engine](#engine-rules)
 - [Play with others on one computer](#play-hotseat) (feature), waiting for [Implement the rules in the engine](#engine-rules), [Board view in the web UI](#board-ui)
-- [Play with others over the network](#play-online) (feature), waiting for [Play with others on one computer](#play-hotseat), [Design the network protocol](#network-protocol), [Which relays for iroh in the browser?](#iroh-relays)
+- [Play with others over the network](#play-online) (feature), waiting for [Play with others on one computer](#play-hotseat), [Design the network protocol](#network-protocol)
 - [Play against the algorithm](#play-vs-algorithm) (feature), waiting for [Play with others on one computer](#play-hotseat), [Random and greedy players, and a match runner](#algorithm-baselines)
 - [Ending once every vertex has one owner does not change the outcome](#thm-early-end) (theorem), waiting for [Some player can always place](#thm-someone-can-place), [A never-ending stabilization comes within 2m − n + 1 turns](#thm-turn-bound), [There are no draws](#thm-no-draws)
 - [A never-ending stabilization fires every vertex infinitely often](#thm-infinite-fires-all) (theorem), waiting for [Define the rules in Lean](#lean-rules)
@@ -186,8 +185,9 @@ None.
 
 **Which relays for iroh in the browser?**
 
-- question · open · [note](items/iroh-relays.md)
+- question · done · [note](items/iroh-relays.md)
 - Needed by: [Play with others over the network](#play-online)
+- Log: [Public iroh relays](entries/2026-12-23-iroh-relays.md)
 
 ### lean-graphs
 
