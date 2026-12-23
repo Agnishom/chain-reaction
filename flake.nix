@@ -248,6 +248,12 @@
                 mkdir -p .lake
                 cp -rs ${lean-packages} .lake/packages
                 find .lake/packages -type d -exec chmod u+w {} +
+                # A few hashes in Mathlib's cache lack their leading zero, and Lake rewrites them
+                # when it replays those modules, so they must be writable copies.
+                find -L .lake/packages -name '*.hash' -size -16c | while read -r hash; do
+                  cp --remove-destination "$(readlink -f "$hash")" "$hash"
+                  chmod u+w "$hash"
+                done
                 jq '.packages |= map({type: "path", scope, name, manifestFile, inherited, configFile,
                   dir: ("./.lake/packages/" + .name)})' lake-manifest.json > manifest.json
                 mv manifest.json lake-manifest.json

@@ -14,6 +14,10 @@ pub enum Error {
     NotADate(PathBuf),
     BadSlug(PathBuf, String),
     UnknownItem(PathBuf, Slug),
+    /// An item queued although it is done or dropped.
+    ClosedItemQueued(PathBuf, Slug),
+    /// An item listed twice in the same queue.
+    DuplicateInQueue(PathBuf, Slug),
     /// Items that lie on a dependency cycle, or depend on one.
     Cycle(Vec<Slug>),
     Stale(PathBuf),
@@ -36,6 +40,14 @@ impl Display for Error {
             ),
             Self::UnknownItem(path, id) => {
                 write!(f, "{}: no item `{id}` in items/", path.display())
+            }
+            Self::ClosedItemQueued(path, id) => write!(
+                f,
+                "{}: `{id}` is done or dropped; take it off the queue",
+                path.display()
+            ),
+            Self::DuplicateInQueue(path, id) => {
+                write!(f, "{}: `{id}` is queued twice", path.display())
             }
             Self::Cycle(ids) => {
                 let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();

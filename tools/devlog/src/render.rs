@@ -1,6 +1,6 @@
 //! Rendering the generated files: `index.md` and `plan.md`.
 
-use crate::note::{Entry, Item, Status};
+use crate::note::{Entry, Item, Queue, Status};
 use crate::plan::Plan;
 use crate::slug::Slug;
 use std::collections::BTreeMap;
@@ -100,8 +100,35 @@ fn flowchart(plan: &Plan) -> String {
     )
 }
 
-/// The plan: what can be started, what is in progress, what is blocked, then every item.
-pub fn plan(plan: &Plan, entries: &[Entry]) -> String {
+/// A numbered list of the queued items, with their status and what they wait for.
+fn queue_list(plan: &Plan, ids: &[Slug]) -> String {
+    let lines: Vec<String> = ids
+        .iter()
+        .filter_map(|id| plan.item(id))
+        .enumerate()
+        .map(|(i, item)| {
+            let state = match joined(plan.waiting_for(item).map(local_item_link)) {
+                Some(deps) => format!("waiting for {deps}"),
+                None => item.status.to_string(),
+            };
+            format!(
+                "{}. {} ({}, {state})",
+                i + 1,
+                local_item_link(item),
+                item.kind
+            )
+        })
+        .collect();
+    if lines.is_empty() {
+        "None.\n".to_owned()
+    } else {
+        format!("{}\n", lines.join("\n"))
+    }
+}
+
+/// The plan: the owner's queue, what is in progress, what can be started, what is blocked, then
+/// every item.
+pub fn plan(plan: &Plan, entries: &[Entry], queue: &Queue) -> String {
     let entries = newest_first(entries);
     let summary = |keep: &dyn Fn(&Item) -> bool| -> String {
         let lines: Vec<String> = plan
@@ -156,6 +183,14 @@ pub fn plan(plan: &Plan, entries: &[Entry]) -> String {
         "Each item is a note in `items/`. An arrow goes from an item to the items that depend on \
          it. Entries are in the [index](index.md).\n"
             .to_owned(),
+        format!(
+            "## Up next\n\nIn the owner's order of priority, from `queue.toml`.\n\n{}",
+            queue_list(plan, &queue.next)
+        ),
+        format!(
+            "## Waiting for the owner\n\n{}",
+            queue_list(plan, &queue.owner)
+        ),
         flowchart(plan),
         format!(
             "## Active\n\n{}",

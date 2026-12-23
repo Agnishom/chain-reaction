@@ -7,9 +7,11 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 ## Entries
 
 - 2026-12-23 [First decisions on the rules](entries/2026-12-23-rules-decisions.md) · [rules](#rules) [decisions](#decisions) [theory](#theory)
+- 2026-12-23 [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md) · [devlog](#devlog) [decisions](#decisions)
 - 2026-12-23 [Project setup](entries/2026-12-23-project-setup.md) · [setup](#setup) [nix](#nix) [decisions](#decisions)
 - 2026-12-23 [The plan as a dependency graph](entries/2026-12-23-plan-graph.md) · [process](#process) [devlog](#devlog)
 - 2026-12-23 [Mathlib, and the standard terminology](entries/2026-12-23-mathlib-and-terminology.md) · [theory](#theory) [nix](#nix) [decisions](#decisions)
+- 2026-12-23 [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md) · [theory](#theory) [lean](#lean)
 - 2026-12-23 [Public iroh relays](entries/2026-12-23-iroh-relays.md) · [network](#network) [decisions](#decisions)
 - 2026-12-23 [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md) · [rules](#rules) [decisions](#decisions) [theory](#theory) [web](#web)
 
@@ -18,6 +20,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 ### decisions
 
 - 2026-12-23 [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
+- 2026-12-23 [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md)
 - 2026-12-23 [Project setup](entries/2026-12-23-project-setup.md)
 - 2026-12-23 [Mathlib, and the standard terminology](entries/2026-12-23-mathlib-and-terminology.md)
 - 2026-12-23 [Public iroh relays](entries/2026-12-23-iroh-relays.md)
@@ -25,7 +28,12 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### devlog
 
+- 2026-12-23 [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md)
 - 2026-12-23 [The plan as a dependency graph](entries/2026-12-23-plan-graph.md)
+
+### lean
+
+- 2026-12-23 [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md)
 
 ### network
 
@@ -53,6 +61,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 - 2026-12-23 [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
 - 2026-12-23 [Mathlib, and the standard terminology](entries/2026-12-23-mathlib-and-terminology.md)
+- 2026-12-23 [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md)
 - 2026-12-23 [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 
 ### web

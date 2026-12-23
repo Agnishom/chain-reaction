@@ -93,6 +93,23 @@ pub struct Item {
     pub depends_on: Vec<Slug>,
 }
 
+/// The owner's priorities, from `queue.toml`: what happens next, and what waits for the owner.
+pub struct Queue {
+    /// Items to work on next, most urgent first; none is done or dropped.
+    pub next: Vec<Slug>,
+    /// Items that wait for the owner (a decision, a review), most urgent first; none is done or
+    /// dropped.
+    pub owner: Vec<Slug>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct QueueFile {
+    next: Vec<String>,
+    #[serde(default)]
+    owner: Vec<String>,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct EntryFront {
@@ -185,6 +202,34 @@ pub fn read_items(dir: &Path) -> Result<Vec<Item>, Error> {
             })
         })
         .collect()
+}
+
+/// The queue at `path`. Each list names open or active items of `plan`, each at most once.
+pub fn read_queue(path: &Path, plan: &Plan) -> Result<Queue, Error> {
+    let file: QueueFile =
+        toml::from_str(&read(path)?).map_err(|e| Error::Toml(path.to_owned(), Box::new(e)))?;
+    let queue = |ids: &[String]| -> Result<Vec<Slug>, Error> {
+        let ids = slugs(path, ids)?;
+        ids.iter().enumerate().try_for_each(|(i, id)| {
+            let item = plan
+                .item(id)
+                .ok_or_else(|| Error::UnknownItem(path.to_owned(), id.clone()))?;
+            if ids.iter().take(i).any(|earlier| earlier == id) {
+                return Err(Error::DuplicateInQueue(path.to_owned(), id.clone()));
+            }
+            match item.status {
+                Status::Open | Status::Active => Ok(()),
+                Status::Done | Status::Dropped => {
+                    Err(Error::ClosedItemQueued(path.to_owned(), id.clone()))
+                }
+            }
+        })?;
+        Ok(ids)
+    };
+    Ok(Queue {
+        next: queue(&file.next)?,
+        owner: queue(&file.owner)?,
+    })
 }
 
 /// The entries in `dir`, whose `items` must all be items of `plan`.

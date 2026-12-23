@@ -26,6 +26,13 @@
 //!   +++
 //!   ```
 //!
+//! The owner's priorities are in `queue.toml`, as two ordered lists of open or active items:
+//!
+//! ```text
+//! next = ["engine-rules", "board-ui"]   # what happens next, most urgent first
+//! owner = ["literature-survey"]         # optional: what waits for the owner
+//! ```
+//!
 //! Usage: `devlog-index [--check] DEVLOG_DIR`. Without `--check` the generated files are
 //! written; with it, the command fails if any differs from what is on disk.
 
@@ -73,8 +80,13 @@ fn run(args: &[String]) -> Result<(), Error> {
     let items = note::read_items(&dir.join("items"))?;
     let plan = plan::Plan::new(items)?;
     let entries = note::read_entries(&dir.join("entries"), &plan)?;
+    let queue = note::read_queue(&dir.join("queue.toml"), &plan)?;
     emit(&mode, &dir.join("index.md"), &render::index(&entries))?;
-    emit(&mode, &dir.join("plan.md"), &render::plan(&plan, &entries))
+    emit(
+        &mode,
+        &dir.join("plan.md"),
+        &render::plan(&plan, &entries, &queue),
+    )
 }
 
 fn main() -> ExitCode {

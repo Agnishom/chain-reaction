@@ -4,36 +4,56 @@
 
 Each item is a note in `items/`. An arrow goes from an item to the items that depend on it. Entries are in the [index](index.md).
 
+## Up next
+
+In the owner's order of priority, from `queue.toml`.
+
+1. [What theory is known about the game?](#literature-survey) (question, active)
+2. [Implement the rules in the engine](#engine-rules) (task, open)
+3. [Board view in the web UI](#board-ui) (task, waiting for [Implement the rules in the engine](#engine-rules))
+4. [Play with others on one computer](#play-hotseat) (feature, waiting for [Implement the rules in the engine](#engine-rules), [Board view in the web UI](#board-ui))
+5. [Which end rule is most natural?](#compare-end-rules) (question, waiting for [Random and greedy players, and a match runner](#algorithm-baselines))
+
+## Waiting for the owner
+
+None.
+
 ```mermaid
 flowchart LR
   algorithm_baselines["Random and greedy players, and a match runner"]:::open
   board_ui["Board view in the web UI"]:::open
   ci["Continuous integration?"]:::open
   commit_checklists["Enforce the commit checklists"]:::open
-  compare_end_rules["Compare the end rule with the usual game's"]:::open
+  compare_end_rules["Which end rule is most natural?"]:::open
+  counterexamples_rules["Counterexamples to the old loop rule and to the early end"]:::done
   editor_setup["Editor setup for Lean"]:::open
   engine_rules["Implement the rules in the engine"]:::open
   explainers["Interactive pages explaining what we find"]:::open
   firing_bound["How many firings before a stabilization ends?"]:::open
   firing_order["Does the order of firing matter?"]:::done
   iroh_relays["Which relays for iroh in the browser?"]:::done
-  lean_graphs["Base the theory's graphs on Mathlib"]:::open
-  lean_rules["Define the rules in Lean"]:::open
+  lean_graphs["Base the theory's graphs on Mathlib"]:::done
+  lean_rules["Define the rules in Lean"]:::done
+  literature_survey["What theory is known about the game?"]:::active
   mathlib["Package Mathlib for the Nix build"]:::done
   network_protocol["Design the network protocol"]:::open
   play_hotseat["Play with others on one computer"]:::open
   play_online["Play with others over the network"]:::open
   play_vs_algorithm["Play against the algorithm"]:::open
   theory_vs_engine["How to test the Lean rules against the engine?"]:::open
-  thm_infinite_fires_all["A never-ending stabilization fires every vertex infinitely often"]:::open
+  thm_endless_test["A stabilization never ends exactly when every vertex fires"]:::done
+  thm_infinite_fires_all["A never-ending stabilization fires every vertex infinitely often"]:::done
   thm_no_draws["There are no draws"]:::open
-  thm_only_mover_moves["Only the mover's chips move"]:::open
+  thm_only_mover_moves["Only the mover's chips move"]:::done
+  thm_order_independence["The order of firing does not change a move"]:::done
   thm_someone_can_place["Some player can always place"]:::open
-  thm_turn_bound["A never-ending stabilization comes within 2m − n + 1 turns"]:::open
+  thm_turn_bound["A never-ending stabilization comes within 2m − n + 1 turns"]:::done
+  thm_waves["Waves are a legal order, and the engine's test terminates"]:::done
   typescript_guidelines["A TypeScript section in the preamble?"]:::open
   engine_rules --> algorithm_baselines
   engine_rules --> board_ui
   algorithm_baselines --> compare_end_rules
+  lean_rules --> counterexamples_rules
   board_ui --> explainers
   mathlib --> lean_graphs
   lean_graphs --> lean_rules
@@ -45,11 +65,16 @@ flowchart LR
   iroh_relays --> play_online
   play_hotseat --> play_vs_algorithm
   algorithm_baselines --> play_vs_algorithm
+  lean_rules --> thm_endless_test
+  thm_infinite_fires_all --> thm_endless_test
   lean_rules --> thm_infinite_fires_all
   thm_someone_can_place --> thm_no_draws
   lean_rules --> thm_only_mover_moves
+  lean_rules --> thm_order_independence
   lean_rules --> thm_someone_can_place
   lean_rules --> thm_turn_bound
+  lean_rules --> thm_waves
+  thm_endless_test --> thm_waves
   classDef open fill:#fff,stroke:#888
   classDef active fill:#ffe9a8,stroke:#b8860b
   classDef done fill:#c9f0c9,stroke:#2e7d32
@@ -57,7 +82,7 @@ flowchart LR
 
 ## Active
 
-None.
+- [What theory is known about the game?](#literature-survey) (question)
 
 ## Ready to start
 
@@ -66,26 +91,21 @@ None.
 - [Editor setup for Lean](#editor-setup) (task)
 - [Implement the rules in the engine](#engine-rules) (task)
 - [How many firings before a stabilization ends?](#firing-bound) (question)
-- [Base the theory's graphs on Mathlib](#lean-graphs) (task)
 - [How to test the Lean rules against the engine?](#theory-vs-engine) (question)
+- [Some player can always place](#thm-someone-can-place) (theorem)
 - [A TypeScript section in the preamble?](#typescript-guidelines) (question)
 
 ## Blocked
 
 - [Random and greedy players, and a match runner](#algorithm-baselines) (task), waiting for [Implement the rules in the engine](#engine-rules)
 - [Board view in the web UI](#board-ui) (task), waiting for [Implement the rules in the engine](#engine-rules)
-- [Compare the end rule with the usual game's](#compare-end-rules) (question), waiting for [Random and greedy players, and a match runner](#algorithm-baselines)
+- [Which end rule is most natural?](#compare-end-rules) (question), waiting for [Random and greedy players, and a match runner](#algorithm-baselines)
 - [Interactive pages explaining what we find](#explainers) (feature), waiting for [Board view in the web UI](#board-ui)
-- [Define the rules in Lean](#lean-rules) (task), waiting for [Base the theory's graphs on Mathlib](#lean-graphs)
 - [Design the network protocol](#network-protocol) (task), waiting for [Implement the rules in the engine](#engine-rules)
 - [Play with others on one computer](#play-hotseat) (feature), waiting for [Implement the rules in the engine](#engine-rules), [Board view in the web UI](#board-ui)
 - [Play with others over the network](#play-online) (feature), waiting for [Play with others on one computer](#play-hotseat), [Design the network protocol](#network-protocol)
 - [Play against the algorithm](#play-vs-algorithm) (feature), waiting for [Play with others on one computer](#play-hotseat), [Random and greedy players, and a match runner](#algorithm-baselines)
-- [A never-ending stabilization fires every vertex infinitely often](#thm-infinite-fires-all) (theorem), waiting for [Define the rules in Lean](#lean-rules)
 - [There are no draws](#thm-no-draws) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
-- [Only the mover's chips move](#thm-only-mover-moves) (theorem), waiting for [Define the rules in Lean](#lean-rules)
-- [Some player can always place](#thm-someone-can-place) (theorem), waiting for [Define the rules in Lean](#lean-rules)
-- [A never-ending stabilization comes within 2m − n + 1 turns](#thm-turn-bound) (theorem), waiting for [Define the rules in Lean](#lean-rules)
 
 ## Items
 
@@ -95,7 +115,7 @@ None.
 
 - task · open · [note](items/algorithm-baselines.md)
 - Depends on: [Implement the rules in the engine](#engine-rules)
-- Needed by: [Compare the end rule with the usual game's](#compare-end-rules), [Play against the algorithm](#play-vs-algorithm)
+- Needed by: [Which end rule is most natural?](#compare-end-rules), [Play against the algorithm](#play-vs-algorithm)
 
 ### board-ui
 
@@ -104,7 +124,7 @@ None.
 - task · open · [note](items/board-ui.md)
 - Depends on: [Implement the rules in the engine](#engine-rules)
 - Needed by: [Interactive pages explaining what we find](#explainers), [Play with others on one computer](#play-hotseat)
-- Log: [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
+- Log: [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 
 ### ci
 
@@ -120,11 +140,19 @@ None.
 
 ### compare-end-rules
 
-**Compare the end rule with the usual game's**
+**Which end rule is most natural?**
 
 - question · open · [note](items/compare-end-rules.md)
 - Depends on: [Random and greedy players, and a match runner](#algorithm-baselines)
-- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
+- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md)
+
+### counterexamples-rules
+
+**Counterexamples to the old loop rule and to the early end**
+
+- theorem · done · [note](items/counterexamples-rules.md)
+- Depends on: [Define the rules in Lean](#lean-rules)
+- Log: [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md)
 
 ### editor-setup
 
@@ -146,7 +174,7 @@ None.
 
 - task · open · [note](items/engine-rules.md)
 - Needed by: [Random and greedy players, and a match runner](#algorithm-baselines), [Board view in the web UI](#board-ui), [End decided games early in the engine](#engine-early-end), [Design the network protocol](#network-protocol), [Play with others on one computer](#play-hotseat)
-- Log: [The plan as a dependency graph](entries/2026-12-23-plan-graph.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
+- Log: [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md), [The plan as a dependency graph](entries/2026-12-23-plan-graph.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 
 ### explainers
 
@@ -167,7 +195,7 @@ None.
 **Does the order of firing matter?**
 
 - question · done · [note](items/firing-order.md)
-- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
+- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 
 ### iroh-relays
 
@@ -181,18 +209,26 @@ None.
 
 **Base the theory's graphs on Mathlib**
 
-- task · open · [note](items/lean-graphs.md)
+- task · done · [note](items/lean-graphs.md)
 - Depends on: [Package Mathlib for the Nix build](#mathlib)
 - Needed by: [Define the rules in Lean](#lean-rules)
-- Log: [Mathlib, and the standard terminology](entries/2026-12-23-mathlib-and-terminology.md)
+- Log: [Mathlib, and the standard terminology](entries/2026-12-23-mathlib-and-terminology.md), [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md)
 
 ### lean-rules
 
 **Define the rules in Lean**
 
-- task · open · [note](items/lean-rules.md)
+- task · done · [note](items/lean-rules.md)
 - Depends on: [Base the theory's graphs on Mathlib](#lean-graphs)
-- Needed by: [A never-ending stabilization fires every vertex infinitely often](#thm-infinite-fires-all), [Only the mover's chips move](#thm-only-mover-moves), [Some player can always place](#thm-someone-can-place), [A never-ending stabilization comes within 2m − n + 1 turns](#thm-turn-bound)
+- Needed by: [Counterexamples to the old loop rule and to the early end](#counterexamples-rules), [A stabilization never ends exactly when every vertex fires](#thm-endless-test), [A never-ending stabilization fires every vertex infinitely often](#thm-infinite-fires-all), [Only the mover's chips move](#thm-only-mover-moves), [The order of firing does not change a move](#thm-order-independence), [Some player can always place](#thm-someone-can-place), [A never-ending stabilization comes within 2m − n + 1 turns](#thm-turn-bound), [Waves are a legal order, and the engine's test terminates](#thm-waves)
+- Log: [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md)
+
+### literature-survey
+
+**What theory is known about the game?**
+
+- question · active · [note](items/literature-survey.md)
+- Log: [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md)
 
 ### mathlib
 
@@ -217,7 +253,7 @@ None.
 - feature · open · [note](items/play-hotseat.md)
 - Depends on: [Implement the rules in the engine](#engine-rules), [Board view in the web UI](#board-ui)
 - Needed by: [Play with others over the network](#play-online), [Play against the algorithm](#play-vs-algorithm)
-- Log: [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
+- Log: [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 
 ### play-online
 
@@ -246,15 +282,25 @@ None.
 - theorem · dropped · [note](items/thm-early-end.md)
 - Depends on: [Some player can always place](#thm-someone-can-place), [A never-ending stabilization comes within 2m − n + 1 turns](#thm-turn-bound), [There are no draws](#thm-no-draws)
 - Needed by: [End decided games early in the engine](#engine-early-end)
-- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
+- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
+
+### thm-endless-test
+
+**A stabilization never ends exactly when every vertex fires**
+
+- theorem · done · [note](items/thm-endless-test.md)
+- Depends on: [Define the rules in Lean](#lean-rules), [A never-ending stabilization fires every vertex infinitely often](#thm-infinite-fires-all)
+- Needed by: [Waves are a legal order, and the engine's test terminates](#thm-waves)
+- Log: [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md)
 
 ### thm-infinite-fires-all
 
 **A never-ending stabilization fires every vertex infinitely often**
 
-- theorem · open · [note](items/thm-infinite-fires-all.md)
+- theorem · done · [note](items/thm-infinite-fires-all.md)
 - Depends on: [Define the rules in Lean](#lean-rules)
-- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
+- Needed by: [A stabilization never ends exactly when every vertex fires](#thm-endless-test)
+- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md)
 
 ### thm-no-draws
 
@@ -269,9 +315,17 @@ None.
 
 **Only the mover's chips move**
 
-- theorem · open · [note](items/thm-only-mover-moves.md)
+- theorem · done · [note](items/thm-only-mover-moves.md)
 - Depends on: [Define the rules in Lean](#lean-rules)
-- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
+- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md)
+
+### thm-order-independence
+
+**The order of firing does not change a move**
+
+- theorem · done · [note](items/thm-order-independence.md)
+- Depends on: [Define the rules in Lean](#lean-rules)
+- Log: [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md)
 
 ### thm-someone-can-place
 
@@ -286,10 +340,18 @@ None.
 
 **A never-ending stabilization comes within 2m − n + 1 turns**
 
-- theorem · open · [note](items/thm-turn-bound.md)
+- theorem · done · [note](items/thm-turn-bound.md)
 - Depends on: [Define the rules in Lean](#lean-rules)
 - Needed by: [Ending once every vertex has one owner does not change the outcome](#thm-early-end)
-- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
+- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md)
+
+### thm-waves
+
+**Waves are a legal order, and the engine's test terminates**
+
+- theorem · done · [note](items/thm-waves.md)
+- Depends on: [Define the rules in Lean](#lean-rules), [A stabilization never ends exactly when every vertex fires](#thm-endless-test)
+- Log: [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md)
 
 ### typescript-guidelines
 

@@ -1,0 +1,5 @@
+# The owner's priorities. `next` is what happens next, most urgent first; `owner` is what waits
+# for the owner (decisions, reviews). Both list ids of open or active items in items/. Reorder
+# freely, then run `nix run .#devlog-index`.
+next = ["literature-survey", "engine-rules", "board-ui", "play-hotseat", "compare-end-rules"]
+owner = []
