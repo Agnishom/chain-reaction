@@ -287,8 +287,6 @@ The theory (definitions of the rules, theorems about the game) lives in Lean and
 
 ## Explainer pages
 
-- **One idea per page**, explained interactively: the reader plays with a board and sees the idea
-  at work.
 - **The real engine drives the interactive boards**, so what an explainer shows is what the game
   does.
 - **Every claim states its status:** proved (with a link to the Lean theorem), observed in
