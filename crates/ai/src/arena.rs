@@ -1,0 +1,291 @@
+//! The match runner: games between seats of agents, and tournaments over fixed boards, numbers of
+//! players, seat orders and seeds, with their results aggregated.
+//!
+//! Everything here is deterministic: a game is a function of its graph, its seats and its seed,
+//! and a tournament of its boards, player counts, lineup and seeds.
+
+use std::collections::BTreeMap;
+use std::ops::{Add, Range};
+
+use chain_reaction_engine::game::{Game, Outcome, Setup, Status};
+use chain_reaction_engine::graph::{ConnectedGraph, Graph};
+use chain_reaction_engine::player::{Player, Players, PlayersError};
+
+use crate::agent::{Agent, Turn, seeded};
+use crate::roster::Named;
+
+/// A game played to its end.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Record<V> {
+    /// The players, one per seat.
+    pub players: Players,
+    /// The moves, in order.
+    pub history: Vec<V>,
+    /// The result.
+    pub outcome: Outcome,
+}
+
+/// Why a game between seats of agents could not be played.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayError<V> {
+    /// There are fewer than two seats.
+    TooFewSeats,
+    /// There are more seats than players a game can number (255).
+    TooManySeats,
+    /// An agent broke its law: it chose a vertex that is not a legal move.
+    Illegal {
+        /// The position of the move in the history, from 0.
+        index: usize,
+        /// The player whose agent chose it.
+        player: Player,
+        /// The vertex chosen.
+        vertex: V,
+    },
+    /// The engine reports a player to move without a legal move, or a player without a seat.
+    /// Neither can happen: the engine passes over players without a move, and the players are
+    /// numbered from the seats.
+    Inconsistent,
+}
+
+/// Plays a game on `graph` with one player per seat, in seat order, from the generator for
+/// `seed`; every agent draws from that one generator, in the order of the moves.
+///
+/// The game ends: it has at most `2m − n + 1` moves on a graph with `n` vertices and `m` edges
+/// (see `chain_reaction_engine::game`).
+///
+/// # Errors
+///
+/// If there are fewer than two seats or more than 255, or an agent chooses an illegal move.
+pub fn play<G: Graph + Clone>(
+    graph: &ConnectedGraph<G>,
+    seats: &[&dyn Agent<G>],
+    seed: u64,
+) -> Result<Record<G::Vertex>, PlayError<G::Vertex>> {
+    let count = u8::try_from(seats.len()).map_err(|_| PlayError::TooManySeats)?;
+    let players = Players::new(count).map_err(|error| match error {
+        PlayersError::TooFew => PlayError::TooFewSeats,
+    })?;
+    let mut rng = seeded(seed);
+    // The game so far; each turn replaces it by the game after the chosen move.
+    let mut game = Game::new(Setup {
+        graph: graph.clone(),
+        players,
+    });
+    loop {
+        if let Status::Over { end, .. } = game.status() {
+            return Ok(Record {
+                players,
+                history: game.history().to_vec(),
+                outcome: end.outcome(),
+            });
+        }
+        let next = {
+            let turn = Turn::of(&game).ok_or(PlayError::Inconsistent)?;
+            let player = turn.player();
+            let agent = seats
+                .get(usize::from(player.index()))
+                .ok_or(PlayError::Inconsistent)?;
+            let vertex = agent.choose(&turn, &mut rng);
+            turn.moves()
+                .iter()
+                .find(|(v, _)| *v == vertex)
+                .map(|(_, after)| after.clone())
+                .ok_or(PlayError::Illegal {
+                    index: game.history().len(),
+                    player,
+                    vertex,
+                })?
+        };
+        game = next;
+    }
+}
+
+/// A tournament: every board, every number of players, every seat order of distinct agents of the
+/// lineup, and every seed.
+///
+/// A *seat order* for `k` players is a sequence of `k` distinct agents of the lineup, the first
+/// seated first; so with `k` players every subset of `k` agents meets in every order. A number of
+/// players larger than the lineup has no seat order, and plays no game.
+pub struct Tournament<'a, G> {
+    /// The boards.
+    pub boards: &'a [Named<ConnectedGraph<G>>],
+    /// The numbers of players.
+    pub player_counts: &'a [Players],
+    /// The agents.
+    pub lineup: &'a [Named<&'a dyn Agent<G>>],
+    /// The seeds: each seat order on each board plays one game per seed.
+    pub seeds: Range<u64>,
+}
+
+/// Wins, draws and losses.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tally {
+    /// Games won.
+    pub wins: u32,
+    /// Games drawn: nobody won.
+    pub draws: u32,
+    /// Games someone else won.
+    pub losses: u32,
+}
+
+impl Add for Tally {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self {
+            wins: self.wins + other.wins,
+            draws: self.draws + other.draws,
+            losses: self.losses + other.losses,
+        }
+    }
+}
+
+impl Tally {
+    /// The tally of one game for `player`.
+    fn of(outcome: Outcome, player: Player) -> Self {
+        let one = |wins, draws, losses| Self {
+            wins,
+            draws,
+            losses,
+        };
+        match outcome {
+            Outcome::Won(winner) if winner == player => one(1, 0, 0),
+            Outcome::Won(_) => one(0, 0, 1),
+            Outcome::Drawn => one(0, 1, 0),
+        }
+    }
+}
+
+/// The aggregated results of the games of one set of agents on one board with one number of
+/// players, over every seat order and seed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Matchup {
+    /// The board's name.
+    pub board: String,
+    /// The number of players.
+    pub players: usize,
+    /// Each agent's name and results, in lineup order.
+    pub standings: Vec<Named<Tally>>,
+    /// The number of games.
+    pub games: u32,
+    /// The number of games won by the player who moved first.
+    pub first_player_wins: u32,
+    /// The total number of moves over all games.
+    pub moves: usize,
+}
+
+impl Matchup {
+    /// The fraction of games won by the player who moved first.
+    #[must_use]
+    pub fn first_player_win_rate(&self) -> f64 {
+        f64::from(self.first_player_wins) / f64::from(self.games)
+    }
+
+    /// The mean number of moves in a game.
+    #[must_use]
+    // A tournament plays far fewer than 2^52 moves, so the conversion is exact.
+    #[allow(clippy::cast_precision_loss)]
+    pub fn mean_length(&self) -> f64 {
+        self.moves as f64 / f64::from(self.games)
+    }
+}
+
+/// What one matchup has gathered so far.
+#[derive(Clone, Debug, Default)]
+struct Accumulator {
+    /// Each agent's tally, by position in the lineup.
+    tallies: BTreeMap<usize, Tally>,
+    games: u32,
+    first_player_wins: u32,
+    moves: usize,
+}
+
+impl Accumulator {
+    /// Adds a game, whose seats hold the agents of `order` (by position in the lineup).
+    fn record<V>(&mut self, order: &[usize], record: &Record<V>) {
+        for (player, &i) in record.players.all().zip(order) {
+            let tally = self.tallies.entry(i).or_default();
+            *tally = *tally + Tally::of(record.outcome, player);
+        }
+        self.games += 1;
+        self.first_player_wins += u32::from(record.outcome == Outcome::Won(record.players.first()));
+        self.moves += record.history.len();
+    }
+}
+
+impl<G: Graph + Clone> Tournament<'_, G> {
+    /// Plays every game of the tournament, and aggregates the results by board, number of players
+    /// and set of agents, in that order.
+    ///
+    /// # Errors
+    ///
+    /// If an agent chooses an illegal move (see [`play`]).
+    pub fn run(&self) -> Result<Vec<Matchup>, PlayError<G::Vertex>> {
+        let games = self.boards.iter().enumerate().flat_map(|(b, board)| {
+            self.player_counts.iter().flat_map(move |players| {
+                let k = players.all().count();
+                arrangements(self.lineup.len(), k)
+                    .into_iter()
+                    .flat_map(move |order| {
+                        self.seeds
+                            .clone()
+                            .map(move |seed| (b, board, k, order.clone(), seed))
+                    })
+            })
+        });
+        let matchups = games.into_iter().try_fold(
+            BTreeMap::<(usize, usize, Vec<usize>), Accumulator>::new(),
+            |mut matchups, (b, board, k, order, seed)| {
+                let seats: Vec<&dyn Agent<G>> = order
+                    .iter()
+                    .filter_map(|&i| self.lineup.get(i).map(|agent| agent.value))
+                    .collect();
+                let record = play(&board.value, &seats, seed)?;
+                let mut agents = order.clone();
+                agents.sort_unstable();
+                matchups
+                    .entry((b, k, agents))
+                    .or_default()
+                    .record(&order, &record);
+                Ok(matchups)
+            },
+        )?;
+        Ok(matchups
+            .into_iter()
+            .filter_map(|((b, k, _), acc)| {
+                let board = self.boards.get(b)?;
+                Some(Matchup {
+                    board: board.name.clone(),
+                    players: k,
+                    standings: acc
+                        .tallies
+                        .iter()
+                        .filter_map(|(&i, &tally)| {
+                            self.lineup.get(i).map(|agent| Named {
+                                name: agent.name.clone(),
+                                value: tally,
+                            })
+                        })
+                        .collect(),
+                    games: acc.games,
+                    first_player_wins: acc.first_player_wins,
+                    moves: acc.moves,
+                })
+            })
+            .collect())
+    }
+}
+
+/// Every sequence of `k` distinct numbers below `n`, in lexicographic order.
+fn arrangements(n: usize, k: usize) -> Vec<Vec<usize>> {
+    (0..k).fold(vec![Vec::new()], |partial, _| {
+        partial
+            .iter()
+            .flat_map(|prefix| {
+                (0..n)
+                    .filter(|i| !prefix.contains(i))
+                    .map(|i| prefix.iter().copied().chain([i]).collect())
+            })
+            .collect()
+    })
+}

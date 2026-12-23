@@ -1,0 +1,18 @@
+[package]
+name = "chain-reaction-ai"
+description = "Agents that play Chain Reaction, and a match runner to measure them: pure and deterministic given a seed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+chain-reaction-engine.workspace = true
+rand.workspace = true
+rand_chacha.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
