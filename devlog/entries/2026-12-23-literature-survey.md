@@ -9,7 +9,8 @@ items = ["literature-survey", "thm-trees", "winner-complexity", "cite-literature
 
 Four agents searched the web from different angles (the game itself, chip-firing without a sink,
 parallel chip-firing, coloured and competitive variants), and four more checked their sources;
-a ninth wrote the synthesis. Tags: **read** (statement read in the source), **second-hand**,
+a ninth wrote the synthesis. The full results, with every source and how it was verified,
+are kept in [docs/literature-survey.md](../../docs/literature-survey.md). Tags: **read** (statement read in the source), **second-hand**,
 **snippet** (search result only), **ours** (our own deduction).
 
 ## Short answer

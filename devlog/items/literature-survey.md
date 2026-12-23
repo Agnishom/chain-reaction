@@ -13,4 +13,5 @@ The owner asked whether a well-known theory covers the game. A literature survey
 waves), and coloured or competitive variants, each checked by a second agent. Its result goes in
 a devlog entry, and new questions it raises become items.
 
-Done: see [the survey](../entries/2026-12-23-literature-survey.md).
+Done: see [the entry](../entries/2026-12-23-literature-survey.md) and the full results in
+[docs/literature-survey.md](../../docs/literature-survey.md).
