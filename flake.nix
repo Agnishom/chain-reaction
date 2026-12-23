@@ -300,7 +300,23 @@
 
             nixfmt = checkRepo "nixfmt" [ pkgs.nixfmt ] "nixfmt --check flake.nix";
 
-            shellcheck = checkRepo "shellcheck" [ pkgs.shellcheck ] "shellcheck scripts/*";
+            shellcheck = checkRepo "shellcheck" [ pkgs.shellcheck ] "shellcheck scripts/* .githooks/commit-msg";
+
+            # The commit-msg hook accepts a message that answers the whole checklist, and refuses
+            # one that misses an item or answers it outside the last paragraph. [ref:commit-checklist]
+            commit-checklist = checkRepo "commit-checklist" [ pkgs.git ] ''
+              answers=$(sed -n 's/^\([a-z][a-z-]*\) .*/Checked-\1: checked/p' .githooks/checklist)
+              printf 'Subject\n\nBody.\n\n%s\nCo-Authored-By: A <a@example.com>\n' "$answers" >"$TMPDIR/all"
+              printf 'Subject\n\nBody.\n\n%s\n' "$(head -n -1 <<<"$answers")" >"$TMPDIR/some"
+              printf 'Subject\n\n%s\n\nCo-Authored-By: A <a@example.com>\n' "$answers" >"$TMPDIR/early"
+              bash .githooks/commit-msg "$TMPDIR/all"
+              for refused in some early; do
+                if bash .githooks/commit-msg "$TMPDIR/$refused" 2>/dev/null; then
+                  echo "the hook accepted the message '$refused'" >&2
+                  exit 1
+                fi
+              done
+            '';
 
             # Generated files are build outputs, never committed. [ref:wasm-output]
             no-generated-files = checkRepo "no-generated-files" [ ] ''
@@ -315,6 +331,13 @@
 
           devShells.default = pkgs.mkShell {
             env = wasmCc // nativeCc; # [ref:ring-wasm-cc]
+            # Enables the commit checklist's hook in this clone. [ref:commit-checklist]
+            shellHook = ''
+              if git rev-parse --is-inside-work-tree >/dev/null 2>&1 \
+                && [ "$(git config --get core.hooksPath)" != .githooks ]; then
+                git config core.hooksPath .githooks
+              fi
+            '';
             packages = [
               # Rust, and the engine's WebAssembly build
               pkgs.cargo

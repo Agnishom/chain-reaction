@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Refuses a commit whose message does not answer every item of the commit checklist with a
+# trailer `Checked-<id>: checked` in its last paragraph (see preamble.md, "Explicit
+# bookkeeping"). The answer is trusted. Enabled by the dev shell, which sets `core.hooksPath`.
+# [tag:commit-checklist]
+#
+# Usage: commit-msg <message file>
+set -euo pipefail
+
+message=${1:?usage: commit-msg <message file>}
+checklist="$(dirname "${BASH_SOURCE[0]}")/checklist"
+trailers=$(git interpret-trailers --parse <"$message")
+
+missing=()
+while read -r id question; do
+  case $id in
+    '' | '#'*) continue ;;
+  esac
+  if ! grep -qxF "Checked-$id: checked" <<<"$trailers"; then
+    missing+=("Checked-$id: checked    ($question)")
+  fi
+done <"$checklist"
+
+if ((${#missing[@]} > 0)); then
+  {
+    echo "commit-msg: the commit checklist is not answered. Add these trailers to the message's"
+    echo "last paragraph, once you have asked yourself each question and done what it asks:"
+    printf '  %s\n' "${missing[@]}"
+  } >&2
+  exit 1
+fi

@@ -1,0 +1,7 @@
+# The commit checklist, read by `.githooks/commit-msg` [ref:commit-checklist]. One item per line:
+# its id, then its question. A commit message answers each item with a trailer in its last
+# paragraph, `Checked-<id>: checked`, meaning that the committer asked themselves the question
+# and did what it asks.
+architecture-doc Does docs/architecture.md describe the web app as it is after this commit?
+algorithm-doc Does docs/algorithm.md describe the algorithm as it is after this commit?
+rules If this commit changes the rules, are the Lean theory, the engine, the explainers and the devlog updated?

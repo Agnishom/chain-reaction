@@ -87,6 +87,10 @@ The game is usually played on a grid graph.
   - Write recurring obligations down as checklists ("the rules change ⇒ the Lean theory, the
     engine, the explainers and the devlog are updated") and state in each commit that the
     relevant items were checked.
+  - The checklist is `.githooks/checklist`, one item per line. A `commit-msg` hook, enabled by
+    the dev shell, refuses a commit whose message lacks a trailer `Checked-<item>: checked` for
+    every item. The answer is trusted: it means the committer asked themselves the item's
+    question and did what it asks.
   - What can be checked mechanically is checked by tools alone, with no judgement interlaced.
 - **Communicate tersely.** Updates should be short enough to audit. Recommend rather than list
   every option.
@@ -319,3 +323,7 @@ The theory (definitions of the rules, theorems about the game) lives in Lean and
 - **Positions as examples.** Keep a few named boards and positions that illustrate the rules and
   the theorems (a capture, a long stabilization, a counterexample), shared by the tests, the Lean
   examples and the explainers. Ask before adding a new kind of example.
+- **Architecture and algorithm documents.** `docs/architecture.md` describes the web app as
+  built, from the engine to the UI, and `docs/algorithm.md` the algorithm that plays the game. A
+  commit that changes what one of them describes updates it. Decisions and their reasons stay in
+  the design notes in `docs/design/`.
