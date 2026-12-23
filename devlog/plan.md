@@ -8,11 +8,10 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 
 In the owner's order of priority, from `queue.toml`.
 
-1. [What theory is known about the game?](#literature-survey) (question, active)
-2. [Implement the rules in the engine](#engine-rules) (task, open)
-3. [Board view in the web UI](#board-ui) (task, waiting for [Implement the rules in the engine](#engine-rules))
-4. [Play with others on one computer](#play-hotseat) (feature, waiting for [Implement the rules in the engine](#engine-rules), [Board view in the web UI](#board-ui))
-5. [Which end rule is most natural?](#compare-end-rules) (question, waiting for [Random and greedy players, and a match runner](#algorithm-baselines))
+1. [Implement the rules in the engine](#engine-rules) (task, open)
+2. [Board view in the web UI](#board-ui) (task, waiting for [Implement the rules in the engine](#engine-rules))
+3. [Play with others on one computer](#play-hotseat) (feature, waiting for [Implement the rules in the engine](#engine-rules), [Board view in the web UI](#board-ui))
+4. [Which end rule is most natural?](#compare-end-rules) (question, waiting for [Random and greedy players, and a match runner](#algorithm-baselines))
 
 ## Waiting for the owner
 
@@ -23,6 +22,7 @@ flowchart LR
   algorithm_baselines["Random and greedy players, and a match runner"]:::open
   board_ui["Board view in the web UI"]:::open
   ci["Continuous integration?"]:::open
+  cite_literature["Cite the literature in the theory"]:::open
   commit_checklists["Enforce the commit checklists"]:::open
   compare_end_rules["Which end rule is most natural?"]:::open
   counterexamples_rules["Counterexamples to the old loop rule and to the early end"]:::done
@@ -34,7 +34,7 @@ flowchart LR
   iroh_relays["Which relays for iroh in the browser?"]:::done
   lean_graphs["Base the theory's graphs on Mathlib"]:::done
   lean_rules["Define the rules in Lean"]:::done
-  literature_survey["What theory is known about the game?"]:::active
+  literature_survey["What theory is known about the game?"]:::done
   mathlib["Package Mathlib for the Nix build"]:::done
   network_protocol["Design the network protocol"]:::open
   play_hotseat["Play with others on one computer"]:::open
@@ -47,9 +47,11 @@ flowchart LR
   thm_only_mover_moves["Only the mover's chips move"]:::done
   thm_order_independence["The order of firing does not change a move"]:::done
   thm_someone_can_place["Some player can always place"]:::open
+  thm_trees["On a tree, every game lasts n − 1 moves"]:::open
   thm_turn_bound["A never-ending stabilization comes within 2m − n + 1 turns"]:::done
   thm_waves["Waves are a legal order, and the engine's test terminates"]:::done
   typescript_guidelines["A TypeScript section in the preamble?"]:::open
+  winner_complexity["How hard is it to decide who wins?"]:::open
   engine_rules --> algorithm_baselines
   engine_rules --> board_ui
   algorithm_baselines --> compare_end_rules
@@ -72,6 +74,7 @@ flowchart LR
   lean_rules --> thm_only_mover_moves
   lean_rules --> thm_order_independence
   lean_rules --> thm_someone_can_place
+  thm_someone_can_place --> thm_trees
   lean_rules --> thm_turn_bound
   lean_rules --> thm_waves
   thm_endless_test --> thm_waves
@@ -82,11 +85,12 @@ flowchart LR
 
 ## Active
 
-- [What theory is known about the game?](#literature-survey) (question)
+None.
 
 ## Ready to start
 
 - [Continuous integration?](#ci) (question)
+- [Cite the literature in the theory](#cite-literature) (task)
 - [Enforce the commit checklists](#commit-checklists) (task)
 - [Editor setup for Lean](#editor-setup) (task)
 - [Implement the rules in the engine](#engine-rules) (task)
@@ -94,6 +98,7 @@ flowchart LR
 - [How to test the Lean rules against the engine?](#theory-vs-engine) (question)
 - [Some player can always place](#thm-someone-can-place) (theorem)
 - [A TypeScript section in the preamble?](#typescript-guidelines) (question)
+- [How hard is it to decide who wins?](#winner-complexity) (question)
 
 ## Blocked
 
@@ -106,6 +111,7 @@ flowchart LR
 - [Play with others over the network](#play-online) (feature), waiting for [Play with others on one computer](#play-hotseat), [Design the network protocol](#network-protocol)
 - [Play against the algorithm](#play-vs-algorithm) (feature), waiting for [Play with others on one computer](#play-hotseat), [Random and greedy players, and a match runner](#algorithm-baselines)
 - [There are no draws](#thm-no-draws) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
+- [On a tree, every game lasts n − 1 moves](#thm-trees) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
 
 ## Items
 
@@ -132,6 +138,13 @@ flowchart LR
 
 - question · open · [note](items/ci.md)
 
+### cite-literature
+
+**Cite the literature in the theory**
+
+- task · open · [note](items/cite-literature.md)
+- Log: [Literature survey: what is known about the game](entries/2026-12-23-literature-survey.md)
+
 ### commit-checklists
 
 **Enforce the commit checklists**
@@ -144,7 +157,7 @@ flowchart LR
 
 - question · open · [note](items/compare-end-rules.md)
 - Depends on: [Random and greedy players, and a match runner](#algorithm-baselines)
-- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md)
+- Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md), [Literature survey: what is known about the game](entries/2026-12-23-literature-survey.md)
 
 ### counterexamples-rules
 
@@ -227,8 +240,8 @@ flowchart LR
 
 **What theory is known about the game?**
 
-- question · active · [note](items/literature-survey.md)
-- Log: [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md)
+- question · done · [note](items/literature-survey.md)
+- Log: [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md), [Literature survey: what is known about the game](entries/2026-12-23-literature-survey.md)
 
 ### mathlib
 
@@ -333,8 +346,16 @@ flowchart LR
 
 - theorem · open · [note](items/thm-someone-can-place.md)
 - Depends on: [Define the rules in Lean](#lean-rules)
-- Needed by: [Ending once every vertex has one owner does not change the outcome](#thm-early-end), [There are no draws](#thm-no-draws)
+- Needed by: [Ending once every vertex has one owner does not change the outcome](#thm-early-end), [There are no draws](#thm-no-draws), [On a tree, every game lasts n − 1 moves](#thm-trees)
 - Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
+
+### thm-trees
+
+**On a tree, every game lasts n − 1 moves**
+
+- theorem · open · [note](items/thm-trees.md)
+- Depends on: [Some player can always place](#thm-someone-can-place)
+- Log: [Literature survey: what is known about the game](entries/2026-12-23-literature-survey.md)
 
 ### thm-turn-bound
 
@@ -358,3 +379,10 @@ flowchart LR
 **A TypeScript section in the preamble?**
 
 - question · open · [note](items/typescript-guidelines.md)
+
+### winner-complexity
+
+**How hard is it to decide who wins?**
+
+- question · open · [note](items/winner-complexity.md)
+- Log: [Literature survey: what is known about the game](entries/2026-12-23-literature-survey.md)
