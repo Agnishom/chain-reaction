@@ -3,7 +3,7 @@
 
 use chain_reaction_ai::agent::Agent;
 use chain_reaction_ai::arena::{Tournament, play};
-use chain_reaction_ai::roster::{Named, roster};
+use chain_reaction_ai::roster::Named;
 use chain_reaction_engine::game::{Game, Setup, Status};
 use chain_reaction_engine::graph::Grid;
 use chain_reaction_engine::player::Players;
@@ -11,7 +11,7 @@ use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::sample::{Index, subsequence};
 
-use crate::support::grids;
+use crate::support::{grids, quick_agents};
 
 proptest! {
     /// A game between random seats of agents is the same for the same seed, and its record is a
@@ -22,7 +22,7 @@ proptest! {
         seats in vec(any::<Index>(), 2..=4),
         seed: u64,
     ) {
-        let agents = roster::<Grid>();
+        let agents = quick_agents();
         let seats: Vec<&dyn Agent<Grid>> =
             seats.iter().map(|i| agents[i.index(agents.len())].value.as_ref()).collect();
         let record = play(&graph, &seats, seed).unwrap();
@@ -44,7 +44,7 @@ proptest! {
         counts in subsequence(vec![2u8, 3], 1..=2),
         seeds in 1u64..4,
     ) {
-        let agents = roster::<Grid>();
+        let agents = quick_agents();
         let lineup: Vec<Named<&dyn Agent<Grid>>> = agents
             .iter()
             .map(|a| Named { name: a.name.clone(), value: a.value.as_ref() })

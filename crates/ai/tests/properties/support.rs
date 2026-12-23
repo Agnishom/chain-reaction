@@ -1,5 +1,7 @@
 //! Generators of grids, setups and random games.
 
+use chain_reaction_ai::agent::Agent;
+use chain_reaction_ai::roster::{Named, by_name};
 use chain_reaction_engine::game::{Game, Setup};
 use chain_reaction_engine::graph::{ConnectedGraph, Grid};
 use chain_reaction_engine::player::Players;
@@ -44,4 +46,22 @@ pub fn random_game(setup: Setup<Grid>, choices: &[Index]) -> Vec<Game<Grid>> {
         assert!(games.len() < 100_000, "the game does not end");
     }
     games
+}
+
+/// A position of a random game, picked by `at` among those where someone is to move.
+pub fn position(setup: Setup<Grid>, choices: &[Index], at: Index) -> Game<Grid> {
+    let mut games = random_game(setup, choices);
+    // The last game is over; every game before it has someone to move.
+    games.pop();
+    let i = at.index(games.len());
+    games.swap_remove(i)
+}
+
+/// One agent of each kind of the roster, the search with a budget small enough that whole
+/// tournaments of them stay quick.
+pub fn quick_agents() -> Vec<Named<Box<dyn Agent<Grid>>>> {
+    ["random", "greedy", "search:64"]
+        .into_iter()
+        .map(|name| by_name(name).unwrap())
+        .collect()
 }

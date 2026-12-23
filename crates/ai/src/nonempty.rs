@@ -3,6 +3,8 @@
 //! A choice from a nonempty sequence always exists, so the choices here are total: they return an
 //! element, not an `Option`.
 
+use std::cmp::Ordering;
+
 use rand::RngExt;
 
 use crate::agent::SeededRng;
@@ -29,6 +31,46 @@ impl<T> NonEmpty<T> {
         std::iter::once(&self.first).chain(&self.rest)
     }
 
+    /// The first element.
+    pub fn head(&self) -> &T {
+        &self.first
+    }
+
+    /// The elements after the first, in order.
+    pub fn tail(&self) -> &[T] {
+        &self.rest
+    }
+
+    /// The elements, each mapped by `f`, in order.
+    pub fn map<'a, U>(&'a self, mut f: impl FnMut(&'a T) -> U) -> NonEmpty<U> {
+        NonEmpty {
+            first: f(&self.first),
+            rest: self.rest.iter().map(f).collect(),
+        }
+    }
+
+    /// The elements sorted by `compare`; the sort is stable, so equal elements keep their order.
+    #[must_use]
+    pub fn sorted_by(self, mut compare: impl FnMut(&T, &T) -> Ordering) -> Self {
+        let Self { first, mut rest } = self;
+        rest.sort_by(&mut compare);
+        // `first` came before every other element, so it goes after those less than it and
+        // before those equal to it.
+        let at = rest.partition_point(|x| compare(x, &first) == Ordering::Less);
+        let greater = rest.split_off(at);
+        let mut lesser = rest.into_iter();
+        match lesser.next() {
+            None => Self {
+                first,
+                rest: greater,
+            },
+            Some(least) => Self {
+                first: least,
+                rest: lesser.chain([first]).chain(greater).collect(),
+            },
+        }
+    }
+
     /// An element chosen uniformly at random.
     pub fn choose(&self, rng: &mut SeededRng) -> &T {
         self.choose_max_by_key(|_| (), rng)
@@ -46,8 +88,8 @@ impl<T> NonEmpty<T> {
         let (_, kept, _) = self.rest.iter().fold(start, |(best, kept, ties), item| {
             let k = key(item);
             match k.cmp(&best) {
-                std::cmp::Ordering::Greater => (k, item, 1),
-                std::cmp::Ordering::Equal => {
+                Ordering::Greater => (k, item, 1),
+                Ordering::Equal => {
                     let ties = ties + 1;
                     let item = if rng.random_range(0..ties) == 0 {
                         item
@@ -56,7 +98,7 @@ impl<T> NonEmpty<T> {
                     };
                     (best, item, ties)
                 }
-                std::cmp::Ordering::Less => (best, kept, ties),
+                Ordering::Less => (best, kept, ties),
             }
         });
         kept

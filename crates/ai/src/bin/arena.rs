@@ -1,10 +1,11 @@
 //! The match runner: plays a tournament between agents on grids and prints a table of results.
 //!
 //! ```text
-//! arena [--agents random,greedy] [--boards 3x3,5x5,9x6] [--players 2,3] [--seeds 16] [--first-seed 0]
+//! arena [--agents random,greedy,search] [--boards 3x3,5x5,9x6] [--players 2,3] [--seeds 16] [--first-seed 0]
 //! ```
 //!
-//! Every option has the default shown; `--agents` defaults to every agent of the roster. Each
+//! Every option has the default shown; `--agents` defaults to every agent of the roster, and also
+//! takes `search:N`, the search with a budget of `N` nodes per move. Each
 //! seat order of distinct agents plays one game per seed, from `--first-seed` on.
 
 use std::fmt;
@@ -16,7 +17,7 @@ use chain_reaction_ai::roster::{Named, by_name, roster};
 use chain_reaction_engine::graph::{ConnectedGraph, Grid};
 use chain_reaction_engine::player::Players;
 
-const USAGE: &str = "usage: arena [--agents random,greedy] [--boards 3x3,5x5,9x6] \
+const USAGE: &str = "usage: arena [--agents random,greedy,search,search:N] [--boards 3x3,5x5,9x6] \
                      [--players 2,3] [--seeds 16] [--first-seed 0]";
 
 /// The options of a run, parsed from the command line.

@@ -1,5 +1,5 @@
-//! The law of agents, for every agent of the roster; what Greedy promises; uniform choices; and
-//! the evaluation's independence of how the board is drawn.
+//! The law of agents, for every agent of the roster; what Greedy promises; uniform choices and
+//! stable sorts; and the evaluation's independence of how the board is drawn.
 
 use chain_reaction_ai::agent::{Agent, Turn, seeded};
 use chain_reaction_ai::evaluation::{Score, score};
@@ -10,26 +10,36 @@ use chain_reaction_engine::game::{Game, Setup};
 use chain_reaction_engine::graph::{Cell, ConnectedGraph, Grid};
 use proptest::collection::vec;
 use proptest::prelude::*;
+use proptest::sample::Index;
 
-use crate::support::{choices, random_game, setups};
+use crate::support::{choices, position, random_game, setups};
 
 proptest! {
-    /// The law of [`Agent`], for every agent: at every turn of a random game, the vertex chosen
+    // Every agent with its default budget, the search's being the costly one: fewer cases keep
+    // the test quick.
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// The law of [`Agent`], for every agent: at a position of a random game, the vertex chosen
     /// is a legal move, and choosing again from the same seed gives the same vertex.
     #[test]
-    fn every_agent_obeys_the_law(setup in setups(4), choices in choices(), seed: u64) {
-        let agents = roster::<Grid>();
-        for game in random_game(setup, &choices) {
-            let Some(turn) = Turn::of(&game) else { continue };
-            let legal: Vec<Cell> = game.legal_moves().collect();
-            for agent in &agents {
-                let chosen = agent.value.choose(&turn, &mut seeded(seed));
-                prop_assert!(legal.contains(&chosen), "{} chose {:?}", agent.name, chosen);
-                prop_assert_eq!(agent.value.choose(&turn, &mut seeded(seed)), chosen);
-            }
+    fn every_agent_obeys_the_law(
+        setup in setups(4),
+        choices in choices(),
+        at: Index,
+        seed: u64,
+    ) {
+        let game = position(setup, &choices, at);
+        let turn = Turn::of(&game).unwrap();
+        let legal: Vec<Cell> = game.legal_moves().collect();
+        for agent in &roster::<Grid>() {
+            let chosen = agent.value.choose(&turn, &mut seeded(seed));
+            prop_assert!(legal.contains(&chosen), "{} chose {:?}", agent.name, chosen);
+            prop_assert_eq!(agent.value.choose(&turn, &mut seeded(seed)), chosen);
         }
     }
+}
 
+proptest! {
     /// Greedy never misses a win in one move: wherever some move wins at once, its move does.
     #[test]
     fn greedy_takes_a_win_in_one(setup in setups(4), choices in choices(), seed: u64) {
@@ -55,6 +65,18 @@ proptest! {
         let maximal = keys.iter().enumerate().filter(|&(_, &k)| k == best).map(|(i, _)| i);
         prop_assert!(chosen.iter().all(|&i| keys[i] == best));
         prop_assert_eq!(chosen, maximal.collect());
+    }
+
+    /// Sorting a nonempty sequence is the standard library's stable sort: elements with equal
+    /// keys keep their order.
+    #[test]
+    fn sorting_is_stable(keys in vec(0u8..3, 1..8)) {
+        let items = NonEmpty::new(keys.iter().copied().enumerate()).unwrap();
+        let sorted: Vec<(usize, u8)> =
+            items.sorted_by(|a, b| a.1.cmp(&b.1)).iter().copied().collect();
+        let mut expected: Vec<(usize, u8)> = keys.iter().copied().enumerate().collect();
+        expected.sort_by_key(|&(_, k)| k);
+        prop_assert_eq!(sorted, expected);
     }
 
     /// The evaluation depends on the position only up to isomorphism: the same game played on the

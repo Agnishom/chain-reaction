@@ -9,6 +9,7 @@
 //! - [`nonempty`]: nonempty sequences, and uniform choices from them.
 //! - [`evaluation`]: the explicit evaluation of a position.
 //! - [`random`] and [`greedy`]: the baseline agents.
+//! - [`search`]: alpha-beta with iterative deepening, under a [`budget`] of nodes or time.
 //! - [`arena`]: games between seats of agents, and tournaments over fixed boards and seeds.
 //! - [`roster`]: every agent, by name.
 
@@ -16,8 +17,10 @@
 
 pub mod agent;
 pub mod arena;
+pub mod budget;
 pub mod evaluation;
 pub mod greedy;
 pub mod nonempty;
 pub mod random;
 pub mod roster;
+pub mod search;
