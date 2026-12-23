@@ -166,6 +166,11 @@ pub struct Matchup {
     pub players: usize,
     /// Each agent's name and results, in lineup order.
     pub standings: Vec<Named<Tally>>,
+    /// Each agent's name and results in the games where it moved first, in lineup order.
+    ///
+    /// Every agent moves first in the same number of games, `games / players`, since every seat
+    /// order is played with every seed.
+    pub first_seat: Vec<Named<Tally>>,
     /// The number of games.
     pub games: u32,
     /// The number of games won by the player who moved first.
@@ -195,6 +200,8 @@ impl Matchup {
 struct Accumulator {
     /// Each agent's tally, by position in the lineup.
     tallies: BTreeMap<usize, Tally>,
+    /// Each agent's tally in the games where it moved first, by position in the lineup.
+    first_seat: BTreeMap<usize, Tally>,
     games: u32,
     first_player_wins: u32,
     moves: usize,
@@ -206,6 +213,11 @@ impl Accumulator {
         for (player, &i) in record.players.all().zip(order) {
             let tally = self.tallies.entry(i).or_default();
             *tally = *tally + Tally::of(record.outcome, player);
+            // Every agent of the matchup gets an entry, so that every agent is listed.
+            let first = self.first_seat.entry(i).or_default();
+            if player == record.players.first() {
+                *first = *first + Tally::of(record.outcome, player);
+            }
         }
         self.games += 1;
         self.first_player_wins += u32::from(record.outcome == Outcome::Won(record.players.first()));
@@ -213,66 +225,125 @@ impl Accumulator {
     }
 }
 
+/// One game of a tournament: a board, a seat order and a seed.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Fixture {
+    /// The board, by position in the tournament's boards.
+    pub board: usize,
+    /// The seats, the first seated first: agents by position in the lineup.
+    pub order: Vec<usize>,
+    /// The seed.
+    pub seed: u64,
+}
+
 impl<G: Graph + Clone> Tournament<'_, G> {
-    /// Plays every game of the tournament, and aggregates the results by board, number of players
-    /// and set of agents, in that order.
+    /// Every game of the tournament: by board, number of players, seat order and seed, in that
+    /// order.
+    #[must_use]
+    pub fn fixtures(&self) -> Vec<Fixture> {
+        (0..self.boards.len())
+            .flat_map(|board| {
+                self.player_counts.iter().flat_map(move |players| {
+                    let k = players.all().count();
+                    arrangements(self.lineup.len(), k)
+                        .into_iter()
+                        .flat_map(move |order| {
+                            self.seeds.clone().map(move |seed| Fixture {
+                                board,
+                                order: order.clone(),
+                                seed,
+                            })
+                        })
+                })
+            })
+            .collect()
+    }
+
+    /// Plays one game of the tournament.
+    ///
+    /// The game depends on the fixture and on what the agents of the lineup choose, and on nothing
+    /// else; so two tournaments with the same boards and equal lineups play the same game for the
+    /// same fixture (see [`play`]).
     ///
     /// # Errors
     ///
-    /// If an agent chooses an illegal move (see [`play`]).
-    pub fn run(&self) -> Result<Vec<Matchup>, PlayError<G::Vertex>> {
-        let games = self.boards.iter().enumerate().flat_map(|(b, board)| {
-            self.player_counts.iter().flat_map(move |players| {
-                let k = players.all().count();
-                arrangements(self.lineup.len(), k)
-                    .into_iter()
-                    .flat_map(move |order| {
-                        self.seeds
-                            .clone()
-                            .map(move |seed| (b, board, k, order.clone(), seed))
-                    })
-            })
-        });
-        let matchups = games.into_iter().try_fold(
+    /// If the fixture names a board or an agent that the tournament does not have, or an agent
+    /// chooses an illegal move (see [`play`]).
+    pub fn play(&self, fixture: &Fixture) -> Result<Record<G::Vertex>, PlayError<G::Vertex>> {
+        let board = self
+            .boards
+            .get(fixture.board)
+            .ok_or(PlayError::Inconsistent)?;
+        let seats = fixture
+            .order
+            .iter()
+            .map(|&i| self.lineup.get(i).map(|agent| agent.value))
+            .collect::<Option<Vec<&dyn Agent<G>>>>()
+            .ok_or(PlayError::Inconsistent)?;
+        play(&board.value, &seats, fixture.seed)
+    }
+
+    /// Aggregates the games played by board, number of players and set of agents, in that order.
+    ///
+    /// The result does not depend on the order of the games, so they may be played in any order,
+    /// or in parallel. Games of a board the tournament does not have are left out.
+    pub fn tally<'r, V: 'r>(
+        &self,
+        games: impl IntoIterator<Item = (&'r Fixture, &'r Record<V>)>,
+    ) -> Vec<Matchup> {
+        let matchups = games.into_iter().fold(
             BTreeMap::<(usize, usize, Vec<usize>), Accumulator>::new(),
-            |mut matchups, (b, board, k, order, seed)| {
-                let seats: Vec<&dyn Agent<G>> = order
-                    .iter()
-                    .filter_map(|&i| self.lineup.get(i).map(|agent| agent.value))
-                    .collect();
-                let record = play(&board.value, &seats, seed)?;
-                let mut agents = order.clone();
+            |mut matchups, (fixture, record)| {
+                let mut agents = fixture.order.clone();
                 agents.sort_unstable();
                 matchups
-                    .entry((b, k, agents))
+                    .entry((fixture.board, fixture.order.len(), agents))
                     .or_default()
-                    .record(&order, &record);
-                Ok(matchups)
+                    .record(&fixture.order, record);
+                matchups
             },
-        )?;
-        Ok(matchups
+        );
+        let named = |tallies: &BTreeMap<usize, Tally>| -> Vec<Named<Tally>> {
+            tallies
+                .iter()
+                .filter_map(|(&i, &tally)| {
+                    self.lineup.get(i).map(|agent| Named {
+                        name: agent.name.clone(),
+                        value: tally,
+                    })
+                })
+                .collect()
+        };
+        matchups
             .into_iter()
             .filter_map(|((b, k, _), acc)| {
                 let board = self.boards.get(b)?;
                 Some(Matchup {
                     board: board.name.clone(),
                     players: k,
-                    standings: acc
-                        .tallies
-                        .iter()
-                        .filter_map(|(&i, &tally)| {
-                            self.lineup.get(i).map(|agent| Named {
-                                name: agent.name.clone(),
-                                value: tally,
-                            })
-                        })
-                        .collect(),
+                    standings: named(&acc.tallies),
+                    first_seat: named(&acc.first_seat),
                     games: acc.games,
                     first_player_wins: acc.first_player_wins,
                     moves: acc.moves,
                 })
             })
-            .collect())
+            .collect()
+    }
+
+    /// Plays every game of the tournament in order, and aggregates the results (see
+    /// [`Tournament::tally`]).
+    ///
+    /// # Errors
+    ///
+    /// If an agent chooses an illegal move (see [`play`]).
+    pub fn run(&self) -> Result<Vec<Matchup>, PlayError<G::Vertex>> {
+        let fixtures = self.fixtures();
+        let records = fixtures
+            .iter()
+            .map(|fixture| self.play(fixture))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(self.tally(fixtures.iter().zip(&records)))
     }
 }
 

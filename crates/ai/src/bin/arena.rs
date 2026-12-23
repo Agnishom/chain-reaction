@@ -1,32 +1,103 @@
-//! The match runner: plays a tournament between agents on grids and prints a table of results.
+//! The match runner: plays a tournament between agents on grids and prints its results.
 //!
 //! ```text
-//! arena [--agents random,greedy,search] [--boards 3x3,5x5,9x6] [--players 2,3] [--seeds 16] [--first-seed 0]
+//! arena [--agents random,greedy,search] [--boards 3x3,5x5,9x6] [--players 2,3] [--seeds 16]
+//!       [--first-seed 0] [--threads N] [--format table|csv|markdown]
+//! arena --suite quick|full [--threads N] [--format table|csv|markdown]
 //! ```
 //!
 //! Every option has the default shown; `--agents` defaults to every agent of the roster, and also
-//! takes `search:N`, the search with a budget of `N` nodes per move. Each
-//! seat order of distinct agents plays one game per seed, from `--first-seed` on.
+//! takes `search:N`, the search with a budget of `N` nodes per move. Each seat order of distinct
+//! agents plays one game per seed, from `--first-seed` on, on every board with every number of
+//! players.
+//!
+//! `--suite` runs one of the named benchmark suites instead (see [`SUITES`]): `quick`, for
+//! frequent runs, and `full`. A suite fixes the agents, the boards, the players and the seeds.
+//!
+//! The games are played on `--threads` threads (by default, as many as the machine runs at once).
+//! The results do not depend on the number of threads: a game is a function of its fixture, and
+//! the tally does not depend on the order of the games. The time taken goes to standard error.
 
 use std::fmt;
+use std::num::NonZeroUsize;
 use std::process::ExitCode;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
 
 use chain_reaction_ai::agent::Agent;
-use chain_reaction_ai::arena::{Matchup, Tournament};
+use chain_reaction_ai::arena::{Fixture, Matchup, PlayError, Record, Tournament};
 use chain_reaction_ai::roster::{Named, by_name, roster};
-use chain_reaction_engine::graph::{ConnectedGraph, Grid};
+use chain_reaction_engine::graph::{ConnectedGraph, Graph, Grid};
 use chain_reaction_engine::player::Players;
 
 const USAGE: &str = "usage: arena [--agents random,greedy,search,search:N] [--boards 3x3,5x5,9x6] \
-                     [--players 2,3] [--seeds 16] [--first-seed 0]";
+                     [--players 2,3] [--seeds 16] [--first-seed 0] [--threads N] \
+                     [--format table|csv|markdown]\n       \
+                     arena --suite quick|full [--threads N] [--format table|csv|markdown]";
+
+/// A benchmark suite: a lineup of agents, played in parts, each part on some boards with some
+/// numbers of players, with every seat order, on the seeds `0..seeds`.
+struct Suite {
+    name: &'static str,
+    agents: &'static str,
+    /// The parts, as `(boards, players)` in the syntax of `--boards` and `--players`.
+    parts: &'static [(&'static str, &'static str)],
+    seeds: u64,
+}
+
+/// The agents of the suites: the two baselines, and the search with a small and a medium budget.
+const SUITE_AGENTS: &str = "random,greedy,search:1000,search:10000";
+
+/// The parts of the suites: three sizes of board with two players, and the middle one with three.
+const SUITE_PARTS: &[(&str, &str)] = &[("3x3,5x5,9x6", "2"), ("5x5", "3")];
+
+/// The named benchmark suites. They differ only in their seeds: the quick suite's seeds are the
+/// first of the full suite's, so its games are some of the full suite's games.
+///
+/// The quick suite runs in under a minute in a release build on the owner's laptop
+/// (aarch64-darwin); see `docs/algorithm-results.md`.
+const SUITES: &[Suite] = &[
+    Suite {
+        name: "quick",
+        agents: SUITE_AGENTS,
+        parts: SUITE_PARTS,
+        seeds: 4,
+    },
+    Suite {
+        name: "full",
+        agents: SUITE_AGENTS,
+        parts: SUITE_PARTS,
+        seeds: 64,
+    },
+];
+
+/// Some boards and numbers of players, every board played with every number.
+struct Part {
+    boards: Vec<Named<ConnectedGraph<Grid>>>,
+    player_counts: Vec<Players>,
+}
+
+/// How to print the results.
+#[derive(Clone, Copy)]
+enum Format {
+    /// A table for a terminal.
+    Table,
+    /// Comma-separated values, one row per agent of each matchup.
+    Csv,
+    /// A Markdown table.
+    Markdown,
+}
 
 /// The options of a run, parsed from the command line.
 struct Options {
-    agents: Vec<Named<Box<dyn Agent<Grid>>>>,
-    boards: Vec<Named<ConnectedGraph<Grid>>>,
-    player_counts: Vec<Players>,
+    /// The agents' names, each known to [`by_name`].
+    agents: Vec<String>,
+    parts: Vec<Part>,
     seeds: u64,
     first_seed: u64,
+    threads: NonZeroUsize,
+    format: Format,
 }
 
 /// What the command line asked for.
@@ -45,6 +116,10 @@ enum ArgError {
     NotAGrid(String),
     TooFewPlayers(String),
     TooFewAgents,
+    NoThreads,
+    UnknownFormat(String),
+    UnknownSuite(String),
+    SuiteWith(String),
 }
 
 impl fmt::Display for ArgError {
@@ -55,13 +130,24 @@ impl fmt::Display for ArgError {
             Self::NotANumber(arg) => write!(f, "not a number: {arg}"),
             Self::UnknownAgent(name) => {
                 let known: Vec<String> = roster::<Grid>().into_iter().map(|a| a.name).collect();
-                write!(f, "unknown agent {name} (known: {})", known.join(", "))
+                write!(
+                    f,
+                    "unknown agent {name} (known: {}, search:N)",
+                    known.join(", ")
+                )
             }
             Self::NotAGrid(arg) => {
                 write!(f, "not a grid of at least two cells, as ROWSxCOLS: {arg}")
             }
             Self::TooFewPlayers(arg) => write!(f, "a game needs at least two players: {arg}"),
             Self::TooFewAgents => write!(f, "a tournament needs at least two agents"),
+            Self::NoThreads => write!(f, "--threads needs at least one thread"),
+            Self::UnknownFormat(arg) => write!(f, "unknown format {arg} (table, csv or markdown)"),
+            Self::UnknownSuite(arg) => {
+                let known: Vec<&str> = SUITES.iter().map(|s| s.name).collect();
+                write!(f, "unknown suite {arg} (known: {})", known.join(", "))
+            }
+            Self::SuiteWith(option) => write!(f, "--suite fixes {option}; leave it out"),
         }
     }
 }
@@ -89,18 +175,49 @@ fn players(arg: &str) -> Result<Players, ArgError> {
     Players::new(number(arg)?).map_err(|_| ArgError::TooFewPlayers(arg.to_owned()))
 }
 
+fn agent(name: &str) -> Result<String, ArgError> {
+    by_name::<Grid>(name)
+        .map(|agent| agent.name)
+        .ok_or_else(|| ArgError::UnknownAgent(name.to_owned()))
+}
+
+fn format(arg: &str) -> Result<Format, ArgError> {
+    match arg {
+        "table" => Ok(Format::Table),
+        "csv" => Ok(Format::Csv),
+        "markdown" => Ok(Format::Markdown),
+        _ => Err(ArgError::UnknownFormat(arg.to_owned())),
+    }
+}
+
 fn list<T>(arg: &str, item: impl Fn(&str) -> Result<T, ArgError>) -> Result<Vec<T>, ArgError> {
     arg.split(',').map(item).collect()
 }
 
+fn part(boards: &str, player_counts: &str) -> Result<Part, ArgError> {
+    Ok(Part {
+        boards: list(boards, grid)?,
+        player_counts: list(player_counts, players)?,
+    })
+}
+
+/// The options that a suite fixes.
+const FIXED_BY_SUITE: [&str; 5] = [
+    "--agents",
+    "--boards",
+    "--players",
+    "--seeds",
+    "--first-seed",
+];
+
 fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, ArgError> {
-    let mut options = Options {
-        agents: roster(),
-        boards: list("3x3,5x5,9x6", grid)?,
-        player_counts: list("2,3", players)?,
-        seeds: 16,
-        first_seed: 0,
-    };
+    let mut agents = roster::<Grid>().into_iter().map(|a| a.name).collect();
+    let (mut boards, mut player_counts) = ("3x3,5x5,9x6".to_owned(), "2,3".to_owned());
+    let (mut seeds, mut first_seed) = (16, 0);
+    let mut threads = std::thread::available_parallelism().unwrap_or(NonZeroUsize::MIN);
+    let mut output = Format::Table;
+    let mut suite = None;
+    let mut fixed = None;
     let mut args = args.into_iter();
     while let Some(option) = args.next() {
         if option == "--help" || option == "-h" {
@@ -109,64 +226,390 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, ArgError> {
         let value = args
             .next()
             .ok_or_else(|| ArgError::MissingValue(option.clone()))?;
+        if FIXED_BY_SUITE.contains(&option.as_str()) {
+            fixed = Some(option.clone());
+        }
         match option.as_str() {
-            "--agents" => {
-                options.agents = list(&value, |name| {
-                    by_name(name).ok_or_else(|| ArgError::UnknownAgent(name.to_owned()))
-                })?;
+            "--agents" => agents = list(&value, agent)?,
+            "--boards" => boards = value,
+            "--players" => player_counts = value,
+            "--seeds" => seeds = number(&value)?,
+            "--first-seed" => first_seed = number(&value)?,
+            "--threads" => {
+                threads = NonZeroUsize::new(number(&value)?).ok_or(ArgError::NoThreads)?;
             }
-            "--boards" => options.boards = list(&value, grid)?,
-            "--players" => options.player_counts = list(&value, players)?,
-            "--seeds" => options.seeds = number(&value)?,
-            "--first-seed" => options.first_seed = number(&value)?,
+            "--format" => output = format(&value)?,
+            "--suite" => {
+                suite = Some(
+                    SUITES
+                        .iter()
+                        .find(|s| s.name == value)
+                        .ok_or(ArgError::UnknownSuite(value))?,
+                );
+            }
             _ => return Err(ArgError::UnknownOption(option)),
         }
     }
+    let options = match (suite, fixed) {
+        (Some(_), Some(option)) => return Err(ArgError::SuiteWith(option)),
+        (Some(suite), None) => Options {
+            agents: list(suite.agents, agent)?,
+            parts: suite
+                .parts
+                .iter()
+                .map(|&(boards, player_counts)| part(boards, player_counts))
+                .collect::<Result<_, _>>()?,
+            seeds: suite.seeds,
+            first_seed: 0,
+            threads,
+            format: output,
+        },
+        (None, _) => Options {
+            agents,
+            parts: vec![part(&boards, &player_counts)?],
+            seeds,
+            first_seed,
+            threads,
+            format: output,
+        },
+    };
     if options.agents.len() < 2 {
         return Err(ArgError::TooFewAgents);
     }
     Ok(Command::Run(options))
 }
 
-/// The results as a table: one row per agent of each matchup, with the matchup's own columns on
-/// its first row.
-fn table(matchups: &[Matchup]) -> String {
-    let header = format!(
-        "{:<7} {:>7}  {:<10} {:>6} {:>6} {:>6} {:>6} {:>7}  {:>9} {:>8}",
-        "board",
-        "players",
-        "agent",
-        "games",
-        "wins",
-        "draws",
-        "losses",
-        "win%",
-        "1st win%",
-        "moves"
-    );
-    let rows = matchups.iter().flat_map(|m| {
-        m.standings.iter().enumerate().map(move |(i, s)| {
-            let t = s.value;
-            let win_rate = 100.0 * f64::from(t.wins) / f64::from(m.games);
-            let (board, players, first, length) = if i == 0 {
-                (
-                    m.board.clone(),
-                    m.players.to_string(),
-                    format!("{:.1}%", 100.0 * m.first_player_win_rate()),
-                    format!("{:.1}", m.mean_length()),
-                )
-            } else {
-                (String::new(), String::new(), String::new(), String::new())
-            };
-            format!(
-                "{board:<7} {players:>7}  {:<10} {:>6} {:>6} {:>6} {:>6} {:>6.1}%  {first:>9} {length:>8}",
-                s.name, m.games, t.wins, t.draws, t.losses, win_rate
-            )
+type Vertex = <Grid as Graph>::Vertex;
+
+/// Why a run could not be completed.
+#[derive(Debug)]
+enum RunError {
+    /// A game could not be played.
+    Play(PlayError<Vertex>),
+    /// An agent's name, already checked, was not known after all.
+    UnknownAgent(String),
+    /// A thread playing games panicked.
+    Thread,
+}
+
+impl fmt::Display for RunError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Play(error) => write!(f, "a game could not be played: {error:?}"),
+            Self::UnknownAgent(name) => write!(f, "unknown agent {name}"),
+            Self::Thread => write!(f, "a thread playing games failed"),
+        }
+    }
+}
+
+/// Agents, each under its name.
+type Agents = Vec<Named<Box<dyn Agent<Grid>>>>;
+
+/// The agents of the given names, each built afresh.
+fn lineup(names: &[String]) -> Result<Agents, RunError> {
+    names
+        .iter()
+        .map(|name| by_name(name).ok_or_else(|| RunError::UnknownAgent(name.clone())))
+        .collect()
+}
+
+/// Lends the agents as the tournament takes them.
+fn borrowed(agents: &Agents) -> Vec<Named<&dyn Agent<Grid>>> {
+    agents
+        .iter()
+        .map(|agent| Named {
+            name: agent.name.clone(),
+            value: agent.value.as_ref(),
         })
+        .collect()
+}
+
+/// A game played: its index in the list of games, and its record.
+type Played = (usize, Result<Record<Vertex>, PlayError<Vertex>>);
+
+/// The tournament of one part, with the given agents and seeds.
+fn tournament<'a>(
+    part: &'a Part,
+    lineup: &'a [Named<&'a dyn Agent<Grid>>],
+    seeds: &std::ops::Range<u64>,
+) -> Tournament<'a, Grid> {
+    Tournament {
+        boards: &part.boards,
+        player_counts: &part.player_counts,
+        lineup,
+        seeds: seeds.clone(),
+    }
+}
+
+/// Plays every game of every part on `threads` threads, and tallies each part: the matchups of
+/// every part, in order.
+///
+/// Each thread builds its own agents from their names, and takes the next game not yet taken.
+/// The results do not depend on which thread plays which game, nor in what order.
+fn run(options: &Options) -> Result<(Vec<Matchup>, usize), RunError> {
+    let seeds = options.first_seed..options.first_seed.saturating_add(options.seeds);
+    let agents = lineup(&options.agents)?;
+    let own = borrowed(&agents);
+    let games: Vec<(usize, Fixture)> = options
+        .parts
+        .iter()
+        .enumerate()
+        .flat_map(|(p, part)| {
+            tournament(part, &own, &seeds)
+                .fixtures()
+                .into_iter()
+                .map(move |fixture| (p, fixture))
+        })
+        .collect();
+    let next = AtomicUsize::new(0);
+    let played: Mutex<Vec<Played>> = Mutex::new(Vec::with_capacity(games.len()));
+    let worker = || -> Result<(), RunError> {
+        let agents = lineup(&options.agents)?;
+        let lineup = borrowed(&agents);
+        loop {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            let Some((p, fixture)) = games.get(i) else {
+                return Ok(());
+            };
+            let record = options
+                .parts
+                .get(*p)
+                .map_or(Err(PlayError::Inconsistent), |part| {
+                    tournament(part, &lineup, &seeds).play(fixture)
+                });
+            played
+                .lock()
+                .map_err(|_| RunError::Thread)?
+                .push((i, record));
+        }
+    };
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..options.threads.get())
+            .map(|_| scope.spawn(worker))
+            .collect();
+        handles
+            .into_iter()
+            .try_for_each(|handle| handle.join().map_err(|_| RunError::Thread)?)
+    })?;
+    let mut played = played.into_inner().map_err(|_| RunError::Thread)?;
+    played.sort_unstable_by_key(|(i, _)| *i);
+    let records = played
+        .into_iter()
+        .map(|(_, record)| record.map_err(RunError::Play))
+        .collect::<Result<Vec<_>, _>>()?;
+    if records.len() != games.len() {
+        return Err(RunError::Thread);
+    }
+    let matchups = options
+        .parts
+        .iter()
+        .enumerate()
+        .flat_map(|(p, part)| {
+            let part_games = games
+                .iter()
+                .zip(&records)
+                .filter(move |((q, _), _)| *q == p)
+                .map(|((_, fixture), record)| (fixture, record));
+            tournament(part, &own, &seeds).tally(part_games)
+        })
+        .collect();
+    Ok((matchups, games.len()))
+}
+
+/// The 95% Wilson score interval of a proportion of `successes` out of `trials`, as fractions.
+fn wilson(successes: u32, trials: u32) -> (f64, f64) {
+    const Z: f64 = 1.96;
+    let n = f64::from(trials);
+    if trials == 0 {
+        return (0.0, 1.0);
+    }
+    let p = f64::from(successes) / n;
+    let z2 = Z * Z;
+    let centre = (p + z2 / (2.0 * n)) / (1.0 + z2 / n);
+    let half = Z * (p * (1.0 - p) / n + z2 / (4.0 * n * n)).sqrt() / (1.0 + z2 / n);
+    ((centre - half).max(0.0), (centre + half).min(1.0))
+}
+
+fn percent(fraction: f64) -> String {
+    format!("{:.1}", 100.0 * fraction)
+}
+
+/// One agent's row of a matchup, as the cells of the table.
+struct Row {
+    board: String,
+    players: String,
+    agent: String,
+    games: String,
+    wins: String,
+    draws: String,
+    losses: String,
+    win_rate: String,
+    interval: String,
+    first_seat: String,
+    first_player: String,
+    moves: String,
+}
+
+const HEADER: [&str; 12] = [
+    "board",
+    "players",
+    "agent",
+    "games",
+    "wins",
+    "draws",
+    "losses",
+    "win%",
+    "95% interval",
+    "wins moving 1st",
+    "1st player win%",
+    "mean moves",
+];
+
+/// The rows of the matchups: one per agent of each matchup, with the matchup's own columns on its
+/// first row only.
+fn rows(matchups: &[Matchup]) -> Vec<Row> {
+    matchups
+        .iter()
+        .flat_map(|m| {
+            m.standings
+                .iter()
+                .zip(&m.first_seat)
+                .enumerate()
+                .map(move |(i, (s, first))| {
+                    let t = s.value;
+                    let (low, high) = wilson(t.wins, m.games);
+                    let first_games = m.games / u32::try_from(m.players).unwrap_or(u32::MAX);
+                    let shared = |cell: String| if i == 0 { cell } else { String::new() };
+                    Row {
+                        board: shared(m.board.clone()),
+                        players: shared(m.players.to_string()),
+                        agent: s.name.clone(),
+                        games: m.games.to_string(),
+                        wins: t.wins.to_string(),
+                        draws: t.draws.to_string(),
+                        losses: t.losses.to_string(),
+                        win_rate: percent(f64::from(t.wins) / f64::from(m.games)),
+                        interval: format!("{}–{}", percent(low), percent(high)),
+                        first_seat: format!("{}/{first_games}", first.value.wins),
+                        first_player: shared(percent(m.first_player_win_rate())),
+                        moves: shared(format!("{:.1}", m.mean_length())),
+                    }
+                })
+        })
+        .collect()
+}
+
+impl Row {
+    fn cells(&self) -> [&str; 12] {
+        [
+            &self.board,
+            &self.players,
+            &self.agent,
+            &self.games,
+            &self.wins,
+            &self.draws,
+            &self.losses,
+            &self.win_rate,
+            &self.interval,
+            &self.first_seat,
+            &self.first_player,
+            &self.moves,
+        ]
+    }
+}
+
+/// The results as a table for a terminal, the columns padded to their widest cell.
+fn table(matchups: &[Matchup]) -> String {
+    let rows = rows(matchups);
+    let widths = rows
+        .iter()
+        .fold(HEADER.map(|h| h.chars().count()), |w, row| {
+            let cells = row.cells();
+            std::array::from_fn(|c| {
+                let width = cells.get(c).map_or(0, |cell| cell.chars().count());
+                w.get(c).map_or(width, |&w| w.max(width))
+            })
+        });
+    let line = |cells: [&str; 12]| {
+        cells
+            .iter()
+            .zip(widths)
+            .enumerate()
+            .map(|(c, (cell, width))| {
+                let pad = " ".repeat(width.saturating_sub(cell.chars().count()));
+                // The board and the agent are words, aligned left; the rest are numbers.
+                if c == 0 || c == 2 {
+                    format!("{cell}{pad}")
+                } else {
+                    format!("{pad}{cell}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("  ")
+            .trim_end()
+            .to_owned()
+    };
+    std::iter::once(line(HEADER))
+        .chain(rows.iter().map(|row| line(row.cells())))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The results as a Markdown table.
+fn markdown(matchups: &[Matchup]) -> String {
+    let line = |cells: [&str; 12]| format!("| {} |", cells.join(" | "));
+    let rule = format!(
+        "|{}|",
+        HEADER
+            .iter()
+            .enumerate()
+            .map(|(c, _)| if c == 0 || c == 2 { ":--" } else { "--:" })
+            .collect::<Vec<_>>()
+            .join("|")
+    );
+    [line(HEADER), rule]
+        .into_iter()
+        .chain(rows(matchups).iter().map(|row| line(row.cells())))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The results as comma-separated values: one row per agent of each matchup, every column filled.
+/// No cell holds a comma or a quote.
+fn csv(matchups: &[Matchup]) -> String {
+    let header = "board,players,matchup,agent,games,wins,draws,losses,\
+                  first_seat_games,first_seat_wins,first_player_wins,moves";
+    let rows = matchups.iter().flat_map(|m| {
+        let matchup = m
+            .standings
+            .iter()
+            .map(|s| s.name.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        m.standings
+            .iter()
+            .zip(&m.first_seat)
+            .map(move |(s, first)| {
+                let t = s.value;
+                let f = first.value;
+                format!(
+                    "{},{},{matchup},{},{},{},{},{},{},{},{},{}",
+                    m.board,
+                    m.players,
+                    s.name,
+                    m.games,
+                    t.wins,
+                    t.draws,
+                    t.losses,
+                    f.wins + f.draws + f.losses,
+                    f.wins,
+                    m.first_player_wins,
+                    m.moves
+                )
+            })
     });
-    std::iter::once(header)
+    std::iter::once(header.to_owned())
         .chain(rows)
-        .map(|row| row.trim_end().to_owned())
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -178,27 +621,24 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(Command::Run(options)) => {
-            let lineup: Vec<Named<&dyn Agent<Grid>>> = options
-                .agents
-                .iter()
-                .map(|agent| Named {
-                    name: agent.name.clone(),
-                    value: agent.value.as_ref(),
-                })
-                .collect();
-            let tournament = Tournament {
-                boards: &options.boards,
-                player_counts: &options.player_counts,
-                lineup: &lineup,
-                seeds: options.first_seed..options.first_seed.saturating_add(options.seeds),
-            };
-            match tournament.run() {
-                Ok(matchups) => {
-                    println!("{}", table(&matchups));
+            let start = Instant::now();
+            match run(&options) {
+                Ok((matchups, games)) => {
+                    let output = match options.format {
+                        Format::Table => table(&matchups),
+                        Format::Csv => csv(&matchups),
+                        Format::Markdown => markdown(&matchups),
+                    };
+                    println!("{output}");
+                    eprintln!(
+                        "{games} games in {:.1}s on {} threads",
+                        start.elapsed().as_secs_f64(),
+                        options.threads
+                    );
                     ExitCode::SUCCESS
                 }
                 Err(error) => {
-                    eprintln!("the tournament failed: {error:?}");
+                    eprintln!("the tournament failed: {error}");
                     ExitCode::FAILURE
                 }
             }
@@ -207,5 +647,35 @@ fn main() -> ExitCode {
             eprintln!("{error}\n{USAGE}");
             ExitCode::from(2)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Command, SUITES, parse, run};
+
+    /// Every suite names known agents and valid boards and numbers of players.
+    #[test]
+    fn every_suite_parses() {
+        for suite in SUITES {
+            let args = ["--suite", suite.name].map(str::to_owned);
+            assert!(matches!(parse(args), Ok(Command::Run(_))), "{}", suite.name);
+        }
+    }
+
+    /// The results of a run do not depend on the number of threads that play its games.
+    #[test]
+    fn threads_do_not_change_the_results() {
+        let results = [1, 2, 5].map(|threads| {
+            let args = format!(
+                "--agents random,greedy,search:16 --boards 2x3,3x3 --players 2,3 --seeds 3 --threads {threads}"
+            );
+            let Ok(Command::Run(options)) = parse(args.split(' ').map(str::to_owned)) else {
+                panic!("the options parse");
+            };
+            run(&options).unwrap()
+        });
+        assert_eq!(results[0], results[1]);
+        assert_eq!(results[0], results[2]);
     }
 }

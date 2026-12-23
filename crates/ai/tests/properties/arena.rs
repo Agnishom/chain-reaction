@@ -80,7 +80,55 @@ proptest! {
             let wins: u32 = m.standings.iter().map(|s| s.value.wins).sum();
             prop_assert_eq!(wins + m.standings[0].value.draws, games);
             prop_assert!(m.first_player_wins <= wins);
+            // Every agent moves first in one game of `k`, and the games won by whoever moved
+            // first are the first movers' wins.
+            prop_assert_eq!(m.first_seat.len(), m.players);
+            for (s, first) in m.standings.iter().zip(&m.first_seat) {
+                prop_assert_eq!(&s.name, &first.name);
+                let f = first.value;
+                prop_assert_eq!(f.wins + f.draws + f.losses, games / u32::try_from(m.players).unwrap());
+                prop_assert!(f.wins <= s.value.wins && f.losses <= s.value.losses);
+            }
+            let first_wins: u32 = m.first_seat.iter().map(|f| f.value.wins).sum();
+            prop_assert_eq!(first_wins, m.first_player_wins);
         }
+    }
+
+    /// The tally of a tournament does not depend on the order in which its games were played: the
+    /// games played in any order tally to what the tournament gives when it plays them in order.
+    /// So games may be played in parallel.
+    #[test]
+    fn a_tally_does_not_depend_on_the_order_of_the_games(
+        board in grids(3),
+        counts in subsequence(vec![2u8, 3], 1..=2),
+        seeds in 1u64..4,
+        swaps in vec((any::<Index>(), any::<Index>()), 0..32),
+    ) {
+        let agents = quick_agents();
+        let lineup: Vec<Named<&dyn Agent<Grid>>> = agents
+            .iter()
+            .map(|a| Named { name: a.name.clone(), value: a.value.as_ref() })
+            .collect();
+        let boards = [Named { name: "board".to_owned(), value: board }];
+        let player_counts: Vec<Players> =
+            counts.iter().map(|&k| Players::new(k).unwrap()).collect();
+        let tournament = Tournament {
+            boards: &boards,
+            player_counts: &player_counts,
+            lineup: &lineup,
+            seeds: 0..seeds,
+        };
+        let fixtures = tournament.fixtures();
+        let mut games: Vec<_> = fixtures
+            .iter()
+            .map(|fixture| (fixture, tournament.play(fixture).unwrap()))
+            .collect();
+        for (i, j) in swaps {
+            let n = games.len();
+            games.swap(i.index(n), j.index(n));
+        }
+        let tally = tournament.tally(games.iter().map(|(fixture, record)| (*fixture, record)));
+        prop_assert_eq!(tally, tournament.run().unwrap());
     }
 }
 
