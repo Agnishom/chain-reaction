@@ -15,3 +15,8 @@ workspace = true
 [dependencies]
 chain-reaction-engine.workspace = true
 wasm-bindgen.workspace = true
+serde.workspace = true
+tsify.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

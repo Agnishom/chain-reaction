@@ -1,0 +1,65 @@
+// The engine, for the UI: the only module that imports the generated WebAssembly bindings
+// [ref:wasm-output], whose types are generated from the interface's Rust types
+// [ref:wasm-interface-types]. The rest of the UI imports the types from here.
+
+import initWasm, { Game, defaultSetup, setupLimits } from "./wasm/chain_reaction_wasm.js";
+import { IDENTITIES } from "./players";
+import { parseSetup } from "./setup";
+
+export type {
+  Bounds,
+  CellView,
+  Content,
+  End,
+  GameView,
+  MoveError,
+  MoveReport,
+  Outcome,
+  PlayResult,
+  Player,
+  PlayerView,
+  RestartResult,
+  Settling,
+  Setup,
+  SetupError,
+  SetupLimits,
+  Snapshot,
+  Status,
+  Vertex,
+  Wave,
+} from "./wasm/chain_reaction_wasm.js";
+
+/** What the UI uses of a game: the engine's game, or a fake one in tests. */
+export type GameHandle = Pick<Game, "view" | "play" | "restart" | "setup">;
+
+/** The engine, loaded, with a game started. */
+export interface Engine {
+  /** The game, started with the setup in the page's URL. */
+  readonly game: GameHandle;
+  /** The setups the game offers. */
+  readonly limits: ReturnType<typeof setupLimits>;
+}
+
+/**
+ * Loads the engine and starts a game with the setup in the URL query `query`, which is parsed
+ * here, once.
+ */
+export async function loadEngine(query: string): Promise<Engine> {
+  await initWasm();
+  const limits = setupLimits();
+  if (limits.players.max > IDENTITIES.length) {
+    throw new Error(
+      `the engine allows ${String(limits.players.max)} players, but only ${String(IDENTITIES.length)} have an identity`,
+    );
+  }
+  const game = new Game();
+  const result = game.restart(parseSetup(query, defaultSetup(), limits));
+  switch (result.kind) {
+    case "started":
+      break;
+    case "rejected":
+      // The engine has the last word on setups; the game with the default setup goes on.
+      break;
+  }
+  return { game, limits };
+}

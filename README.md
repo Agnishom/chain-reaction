@@ -29,7 +29,8 @@ nix run .#devlog-index       # regenerate devlog/index.md and plan.md after edit
 
 cargo test --workspace       # Rust tests
 (cd web && npm run wasm)     # build the engine for the browser
-(cd web && npm run dev)      # web UI with hot reload
+(cd web && npm run dev)      # web UI with hot reload (builds the engine first)
+(cd web && npm test)         # web UI unit and property tests (vitest, fast-check)
 (cd theory && lake exe cache get)  # fetch Mathlib and its prebuilt oleans (once)
 (cd theory && lake build)    # check the theory
 ```

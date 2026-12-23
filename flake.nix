@@ -232,6 +232,15 @@
               installPhase = "touch $out";
             };
 
+            # The web UI's unit and property tests (vitest, fast-check).
+            web-test = webDerivation "web-test" {
+              buildPhase = ''
+                runHook preBuild
+                npm test
+              '';
+              installPhase = "touch $out";
+            };
+
             # Builds the Lean theory; `#guard`s, examples and theorems are checked as it compiles.
             theory = pkgs.stdenv.mkDerivation {
               name = "chain-reaction-theory";

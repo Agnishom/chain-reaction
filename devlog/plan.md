@@ -8,36 +8,36 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 
 In the owner's order of priority, from `queue.toml`.
 
-1. [Implement the rules in the engine](#engine-rules) (task, active)
-2. [Board view in the web UI](#board-ui) (task, waiting for [Implement the rules in the engine](#engine-rules))
-3. [Play with others on one computer](#play-hotseat) (feature, waiting for [Implement the rules in the engine](#engine-rules), [Board view in the web UI](#board-ui))
-4. [Which end rule is most natural?](#compare-end-rules) (question, waiting for [Random and greedy players, and a match runner](#algorithm-baselines))
+1. [Random and greedy players, and a match runner](#algorithm-baselines) (task, open)
+2. [Which end rule is most natural?](#compare-end-rules) (question, waiting for [Random and greedy players, and a match runner](#algorithm-baselines))
 
 ## Waiting for the owner
 
-None.
+1. [Does hot-seat play look and feel right?](#hotseat-review) (question, open)
 
 ```mermaid
 flowchart LR
   algorithm_baselines["Random and greedy players, and a match runner"]:::open
-  board_ui["Board view in the web UI"]:::active
+  board_ui["Board view in the web UI"]:::done
   ci["Continuous integration?"]:::open
   cite_literature["Cite the literature in the theory"]:::open
   commit_checklists["Enforce the commit checklists"]:::open
   compare_end_rules["Which end rule is most natural?"]:::open
   counterexamples_rules["Counterexamples to the old loop rule and to the early end"]:::done
   editor_setup["Editor setup for Lean"]:::open
-  engine_rules["Implement the rules in the engine"]:::active
+  engine_rules["Implement the rules in the engine"]:::done
   explainers["Interactive pages explaining what we find"]:::open
+  fires_at_most_n_minus_2["Does a finite stabilization of a move leave two vertices unfired?"]:::open
   firing_bound["How many firings before a stabilization ends?"]:::open
   firing_order["Does the order of firing matter?"]:::done
+  hotseat_review["Does hot-seat play look and feel right?"]:::open
   iroh_relays["Which relays for iroh in the browser?"]:::done
   lean_graphs["Base the theory's graphs on Mathlib"]:::done
   lean_rules["Define the rules in Lean"]:::done
   literature_survey["What theory is known about the game?"]:::done
   mathlib["Package Mathlib for the Nix build"]:::done
   network_protocol["Design the network protocol"]:::open
-  play_hotseat["Play with others on one computer"]:::active
+  play_hotseat["Play with others on one computer"]:::done
   play_online["Play with others over the network"]:::open
   play_vs_algorithm["Play against the algorithm"]:::open
   theory_vs_engine["How to test the Lean rules against the engine?"]:::open
@@ -57,6 +57,7 @@ flowchart LR
   algorithm_baselines --> compare_end_rules
   lean_rules --> counterexamples_rules
   board_ui --> explainers
+  play_hotseat --> hotseat_review
   mathlib --> lean_graphs
   lean_graphs --> lean_rules
   engine_rules --> network_protocol
@@ -67,6 +68,7 @@ flowchart LR
   iroh_relays --> play_online
   play_hotseat --> play_vs_algorithm
   algorithm_baselines --> play_vs_algorithm
+  engine_rules --> theory_vs_engine
   lean_rules --> thm_endless_test
   thm_infinite_fires_all --> thm_endless_test
   lean_rules --> thm_infinite_fires_all
@@ -85,17 +87,20 @@ flowchart LR
 
 ## Active
 
-- [Board view in the web UI](#board-ui) (task), waiting for [Implement the rules in the engine](#engine-rules)
-- [Implement the rules in the engine](#engine-rules) (task)
-- [Play with others on one computer](#play-hotseat) (feature), waiting for [Implement the rules in the engine](#engine-rules), [Board view in the web UI](#board-ui)
+None.
 
 ## Ready to start
 
+- [Random and greedy players, and a match runner](#algorithm-baselines) (task)
 - [Continuous integration?](#ci) (question)
 - [Cite the literature in the theory](#cite-literature) (task)
 - [Enforce the commit checklists](#commit-checklists) (task)
 - [Editor setup for Lean](#editor-setup) (task)
+- [Interactive pages explaining what we find](#explainers) (feature)
+- [Does a finite stabilization of a move leave two vertices unfired?](#fires-at-most-n-minus-2) (question)
 - [How many firings before a stabilization ends?](#firing-bound) (question)
+- [Does hot-seat play look and feel right?](#hotseat-review) (question)
+- [Design the network protocol](#network-protocol) (task)
 - [How to test the Lean rules against the engine?](#theory-vs-engine) (question)
 - [Some player can always place](#thm-someone-can-place) (theorem)
 - [A TypeScript section in the preamble?](#typescript-guidelines) (question)
@@ -103,12 +108,9 @@ flowchart LR
 
 ## Blocked
 
-- [Random and greedy players, and a match runner](#algorithm-baselines) (task), waiting for [Implement the rules in the engine](#engine-rules)
 - [Which end rule is most natural?](#compare-end-rules) (question), waiting for [Random and greedy players, and a match runner](#algorithm-baselines)
-- [Interactive pages explaining what we find](#explainers) (feature), waiting for [Board view in the web UI](#board-ui)
-- [Design the network protocol](#network-protocol) (task), waiting for [Implement the rules in the engine](#engine-rules)
-- [Play with others over the network](#play-online) (feature), waiting for [Play with others on one computer](#play-hotseat), [Design the network protocol](#network-protocol)
-- [Play against the algorithm](#play-vs-algorithm) (feature), waiting for [Play with others on one computer](#play-hotseat), [Random and greedy players, and a match runner](#algorithm-baselines)
+- [Play with others over the network](#play-online) (feature), waiting for [Design the network protocol](#network-protocol)
+- [Play against the algorithm](#play-vs-algorithm) (feature), waiting for [Random and greedy players, and a match runner](#algorithm-baselines)
 - [There are no draws](#thm-no-draws) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
 - [On a tree, every game lasts n − 1 moves](#thm-trees) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
 
@@ -126,10 +128,10 @@ flowchart LR
 
 **Board view in the web UI**
 
-- task · active · [note](items/board-ui.md)
+- task · done · [note](items/board-ui.md)
 - Depends on: [Implement the rules in the engine](#engine-rules)
 - Needed by: [Interactive pages explaining what we find](#explainers), [Play with others on one computer](#play-hotseat)
-- Log: [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
+- Log: [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md), [Hot-seat play: the engine's rules, the WebAssembly interface and the board UI](entries/2026-12-23-hotseat-slice.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 
 ### ci
 
@@ -184,9 +186,9 @@ flowchart LR
 
 **Implement the rules in the engine**
 
-- task · active · [note](items/engine-rules.md)
-- Needed by: [Random and greedy players, and a match runner](#algorithm-baselines), [Board view in the web UI](#board-ui), [End decided games early in the engine](#engine-early-end), [Design the network protocol](#network-protocol), [Play with others on one computer](#play-hotseat)
-- Log: [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md), [The plan as a dependency graph](entries/2026-12-23-plan-graph.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
+- task · done · [note](items/engine-rules.md)
+- Needed by: [Random and greedy players, and a match runner](#algorithm-baselines), [Board view in the web UI](#board-ui), [End decided games early in the engine](#engine-early-end), [Design the network protocol](#network-protocol), [Play with others on one computer](#play-hotseat), [How to test the Lean rules against the engine?](#theory-vs-engine)
+- Log: [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md), [The plan as a dependency graph](entries/2026-12-23-plan-graph.md), [Hot-seat play: the engine's rules, the WebAssembly interface and the board UI](entries/2026-12-23-hotseat-slice.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 
 ### explainers
 
@@ -194,6 +196,13 @@ flowchart LR
 
 - feature · open · [note](items/explainers.md)
 - Depends on: [Board view in the web UI](#board-ui)
+
+### fires-at-most-n-minus-2
+
+**Does a finite stabilization of a move leave two vertices unfired?**
+
+- question · open · [note](items/fires-at-most-n-minus-2.md)
+- Log: [Hot-seat play: the engine's rules, the WebAssembly interface and the board UI](entries/2026-12-23-hotseat-slice.md)
 
 ### firing-bound
 
@@ -208,6 +217,14 @@ flowchart LR
 
 - question · done · [note](items/firing-order.md)
 - Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
+
+### hotseat-review
+
+**Does hot-seat play look and feel right?**
+
+- question · open · [note](items/hotseat-review.md)
+- Depends on: [Play with others on one computer](#play-hotseat)
+- Log: [Hot-seat play: the engine's rules, the WebAssembly interface and the board UI](entries/2026-12-23-hotseat-slice.md)
 
 ### iroh-relays
 
@@ -262,10 +279,10 @@ flowchart LR
 
 **Play with others on one computer**
 
-- feature · active · [note](items/play-hotseat.md)
+- feature · done · [note](items/play-hotseat.md)
 - Depends on: [Implement the rules in the engine](#engine-rules), [Board view in the web UI](#board-ui)
-- Needed by: [Play with others over the network](#play-online), [Play against the algorithm](#play-vs-algorithm)
-- Log: [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
+- Needed by: [Does hot-seat play look and feel right?](#hotseat-review), [Play with others over the network](#play-online), [Play against the algorithm](#play-vs-algorithm)
+- Log: [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md), [Hot-seat play: the engine's rules, the WebAssembly interface and the board UI](entries/2026-12-23-hotseat-slice.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 
 ### play-online
 
@@ -286,6 +303,8 @@ flowchart LR
 **How to test the Lean rules against the engine?**
 
 - question · open · [note](items/theory-vs-engine.md)
+- Depends on: [Implement the rules in the engine](#engine-rules)
+- Log: [Hot-seat play: the engine's rules, the WebAssembly interface and the board UI](entries/2026-12-23-hotseat-slice.md)
 
 ### thm-early-end
 

@@ -14,6 +14,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-23 [Literature survey: what is known about the game](entries/2026-12-23-literature-survey.md) · [theory](#theory) [literature](#literature)
 - 2026-12-23 [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md) · [theory](#theory) [lean](#lean)
 - 2026-12-23 [Public iroh relays](entries/2026-12-23-iroh-relays.md) · [network](#network) [decisions](#decisions)
+- 2026-12-23 [Hot-seat play: the engine's rules, the WebAssembly interface and the board UI](entries/2026-12-23-hotseat-slice.md) · [engine](#engine) [web](#web) [testing](#testing)
 - 2026-12-23 [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md) · [rules](#rules) [decisions](#decisions) [theory](#theory) [web](#web)
 
 ## Tags
@@ -31,6 +32,10 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 - 2026-12-23 [The owner's queue, and tracking parallel threads](entries/2026-12-23-queue-and-threads.md)
 - 2026-12-23 [The plan as a dependency graph](entries/2026-12-23-plan-graph.md)
+
+### engine
+
+- 2026-12-23 [Hot-seat play: the engine's rules, the WebAssembly interface and the board UI](entries/2026-12-23-hotseat-slice.md)
 
 ### lean
 
@@ -62,6 +67,10 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 - 2026-12-23 [Project setup](entries/2026-12-23-project-setup.md)
 
+### testing
+
+- 2026-12-23 [Hot-seat play: the engine's rules, the WebAssembly interface and the board UI](entries/2026-12-23-hotseat-slice.md)
+
 ### theory
 
 - 2026-12-23 [First decisions on the rules](entries/2026-12-23-rules-decisions.md)
@@ -72,4 +81,5 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### web
 
+- 2026-12-23 [Hot-seat play: the engine's rules, the WebAssembly interface and the board UI](entries/2026-12-23-hotseat-slice.md)
 - 2026-12-23 [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)

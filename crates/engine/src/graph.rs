@@ -2,6 +2,12 @@
 //!
 //! A vertex is unstable once it holds at least as many chips as it has neighbours: the degree of a
 //! vertex is its threshold. See `docs/glossary.md` for the terminology.
+//!
+//! The rules need a connected graph with at least two vertices. [`ConnectedGraph`] establishes
+//! this once, when the graph is built, so that nothing else checks it again.
+
+use std::collections::BTreeSet;
+use std::fmt::Debug;
 
 /// A finite, undirected graph without self-loops.
 ///
@@ -9,20 +15,33 @@
 ///
 /// - *symmetry:* `u` is a neighbour of `v` if and only if `v` is a neighbour of `u`;
 /// - *irreflexivity:* no vertex is its own neighbour;
-/// - *closure:* every neighbour of a vertex is itself among [`Graph::vertices`].
+/// - *closure:* every neighbour of a vertex is itself among [`Graph::vertices`];
+/// - *no repeats:* [`Graph::vertices`] and [`Graph::neighbours`] list each vertex once;
+/// - *containment:* [`Graph::contains`]`(v)` holds exactly when `v` is among
+///   [`Graph::vertices`];
+/// - *degree:* [`Graph::degree`]`(v)` is the number of neighbours of `v`.
+///
+/// A value of type `Vertex` need not be a vertex of a given graph (a cell of a large grid is not
+/// a cell of a small one); [`Graph::contains`] tells.
 pub trait Graph {
-    /// The type of vertices.
-    type Vertex: Copy + Eq;
+    /// The type of vertices. The order is used for determinism only (sets and maps of vertices
+    /// are traversed in it); the rules do not depend on it.
+    type Vertex: Copy + Ord + Debug;
 
     /// Every vertex of the graph, each exactly once.
     fn vertices(&self) -> impl Iterator<Item = Self::Vertex>;
 
-    /// The neighbours of a vertex, each exactly once.
+    /// The neighbours of a vertex, each exactly once. Meaningful only for a vertex of the graph.
     fn neighbours(&self, v: Self::Vertex) -> impl Iterator<Item = Self::Vertex>;
 
     /// The degree of a vertex: its number of neighbours, which is also its threshold.
     fn degree(&self, v: Self::Vertex) -> usize {
         self.neighbours(v).count()
+    }
+
+    /// Whether `v` is a vertex of this graph.
+    fn contains(&self, v: Self::Vertex) -> bool {
+        self.vertices().any(|u| u == v)
     }
 }
 
@@ -34,8 +53,8 @@ pub struct Grid {
     cols: usize,
 }
 
-/// A cell of a particular [`Grid`]. Only [`Grid::cell`] creates one, so it is always in bounds
-/// for the grid that made it.
+/// A cell of a particular [`Grid`]. Only [`Grid::cell`] creates one, so it is in bounds for the
+/// grid that made it; [`Graph::contains`] tells whether it is in bounds for another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Cell {
     row: usize,
@@ -117,6 +136,8 @@ impl Grid {
 impl Graph for Grid {
     type Vertex = Cell;
 
+    /// The cells in row-major order: the first row from left to right, then the second, and so
+    /// on.
     fn vertices(&self) -> impl Iterator<Item = Cell> {
         let cols = self.cols;
         (0..self.rows).flat_map(move |row| (0..cols).map(move |col| Cell { row, col }))
@@ -128,42 +149,171 @@ impl Graph for Grid {
             .into_iter()
             .filter_map(move |direction| grid.step(cell, direction))
     }
+
+    fn contains(&self, cell: Cell) -> bool {
+        self.cell(cell.row, cell.col).is_some()
+    }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{Graph, Grid};
-    use proptest::prelude::*;
+/// A vertex of an [`AdjacencyGraph`]: one of `0, 1, …, n − 1`. Only [`AdjacencyGraph::node`]
+/// creates one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Node(usize);
 
-    /// Checks the laws of [`Graph`] on one graph.
-    fn graph_laws<G: Graph>(g: &G) -> Result<(), TestCaseError> {
-        let vertices: Vec<G::Vertex> = g.vertices().collect();
-        for &v in &vertices {
-            for u in g.neighbours(v) {
-                prop_assert!(u != v, "a vertex is its own neighbour");
-                prop_assert!(vertices.contains(&u), "a neighbour is not a vertex");
-                prop_assert!(
-                    g.neighbours(u).any(|w| w == v),
-                    "adjacency is not symmetric"
-                );
-            }
-        }
-        Ok(())
+impl Node {
+    /// The node's index, between 0 and the number of vertices of its graph, exclusive.
+    #[must_use]
+    pub fn index(self) -> usize {
+        self.0
+    }
+}
+
+/// An arbitrary graph on the vertices `0, 1, …, n − 1`, given by its edges.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AdjacencyGraph {
+    /// The neighbours of each vertex, by index.
+    neighbours: Vec<BTreeSet<Node>>,
+}
+
+/// Why a list of edges does not describe a graph.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EdgeError {
+    /// An edge joins a vertex to itself.
+    SelfLoop {
+        /// The vertex.
+        vertex: usize,
+    },
+    /// An edge has an endpoint that is not one of the vertices `0, …, n − 1`.
+    OutOfRange {
+        /// The endpoint.
+        vertex: usize,
+    },
+}
+
+impl AdjacencyGraph {
+    /// The graph on the vertices `0, …, n − 1` with the given edges. An edge may be listed more
+    /// than once, in either direction.
+    ///
+    /// # Errors
+    ///
+    /// If an edge is a self-loop, or has an endpoint outside `0, …, n − 1`.
+    pub fn new(
+        n: usize,
+        edges: impl IntoIterator<Item = (usize, usize)>,
+    ) -> Result<Self, EdgeError> {
+        edges
+            .into_iter()
+            .try_fold(vec![BTreeSet::new(); n], |mut neighbours, (u, v)| {
+                if u == v {
+                    return Err(EdgeError::SelfLoop { vertex: u });
+                }
+                let out_of_range = |vertex| EdgeError::OutOfRange { vertex };
+                neighbours.get(v).ok_or(out_of_range(v))?;
+                neighbours
+                    .get_mut(u)
+                    .ok_or(out_of_range(u))?
+                    .insert(Node(v));
+                neighbours
+                    .get_mut(v)
+                    .ok_or(out_of_range(v))?
+                    .insert(Node(u));
+                Ok(neighbours)
+            })
+            .map(|neighbours| Self { neighbours })
     }
 
-    proptest! {
-        #[test]
-        fn grids_are_graphs(rows in 0usize..8, cols in 0usize..8) {
-            graph_laws(&Grid::new(rows, cols))?;
-        }
+    /// The vertex with the given index, if there is one.
+    #[must_use]
+    pub fn node(&self, index: usize) -> Option<Node> {
+        (index < self.neighbours.len()).then_some(Node(index))
+    }
+}
 
-        /// Handshake lemma: the degrees add up to twice the number of edges, and a grid has
-        /// `rows·(cols−1)` horizontal and `cols·(rows−1)` vertical edges.
-        #[test]
-        fn grid_degrees_sum_to_twice_the_edges(rows in 1usize..12, cols in 1usize..12) {
-            let g = Grid::new(rows, cols);
-            let degree_sum: usize = g.vertices().map(|v| g.degree(v)).sum();
-            prop_assert_eq!(degree_sum, 2 * (rows * (cols - 1) + cols * (rows - 1)));
+impl Graph for AdjacencyGraph {
+    type Vertex = Node;
+
+    fn vertices(&self) -> impl Iterator<Item = Node> {
+        (0..self.neighbours.len()).map(Node)
+    }
+
+    fn neighbours(&self, v: Node) -> impl Iterator<Item = Node> {
+        self.neighbours.get(v.0).into_iter().flatten().copied()
+    }
+
+    fn contains(&self, v: Node) -> bool {
+        v.0 < self.neighbours.len()
+    }
+}
+
+/// A connected graph with at least two vertices: a graph the rules allow.
+///
+/// Only [`ConnectedGraph::new`] creates one. Every vertex of such a graph has degree at least
+/// one, so the empty configuration is stable, and every stabilization on it either ends or fires
+/// every vertex (see [`crate::stabilization`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConnectedGraph<G>(G);
+
+/// Why a graph is not one the rules allow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GraphError {
+    /// The graph has fewer than two vertices.
+    TooFewVertices,
+    /// Some vertex cannot be reached from another.
+    Disconnected,
+}
+
+impl<G: Graph> ConnectedGraph<G> {
+    /// Checks that `graph` is connected and has at least two vertices.
+    ///
+    /// # Errors
+    ///
+    /// If it has fewer than two vertices, or is not connected.
+    pub fn new(graph: G) -> Result<Self, GraphError> {
+        let (Some(first), Some(_)) = (graph.vertices().next(), graph.vertices().nth(1)) else {
+            return Err(GraphError::TooFewVertices);
+        };
+        let reached = reachable(&graph, first);
+        if graph.vertices().all(|v| reached.contains(&v)) {
+            Ok(Self(graph))
+        } else {
+            Err(GraphError::Disconnected)
         }
+    }
+
+    /// The underlying graph.
+    #[must_use]
+    pub fn graph(&self) -> &G {
+        &self.0
+    }
+}
+
+/// The vertices reachable from `start`, by depth-first search.
+fn reachable<G: Graph>(graph: &G, start: G::Vertex) -> BTreeSet<G::Vertex> {
+    // The visited set and the stack are local; the function is pure.
+    let mut seen = BTreeSet::from([start]);
+    let mut stack = vec![start];
+    while let Some(v) = stack.pop() {
+        stack.extend(graph.neighbours(v).filter(|&u| seen.insert(u)));
+    }
+    seen
+}
+
+impl<G: Graph> Graph for ConnectedGraph<G> {
+    type Vertex = G::Vertex;
+
+    fn vertices(&self) -> impl Iterator<Item = G::Vertex> {
+        self.0.vertices()
+    }
+
+    fn neighbours(&self, v: G::Vertex) -> impl Iterator<Item = G::Vertex> {
+        self.0.neighbours(v)
+    }
+
+    fn degree(&self, v: G::Vertex) -> usize {
+        self.0.degree(v)
+    }
+
+    fn contains(&self, v: G::Vertex) -> bool {
+        self.0.contains(v)
     }
 }

@@ -1,9 +1,32 @@
+/* The theme: every colour is a custom property, set for the light theme and then the dark. */
 :root {
   color-scheme: light dark;
   --bg: #f7f7f5;
   --fg: #1c1c1e;
+  --muted: #6b6b70;
+  --board-bg: #e9e9e5;
   --cell-bg: #ffffff;
   --cell-border: #d4d4d0;
+  --pill-bg: #ffffff;
+  --slot: #c4c4be;
+  --chip-edge: #ffffff;
+  --placed-ring: #55555a;
+  --focus: #1c1c1e;
+  --shadow: rgb(0 0 0 / 0.12);
+  /* How much of its owner's colour tints a cell. */
+  --tint: 14%;
+
+  /* The players' colours: Okabe–Ito, darkened for contrast on light cells (at least 4:1), and
+     moved apart where darkening brought two together (vermilion redder, orange towards ochre,
+     blue deeper than sky blue). players.test.ts checks the contrast and the differences.
+     [ref:player-identity] */
+  --player-0: #c8360c;
+  --player-1: #005a9e;
+  --player-2: #00845f;
+  --player-3: #b0568a;
+  --player-4: #937000;
+  --player-5: #0d84c4;
+
   font-family: system-ui, sans-serif;
 }
 
@@ -11,14 +34,42 @@
   :root {
     --bg: #161618;
     --fg: #ececee;
+    --muted: #9a9aa2;
+    --board-bg: #0f0f11;
     --cell-bg: #222226;
     --cell-border: #3a3a40;
+    --pill-bg: #222226;
+    --slot: #4a4a52;
+    --chip-edge: #222226;
+    --placed-ring: #b4b4bc;
+    --focus: #ececee;
+    --shadow: rgb(0 0 0 / 0.5);
+    --tint: 20%;
+
+    /* Okabe–Ito, lightened for contrast on dark cells (at least 5:1). [ref:player-identity] */
+    --player-0: #e5742e;
+    --player-1: #3d9be0;
+    --player-2: #1fb58a;
+    --player-3: #d88bb5;
+    --player-4: #f0b23a;
+    --player-5: #7cc8f2;
   }
 }
 
 body {
   margin: 0;
-  padding: 16px;
   background: var(--bg);
   color: var(--fg);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
