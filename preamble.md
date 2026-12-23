@@ -19,7 +19,7 @@ Its goals are:
 
 The game works as follows:
 
-- The game is played on a finite graph G.
+- The game is played on a finite connected graph G with at least two vertices.
 - There are L players with a distinct color each, who take turns to play.
 - Each player controls tokens of their color known as orbs.
 - Each turn consists of placing one orb on a vertex of the graph.
@@ -38,9 +38,6 @@ The game works as follows:
 - The game is won by the player who has the maximum number of orbs when the game ends.
 - If a chain reaction never stops, the game ends. If the chain reaction enters a loop in which
   every vertex has the same owner, that owner wins; otherwise the game is a draw.
-- The game may end early once its outcome is determined, provided this is proved not to change
-  the outcome. In particular, as soon as every vertex is owned by the same player, even in the
-  middle of a chain reaction, the game ends and that player wins.
 
 Abelian sandpile theory says that the order of toppling does not matter. Currently, I do not
 understand this, but one of my goals is to understand such properties. For now, no order of

@@ -15,17 +15,22 @@ Written into the rules in the [preamble](../../preamble.md):
   can place an orb.
 - **Chain reactions that never stop** end the game. If the chain reaction enters a loop in which
   every vertex has the same owner, that owner wins; otherwise the game is a draw.
-- **Ending early.** The game may end early once its outcome is determined, provided this is proved
-  not to change the outcome. In particular, it ends as soon as every vertex is owned by the same
-  player, even in the middle of a chain reaction, and that player wins.
+- **Graphs** are connected, with at least two vertices.
 - The usual game's rule (eliminate players without orbs; end as soon as one player owns every
   orb) is to be compared with this one later.
 
 Left open on purpose: **the order of toppling.** The owner will decide after exploring it.
 
+Not a rule, but part of the theory and the implementation: **ending early.** Once the outcome is
+determined, for instance when every vertex has the same owner, the implementation may end the
+game, so that players are spared the tail of a decided game. Each such shortcut must come with a
+theorem that it does not change the outcome (see 6 to 8 below). The statements below are not
+rules either: they are to be proved.
+
 ## Consequences (argued informally; to be proved in Lean)
 
-Setting: a connected graph with at least two vertices, so that every vertex has degree at least 1.
+Setting: a connected graph with at least two vertices (as the rules require), so that every
+vertex has degree at least 1.
 Write $n = |V|$, $m = |E|$, and $N$ for the total number of orbs on the board. Placing adds one orb
 and toppling moves orbs without creating or destroying any, so after $t$ turns, $N = t$.
 
@@ -68,8 +73,3 @@ stops, within $2m - n + 1$ turns.**
 Point 3 also bears on the order of toppling: the colours after a chain reaction are determined by
 which vertices toppled. Whether that set depends on the order is the abelian property, which the
 owner wants to explore.
-
-## Assumptions to confirm
-
-- Graphs are connected with at least two vertices. A vertex of degree 0 would be unstable even
-  when empty, and topple forever without effect.
