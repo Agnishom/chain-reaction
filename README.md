@@ -18,6 +18,7 @@ terminology.
 | `crates/wasm-net`       | WebAssembly bindings of online play, loaded only to play online   |
 | `crates/wasm-interface` | The data types the two WebAssembly modules share                  |
 | `web/`                  | The web UI (Svelte, TypeScript, Vite)                             |
+| `web/icons`             | The app's icon and the drawing it is adapted from                 |
 | `theory/`               | The Lean theory of the game                                       |
 | `tools/devlog`          | Generates `devlog/index.md` from the entries                      |
 | `scripts/`              | Shared build scripts                                              |
@@ -40,3 +41,9 @@ cargo run --release -p chain-reaction-ai --bin arena -- --suite quick  # agents 
 (cd theory && lake exe cache get)  # fetch Mathlib and its prebuilt oleans (once)
 (cd theory && lake build)    # check the theory
 ```
+
+## Credits
+
+The app's icon is adapted from [Bubbles](https://game-icons.net/1x1/lorc/bubbles.html) by Lorc,
+game-icons.net, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); see
+[web/icons](web/icons/README.md).

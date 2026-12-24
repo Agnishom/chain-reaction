@@ -176,8 +176,9 @@ therefore comes back as the same peer and takes back their seat, and the next `S
 their game. A host opens each game with a fresh key instead, so that each game has its own
 endpoint id and link: a guest still reconnecting to a game that is gone cannot take a seat in the
 host's next game. A page that goes away (`pagehide`) closes its session, so that its peers are
-told at once. Resuming the host after a reload needs the game's key and seats persisted with their
-peers. That is a follow-up item (`online-host-resume`). The host cannot yet free a seat (a guest
+told at once. Resuming the host after a reload, and saving every player's game so that phones
+survive the background, are designed in [online-resume.md](online-resume.md) (`online-mobile`).
+The host cannot yet free a seat (a guest
 who holds a lobby seat, or leaves during the game, keeps it): that is an open question for the
 owner (`online-seat-control`).
 

@@ -56,7 +56,6 @@ flowchart LR
   mathlib["Package Mathlib for the Nix build"]:::done
   net_load_progress["A progress bar while the network's module downloads"]:::open
   network_protocol["Design the network protocol"]:::done
-  online_host_resume["Resume a hosted game after a reload"]:::open
   online_mobile["Online play on phones: surviving the background"]:::open
   online_review["Does online play look and feel right?"]:::open
   online_seat_control["Let the host free a seat"]:::open
@@ -108,7 +107,6 @@ flowchart LR
   lean_graphs --> lean_rules
   wasm_split --> net_load_progress
   engine_rules --> network_protocol
-  play_online --> online_host_resume
   pwa_shell --> online_mobile
   play_online --> online_review
   play_online --> online_seat_control
@@ -160,7 +158,6 @@ flowchart LR
 - [Does hot-seat play look and feel right?](#hotseat-review) (question)
 - [The end rules in Lean](#lean-end-rules) (task)
 - [A progress bar while the network's module downloads](#net-load-progress) (feature)
-- [Resume a hosted game after a reload](#online-host-resume) (task)
 - [Does online play look and feel right?](#online-review) (question)
 - [Let the host free a seat](#online-seat-control) (question)
 - [Installable and offline: manifest, icons, service worker](#pwa-shell) (feature)
@@ -444,9 +441,9 @@ flowchart LR
 
 **Resume a hosted game after a reload**
 
-- task · open · [note](items/online-host-resume.md)
+- task · dropped · [note](items/online-host-resume.md)
 - Depends on: [Play with others over the network](#play-online)
-- Log: [Online play: review findings fixed](entries/2026-12-23-online-review.md)
+- Log: [Decided: save games in progress on every device, and resume online games](entries/2026-12-24-online-resume.md), [Online play: review findings fixed](entries/2026-12-23-online-review.md)
 
 ### online-mobile
 
@@ -454,7 +451,7 @@ flowchart LR
 
 - feature · open · [note](items/online-mobile.md)
 - Depends on: [Installable and offline: manifest, icons, service worker](#pwa-shell)
-- Log: [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
+- Log: [Decided: save games in progress on every device, and resume online games](entries/2026-12-24-online-resume.md), [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
 
 ### online-review
 
@@ -479,7 +476,7 @@ flowchart LR
 - feature · open · [note](items/phone-essentials.md)
 - Depends on: [Installable and offline: manifest, icons, service worker](#pwa-shell)
 - Needed by: [Layouts for phones: analysis in portrait, landscape](#phone-layouts)
-- Log: [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
+- Log: [Decided: save games in progress on every device, and resume online games](entries/2026-12-24-online-resume.md), [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
 
 ### phone-layouts
 
@@ -487,7 +484,7 @@ flowchart LR
 
 - feature · open · [note](items/phone-layouts.md)
 - Depends on: [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials)
-- Log: [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
+- Log: [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md), [Decided: the app's icon (Bubbles with a warm gradient), and orientation left unlocked](entries/2026-12-24-app-icon.md)
 
 ### play-hotseat
 
@@ -523,7 +520,7 @@ flowchart LR
 - feature · open · [note](items/pwa-shell.md)
 - Depends on: [Split the WebAssembly: load networking only for online play](#wasm-split)
 - Needed by: [Online play on phones: surviving the background](#online-mobile), [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials)
-- Log: [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
+- Log: [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md), [Decided: the app's icon (Bubbles with a warm gradient), and orientation left unlocked](entries/2026-12-24-app-icon.md)
 
 ### random-boards
 

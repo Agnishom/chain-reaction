@@ -11,6 +11,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md) · [decision](#decision) [web](#web)
 - 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md) · [decision](#decision) [web](#web)
 - 2026-12-24 [Reaction preview: built](entries/2026-12-24-reaction-preview-built.md) · [web](#web)
+- 2026-12-24 [Decided: save games in progress on every device, and resume online games](entries/2026-12-24-online-resume.md) · [web](#web) [mobile](#mobile) [online](#online) [decision](#decision)
 - 2026-12-24 [Decided: a progress bar while online play downloads](entries/2026-12-24-net-load-progress.md) · [web](#web) [decision](#decision)
 - 2026-12-24 [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md) · [web](#web) [mobile](#mobile) [research](#research)
 - 2026-12-24 [A QR code for the join link: decision](entries/2026-12-24-join-qr.md) · [decision](#decision) [network](#network) [web](#web)
@@ -20,6 +21,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-24 [An endless reaction keeps going on screen](entries/2026-12-24-endless-animation.md) · [web](#web) [engine](#engine)
 - 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md) · [algorithm](#algorithm) [web](#web)
 - 2026-12-24 [CI with Nix, deployed to GitHub Pages](entries/2026-12-24-ci.md) · [build](#build) [ci](#ci) [decision](#decision)
+- 2026-12-24 [Decided: the app's icon (Bubbles with a warm gradient), and orientation left unlocked](entries/2026-12-24-app-icon.md) · [web](#web) [mobile](#mobile) [decision](#decision)
 - 2026-12-24 [Undo in analysis mode](entries/2026-12-24-analysis-undo-built.md) · [web](#web) [analysis](#analysis)
 - 2026-12-24 [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md) · [decision](#decision) [web](#web) [algorithm](#algorithm)
 - 2026-12-24 [Analysis mode: one consistent study, drawn as a tree](entries/2026-12-24-analysis-mode-built.md) · [web](#web) [algorithm](#algorithm) [analysis](#analysis)
@@ -73,11 +75,13 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-24 [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md)
 - 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md)
 - 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md)
+- 2026-12-24 [Decided: save games in progress on every device, and resume online games](entries/2026-12-24-online-resume.md)
 - 2026-12-24 [Decided: a progress bar while online play downloads](entries/2026-12-24-net-load-progress.md)
 - 2026-12-24 [A QR code for the join link: decision](entries/2026-12-24-join-qr.md)
 - 2026-12-24 [Start screen and invitation touch-ups: Hot-seat last, QR by default, a You mark](entries/2026-12-24-hot-seat-last.md)
 - 2026-12-24 [GitHub Pages, and the remote's older history in old/](entries/2026-12-24-github-pages.md)
 - 2026-12-24 [CI with Nix, deployed to GitHub Pages](entries/2026-12-24-ci.md)
+- 2026-12-24 [Decided: the app's icon (Bubbles with a warm gradient), and orientation left unlocked](entries/2026-12-24-app-icon.md)
 - 2026-12-24 [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
 
 ### decisions
@@ -116,7 +120,9 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### mobile
 
+- 2026-12-24 [Decided: save games in progress on every device, and resume online games](entries/2026-12-24-online-resume.md)
 - 2026-12-24 [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
+- 2026-12-24 [Decided: the app's icon (Bubbles with a warm gradient), and orientation left unlocked](entries/2026-12-24-app-icon.md)
 
 ### network
 
@@ -131,6 +137,10 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 - 2026-12-23 [Project setup](entries/2026-12-23-project-setup.md)
 - 2026-12-23 [Mathlib, and the standard terminology](entries/2026-12-23-mathlib-and-terminology.md)
+
+### online
+
+- 2026-12-24 [Decided: save games in progress on every device, and resume online games](entries/2026-12-24-online-resume.md)
 
 ### process
 
@@ -181,6 +191,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md)
 - 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md)
 - 2026-12-24 [Reaction preview: built](entries/2026-12-24-reaction-preview-built.md)
+- 2026-12-24 [Decided: save games in progress on every device, and resume online games](entries/2026-12-24-online-resume.md)
 - 2026-12-24 [Decided: a progress bar while online play downloads](entries/2026-12-24-net-load-progress.md)
 - 2026-12-24 [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
 - 2026-12-24 [A QR code for the join link: decision](entries/2026-12-24-join-qr.md)
@@ -189,6 +200,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-24 [Analysing a finished game: the review](entries/2026-12-24-game-review-built.md)
 - 2026-12-24 [An endless reaction keeps going on screen](entries/2026-12-24-endless-animation.md)
 - 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md)
+- 2026-12-24 [Decided: the app's icon (Bubbles with a warm gradient), and orientation left unlocked](entries/2026-12-24-app-icon.md)
 - 2026-12-24 [Undo in analysis mode](entries/2026-12-24-analysis-undo-built.md)
 - 2026-12-24 [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
 - 2026-12-24 [Analysis mode: one consistent study, drawn as a tree](entries/2026-12-24-analysis-mode-built.md)

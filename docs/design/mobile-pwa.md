@@ -80,9 +80,14 @@ listed at the end.
 
 ## For the owner to decide
 
-- The icon design.
-- The splash colour: a manifest takes one `background_color`, so it cannot follow both themes.
-- Whether to keep games in progress so a killed app can resume (recommended).
-- Orientation: leave it unlocked (recommended), since boards have any aspect.
+- ~~The icon design.~~ Decided 2026-12-24: game-icons' "Bubbles" by Lorc (CC BY 3.0, drawn
+  2016), with a warm radial gradient (yellow, orange, vermilion) on a dark rounded square;
+  [web/icons](../../web/icons/README.md).
+- ~~The splash colour.~~ Decided 2026-12-24: dark, `#161618` (the dark theme's background), as
+  the icon's.
+- ~~Keeping games in progress.~~ Decided 2026-12-24: yes, on every device, with a restore
+  handshake for online games; [online-resume.md](online-resume.md).
+- ~~Orientation.~~ Decided 2026-12-24: left unlocked (no `orientation` in the manifest), since
+  boards have any aspect; `phone-layouts` handles portrait and landscape.
 - Every item needs a final check on a real iPhone and Android phone; none of this can be tested
   in `nix flake check`.
