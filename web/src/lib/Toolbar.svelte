@@ -1,7 +1,8 @@
 <!--
   The match's controls: back to the start screen (leaving an online game), a new game of the same
   setup (hot-seat only), the invitation to a game hosted here, replaying the last move,
-  skipping an animation, and the game's end rule, to look up.
+  skipping an animation (or stopping the reaction of a move that never ends), and the game's end
+  rule, to look up.
 -->
 <script lang="ts">
   import { tick } from "svelte";
@@ -14,7 +15,7 @@
   let {
     leaves,
     invitation,
-    animating,
+    stoppable,
     canReplay,
     rule,
     onhome,
@@ -26,7 +27,8 @@
     leaves: boolean;
     /** The invitation to the game hosted here, if this device hosts one. */
     invitation: { readonly link: string; readonly seats: readonly Seat[] } | undefined;
-    animating: boolean;
+    /** Whether an animation, or the reaction of a move that never ends, can be stopped. */
+    stoppable: boolean;
     canReplay: boolean;
     /** The game's end rule. */
     rule: EndRule;
@@ -97,7 +99,7 @@
     title="Skip animation"
     aria-label="Skip animation"
     aria-keyshortcuts="Escape"
-    disabled={!animating}
+    disabled={!stoppable}
     onclick={onskip}
   >
     <Icon name="skip" />

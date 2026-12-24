@@ -92,6 +92,11 @@
 
   const phase = $derived(match.phase);
   const animating = $derived(phase.kind === "animating");
+  /**
+   * Whether something can be stopped: an animation, or the reaction of a move that never ends,
+   * which goes on behind the game-over banner.
+   */
+  const stoppable = $derived(animating || match.reacting);
 
   /** The player whose turn is shown: the one to move, or the mover during an animation. */
   const current = $derived.by((): Player | undefined => {
@@ -104,6 +109,21 @@
         return undefined;
     }
   });
+
+  /**
+   * The player whose colour frames the board: the current one or, while the reaction of a move
+   * that never ends goes on behind the banner, its mover, in whose colour its vertices flash as
+   * they fire.
+   */
+  const framing = $derived(current ?? (match.reacting ? match.last?.mover : undefined));
+
+  /**
+   * What the board's cells are announced to hold while the reaction goes on: the board the game
+   * ended on, which the engine reports, and not each wave of a reaction without end.
+   */
+  const spoken = $derived(
+    match.reacting ? match.view.cells.map((cell) => cell.content) : undefined,
+  );
 
   const winner = $derived.by((): Player | undefined => {
     switch (phase.kind) {
@@ -190,6 +210,13 @@
       keep(chosen);
     }
   });
+  // The game in progress is abandoned only when the next one starts; on the start screen, its
+  // animation or reaction stops, so that nothing runs unseen.
+  $effect(() => {
+    if (screen === "start") {
+      match.skip();
+    }
+  });
 
   // When the game hosted here starts, the lobby goes, and the focus it held moves to the board.
   let lobbied = false;
@@ -243,8 +270,17 @@
     }
   }
 
+  /**
+   * Escape stops what can be stopped, unless it is meant for an open popover (the end rule, the
+   * invitation), which closes on it instead: the browser closes it after this handler.
+   */
   function onkeydown(event: KeyboardEvent): void {
-    if (event.key === "Escape" && animating) {
+    if (
+      event.key === "Escape" &&
+      stoppable &&
+      !event.defaultPrevented &&
+      document.querySelector(":popover-open") === null
+    ) {
       match.skip();
     }
   }
@@ -275,7 +311,7 @@
       <Toolbar
         {leaves}
         invitation={lobby ? undefined : invitation}
-        {animating}
+        {stoppable}
         canReplay={match.last !== undefined && !animating}
         rule={match.setup.endRule}
         onhome={home}
@@ -325,12 +361,13 @@
         tiling={match.view.tiling}
         cells={match.view.cells}
         frame={match.frame}
+        {spoken}
         {playable}
-        {current}
+        current={framing}
         onpick={(vertex: Vertex) => {
           local.pick(vertex);
         }}
-        onclick={animating
+        onclick={stoppable
           ? () => {
               match.skip();
             }

@@ -1,7 +1,9 @@
 // A match: a game in progress, its seats, and the animation of its moves. It asks the seat of the
 // player to move for a move, plays it through the engine, then plays back what the move did,
-// wave by wave. It holds no game logic: whose turn it is, and when the game is over, come from
-// the engine's status.
+// wave by wave. A move that never ends goes on behind the game-over banner: its reaction, wave
+// after wave from the engine's cursor, until it is stopped (docs/design/endless-animation.md).
+// It holds no game logic: whose turn it is, and when the game is over, come from the engine's
+// status.
 
 import type {
   End,
@@ -15,7 +17,7 @@ import type {
 } from "./engine";
 import { type Frame, restingFrame } from "./frame";
 import type { MoveSource } from "./moves.svelte";
-import { type Motion, timeline } from "./timeline";
+import { type Motion, reactionStep, timeline } from "./timeline";
 
 /** What a match is doing. */
 export type Phase =
@@ -63,16 +65,42 @@ export const sleep: Sleep = (ms, signal) =>
     signal.addEventListener("abort", done, { once: true });
   });
 
+/** Waits until the page is shown, or until `signal` is aborted: at once if either holds. */
+export type Shown = (signal: AbortSignal) => Promise<void>;
+
+/** A `Shown` on the browser's document: it is shown when it is not hidden. */
+export const pageShown: Shown = (signal) =>
+  new Promise((resolve) => {
+    if (signal.aborted || !document.hidden) {
+      resolve();
+      return;
+    }
+    const done = (): void => {
+      document.removeEventListener("visibilitychange", change);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const change = (): void => {
+      if (!document.hidden) {
+        done();
+      }
+    };
+    document.addEventListener("visibilitychange", change);
+    signal.addEventListener("abort", done, { once: true });
+  });
+
 /** What a match needs. */
 export interface MatchOptions {
   /** The game, already started. */
   readonly game: GameHandle;
   /** Where each player's moves come from. */
   readonly seat: (player: Player) => MoveSource;
-  /** Whether to animate with reduced motion; asked at each move. */
+  /** Whether to animate with reduced motion; asked at each move, and at each wave of a reaction. */
   readonly motion: () => Motion;
   /** The clock; `sleep` by default. */
   readonly sleep?: Sleep;
+  /** Whether the page is shown, which a reaction waits for; `pageShown` by default. */
+  readonly shown?: Shown;
 }
 
 /** The phase that the status of `view` calls for, outside an animation. */
@@ -90,6 +118,7 @@ function restingPhase(view: GameView): Phase {
 export function createMatch(options: MatchOptions) {
   const { game, seat, motion } = options;
   const wait = options.sleep ?? sleep;
+  const shown = options.shown ?? pageShown;
 
   let setup = $state.raw(game.setup());
   const initial = game.view();
@@ -102,18 +131,24 @@ export function createMatch(options: MatchOptions) {
 
   /** Aborted when the game in progress is abandoned. */
   let abandon = new AbortController();
-  /** Aborted to skip the animation in progress. */
+  /** Aborted to skip the animation in progress, the reaction after it included. */
   let skipping: AbortController | undefined;
-  /** The animation in progress, or the last one. */
+  /** Whether the reaction of a move that never ends is being shown, behind the banner. */
+  let reacting = $state.raw(false);
+  /** The animation in progress, or the last one, the reaction after it included. */
   let playback: Promise<void> = Promise.resolve();
   /** The loop of turns of the game in progress. */
   let loop: Promise<void> = Promise.resolve();
 
-  /** Plays back what `report` did, unless the game is abandoned (`signal`). */
-  async function animate(report: MoveReport, signal: AbortSignal): Promise<void> {
-    const skip = new AbortController();
-    skipping = skip;
-    const stop = AbortSignal.any([signal, skip.signal]);
+  /**
+   * Plays back what `report` did, up to the board it rests on, unless the game is abandoned
+   * (`signal`) or the animation is stopped (`stop`).
+   */
+  async function animate(
+    report: MoveReport,
+    signal: AbortSignal,
+    stop: AbortSignal,
+  ): Promise<void> {
     const { steps, final } = timeline(report, motion());
     phase = { kind: "animating", report };
     for (const step of steps) {
@@ -123,19 +158,62 @@ export function createMatch(options: MatchOptions) {
       frame = step.frame;
       await wait(step.duration, stop);
     }
-    if (skipping === skip) {
-      skipping = undefined;
-    }
     if (!signal.aborted) {
       frame = final;
       phase = restingPhase(view);
     }
   }
 
-  /** Starts playing back `report`. */
+  /**
+   * Shows the reaction after `report`, if its move never ends: waves from a fresh cursor, one at
+   * a time and only while the page is shown, until `stop` is aborted or motion is no longer full
+   * (asked before each wave, since the reaction has no end). Each wave is computed when it is
+   * shown, so memory stays constant. Then `skip`, the animation's own, is done with.
+   */
+  async function react(
+    report: MoveReport,
+    stop: AbortSignal,
+    skip: AbortController,
+  ): Promise<void> {
+    /** Whether the next wave is to be shown. */
+    const going = (): boolean => !stop.aborted && motion() === "full";
+    const cursor = going() && report.settling.kind === "endless" ? game.reaction() : undefined;
+    if (cursor !== undefined) {
+      reacting = true;
+      try {
+        // A loop, not a recursion: an endless chain of promises would grow without bound.
+        for (;;) {
+          await shown(stop);
+          const wave = going() ? cursor.next() : undefined;
+          if (wave === undefined) {
+            break;
+          }
+          const step = reactionStep(wave, report.vertex);
+          frame = step.frame;
+          await wait(step.duration, stop);
+        }
+      } finally {
+        cursor.free();
+      }
+    }
+    if (skipping === skip) {
+      skipping = undefined;
+      reacting = false;
+    }
+  }
+
+  /**
+   * Starts playing back `report`, unless the game is abandoned (`signal`); settles once the
+   * board rests, while the reaction after it, if any, goes on as part of the playback.
+   */
   function show(report: MoveReport, signal: AbortSignal): Promise<void> {
-    playback = animate(report, signal);
-    return playback;
+    const skip = new AbortController();
+    skipping = skip;
+    reacting = false;
+    const stop = AbortSignal.any([signal, skip.signal]);
+    const rested = animate(report, signal, stop);
+    playback = rested.then(() => react(report, stop, skip));
+    return rested;
   }
 
   /** Plays the game's turns until it is over or abandoned (`signal`). */
@@ -200,6 +278,10 @@ export function createMatch(options: MatchOptions) {
     get phase(): Phase {
       return phase;
     },
+    /** Whether the reaction of a move that never ends goes on, behind the banner. */
+    get reacting(): boolean {
+      return reacting;
+    },
     /** What the last move did, if a move was made. */
     get last(): MoveReport | undefined {
       return last;
@@ -252,14 +334,21 @@ export function createMatch(options: MatchOptions) {
       return result;
     },
 
-    /** Plays back the last move again, unless an animation is in progress. */
+    /**
+     * Plays back the last move again, unless an animation is in progress; a reaction in progress
+     * gives way to it, and starts again afresh after it.
+     */
     replay(): void {
       if (last !== undefined && phase.kind !== "animating") {
+        skipping?.abort();
         void show(last, abandon.signal);
       }
     },
 
-    /** Skips to the end of the animation in progress. */
+    /**
+     * Skips to the end of the animation in progress, where a move that never ends stops; a
+     * reaction in progress stops on the board it shows.
+     */
     skip(): void {
       skipping?.abort();
     },

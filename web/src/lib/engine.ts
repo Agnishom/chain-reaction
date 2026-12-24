@@ -13,7 +13,7 @@ import initWasm, {
   randomBoard,
   setupLimits,
 } from "./wasm/chain_reaction_wasm.js";
-import type { ComputerRequest, ComputerResult } from "./wasm/chain_reaction_wasm.js";
+import type { ComputerRequest, ComputerResult, Reaction } from "./wasm/chain_reaction_wasm.js";
 import { IDENTITIES } from "./players";
 import { type BoardOracle, parseSetup } from "./setup";
 
@@ -73,8 +73,18 @@ export type {
 /** The bindings of online play, for network.ts. */
 export { NetGuest, NetHost, PeerKey };
 
+/**
+ * What the UI uses of a reaction, the waves after a move that never ends: the engine's cursor,
+ * or a fake one in tests. `free` releases the engine's memory once the reaction is no longer
+ * shown.
+ */
+export type ReactionHandle = Pick<Reaction, "next" | "free">;
+
 /** What the UI uses of a game: the engine's game, or a fake one in tests. */
-export type GameHandle = Pick<Game, "view" | "play" | "restart" | "setup">;
+export interface GameHandle extends Pick<Game, "view" | "play" | "restart" | "setup"> {
+  /** A fresh cursor on the reaction of a game that ended because its last move never ends. */
+  reaction(): ReactionHandle | undefined;
+}
 
 /** The engine, loaded, with a game started. */
 export interface Engine {

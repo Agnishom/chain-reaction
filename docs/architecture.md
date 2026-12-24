@@ -62,7 +62,7 @@ and `BTreeMap`, traversed in the order of the vertex type, which exists for dete
 | [graph.rs](../crates/engine/src/graph.rs)                  | `trait Graph` and its implementations; `Cell`; `ConnectedGraph`                                              |
 | [player.rs](../crates/engine/src/player.rs)                | `Players` (the number of players, at least 2) and `Player` (one of them, from 0 in turn order)               |
 | [board.rs](../crates/engine/src/board.rs)                  | `Board`, `Stack`, `Content`, and the typestates `Stable` and `Placed`                                        |
-| [stabilization.rs](../crates/engine/src/stabilization.rs) | stabilization in waves, the exact test for an endless stabilization, `Wave`, `Stabilization`, `Settling`     |
+| [stabilization.rs](../crates/engine/src/stabilization.rs) | stabilization in waves, the exact test for an endless stabilization, `Wave`, `Waves`, `Stabilization`, `Settling` |
 | [game.rs](../crates/engine/src/game.rs)                    | `EndRule`, `Setup`, `Game` (setup and history, with derived `Status`), `End`, `Outcome`, `MoveReport`, `longest_game` |
 
 ### Terms of the engine
@@ -135,11 +135,16 @@ operations are crate-private (`pub(crate)`): `Stable::empty`, `Board::stability(
 
 ### Stabilization
 
-`stabilize` (crate-private) repeats: if the board is stable, stop with `Settling::Stable`;
-otherwise fire a wave (`fire_wave`, in closed form: what each vertex keeps plus one chip per firing
-neighbour) and add its fired vertices to the set fired so far; once every vertex of the graph has
-fired in this stabilization, stop with `Settling::Endless(board)`, the board after that wave (not
-stable). Every vertex that receives a chip is given the mover as owner. This equals copying the
+`Waves<G>` is the iterator of the waves of a move: it holds the graph (or a reference to one,
+since `&G` is a `Graph` too), the mover and the board reached, and each step fires one wave
+(`fire_wave`, in closed form: what each vertex keeps plus one chip per firing neighbour) from that
+board, until a board is stable. It takes the board to fire from rather than cloning it, so a wave
+costs one copy of a board, as before `Waves` existed (it is on the path of every move the search
+expands). Only the engine starts one, from a board of a move. `stabilize`
+(crate-private) follows it from the placed board: if the board is stable, stop with
+`Settling::Stable`; otherwise take the next wave and add its fired vertices to the set fired so far;
+once every vertex of the graph has fired in this stabilization, stop with
+`Settling::Endless(board)`, the board after that wave (not stable). Every vertex that receives a chip is given the mover as owner. This equals copying the
 firing vertex's owner only because the move started from a stable board, which the `Placed`
 typestate guarantees. A capture (`Wave::captured`) is an owner change from one player to another;
 empty to owned is not one.
@@ -181,7 +186,10 @@ the sum of the degrees − n + 1 (at least 1). `Setup::new(graph, players, end_r
 `Game<G: Graph + Clone>` has private fields and is built only by `Game::new`, `Game::play` and
 `Game::replay`, so its status, the players who have moved and the players who are out are always
 what its history leads to. It is read through `setup()`, `history()`, `status()`, `board()`,
-`out()` and `legal_moves()`. The protocol uses it as `Game<BoardGraph>`. `Status` is
+`out()`, `legal_moves()` and `reaction()`. `reaction()` is `Some` exactly when the game ended by
+`End::Endless`: a fresh `Waves<ConnectedGraph<G>>` from the final board, owning a clone of the
+graph, which continues the last move's waves where its report stops and never ends (every vertex
+has fired, so the move diverges). It holds one board, so following it takes constant memory. The protocol uses it as `Game<BoardGraph>`. `Status` is
 `ToMove { player, position: Stable }` or `Over { end, board }`, where `board` is the final board,
 which is not stable after an endless move.
 
@@ -425,13 +433,18 @@ module is [layout.test.ts](../web/src/lib/layout.test.ts), under Vitest.
   struct's `rename_all`.
 - `Game` (lib.rs) is the hot-seat handle. JavaScript builds one with `new Game()` (the constructor
   `new_js`, with `DEFAULT_SETUP`; it throws a `JsError` if that setup were rejected) and then calls
-  `restart(setup)`. The exported methods are `restart`, `setup`, `view` and `play`. Behind them,
+  `restart(setup)`. The exported methods are `restart`, `setup`, `view`, `play` and `reaction`. Behind them,
   the private `Game::start` parses an interface `Setup` with `Rules::new`, lists the cells with
   their thresholds (index = vertex) and holds an engine `Game<BoardGraph>`. `restart(setup)`
   replaces the game only on success. `play(vertex)` checks, in order, game over, the vertex, then
   the engine, and on success swaps in the new engine value and converts the `MoveReport` wave by
   wave (snapshots of contents and chip counts, fired and captured vertices, the settling,
-  eliminated and skipped players, and the resulting `GameView`). Free functions: `defaultSetup`
+  eliminated and skipped players, and the resulting `GameView`). `Cells` (the cells with their
+  vertices, and the players) does the conversions of boards and waves, and is shared by cloning
+  with each `Reaction`. `reaction()` returns `Reaction | undefined`: after a game that ended by an
+  endless move, a cursor holding the engine's `Waves` and a copy of the `Cells`, independent of
+  the `Game` (which may restart meanwhile); its `next()` computes and converts one more `Wave`
+  (`undefined` if the waves ended, which they never do), and `free()` releases it. Free functions: `defaultSetup`
   (9 × 6, 2 players, Classic, Elimination), `setupLimits`, `randomBoard` and `horizonLimits`
   (1..=`longest_game`, suggested min(cells, longest)).
 - [computer.rs](../crates/wasm/src/computer.rs), with its types in
@@ -502,9 +515,9 @@ module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsIn
 | Module                                                                              | Responsibility                                                                                                   |
 | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | [main.ts](../web/src/main.ts)                                                       | bootstrap: load the engine with the kept setup, create the play and the match, mount `App`                       |
-| [engine.ts](../web/src/lib/engine.ts)                                               | `loadEngine`, `GameHandle` (the part of `Game` the match uses), the engine's implementation of `BoardOracle`; `loadComputer`, for the worker |
+| [engine.ts](../web/src/lib/engine.ts)                                               | `loadEngine`, `GameHandle` (the part of `Game` the match uses) and `ReactionHandle` (of `Reaction`), the engine's implementation of `BoardOracle`; `loadComputer`, for the worker |
 | [play.svelte.ts](../web/src/lib/play.svelte.ts)                                     | the modes of play and the switching between them; `screenOf`, `hostChoices`, `computerSeats`                     |
-| [match.svelte.ts](../web/src/lib/match.svelte.ts)                                   | the match loop: ask the seat to move, play, animate, repeat                                                      |
+| [match.svelte.ts](../web/src/lib/match.svelte.ts)                                   | the match loop: ask the seat to move, play, animate, repeat; the reaction after an endless move                  |
 | [moves.svelte.ts](../web/src/lib/moves.svelte.ts)                                   | `MoveSource = (request, signal) => Promise<Vertex>`; `localSeat` (picks on the board)                            |
 | [computer.svelte.ts](../web/src/lib/computer.svelte.ts)                             | the computer as a move source: `createComputer` (`source`, `stop`, `fault`), `moveSeed`, `workerConnect`, `faultText` |
 | [computer.worker.ts](../web/src/lib/computer.worker.ts), [computer-protocol.ts](../web/src/lib/computer-protocol.ts) | the Web Worker that runs `computerMove`; the messages between it and the page   |
@@ -514,7 +527,7 @@ module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsIn
 | [kept-setup.ts](../web/src/lib/kept-setup.ts), [kept-key.ts](../web/src/lib/kept-key.ts) | the setup kept in `localStorage`; a key kept in storage, with a `KeyCodec`                                   |
 | [link.ts](../web/src/lib/link.ts)                                                   | join links: `joinFragment`, `joinLink`, `joinTicket`                                                             |
 | [layout.ts](../web/src/lib/layout.ts), [navigation.ts](../web/src/lib/navigation.ts) | cell geometry (square and hexagonal); keyboard navigation (WAI-ARIA grid)                                       |
-| [timeline.ts](../web/src/lib/timeline.ts), [frame.ts](../web/src/lib/frame.ts)      | a `MoveReport` as timed frames; `restingFrame`                                                                   |
+| [timeline.ts](../web/src/lib/timeline.ts), [frame.ts](../web/src/lib/frame.ts)      | a `MoveReport` as timed frames, a reaction's wave as one (`reactionStep`); `restingFrame`                        |
 | [rules-text.ts](../web/src/lib/rules-text.ts), [online-text.ts](../web/src/lib/online-text.ts) | the words of the rules and of online play                                                              |
 | [players.ts](../web/src/lib/players.ts)                                             | player identities: a colour and a glyph each [`player-identity` tag](../web/src/lib/players.ts)                  |
 | [App.svelte](../web/src/App.svelte)                                                 | the page: start screen or game screen                                                                            |
@@ -544,7 +557,7 @@ identities of players.ts (Okabe–Ito colours, `--player-0` to `--player-5` in a
 each). It parses the kept setup with `parseSetup` against `defaultSetup()` and silently keeps the
 default game if the engine rejects it.
 
-**The match loop.** `createMatch({ game, seat, motion, sleep? })` keeps the view, the frame shown and
+**The match loop.** `createMatch({ game, seat, motion, sleep?, shown? })` keeps the view, the frame shown and
 a `Phase`: `awaiting { player, legal }`, `animating { report }` or `over { end }`. While the status
 is `toMove`, it asks `seat(player)` for a vertex with a `MoveRequest` (the game's setup, its
 history, the view, the player and the legal vertices), calls `game.play`, asks again on a
@@ -553,13 +566,37 @@ keeps the history: the moves the engine took, in order. `newGame(setup, history)
 restarts the engine (a rejected setup leaves the game in progress), aborts the previous loop,
 replays `history` without animation up to the first rejected move, and starts the loop; a move that
 arrives during that replay cuts it short. `main.ts` never calls `match.start()`: the loop starts
-when a mode calls `newGame`. The clock `sleep` can be injected, as the tests do.
+when a mode calls `newGame`. The clock `sleep` and the page's visibility `shown` (by default
+`pageShown`, on `document.hidden`) can be injected, as the tests do.
 
 **Animation.** `timeline(report, motion)` makes one step for the placed chip (150 ms; 400 ms with
 reduced motion) and one per wave (max(60, 300 · 0.85ⁱ) ms; 400 ms reduced), cut to the longest
 prefix within 5 s (`MOVE_CAP_MS`), and always ends on the engine's final board. Escape, the
-toolbar's Skip button or a click anywhere on the board skips the animation; the toolbar replays the
-last move. Skipped, eliminated and out marks of a move are shown when its animation ends.
+toolbar's Skip button or a click anywhere on the board skips the animation; the toolbar and the
+game-over banner replay the last move. Skipped, eliminated and out marks of a move are shown when
+its animation ends.
+
+**The reaction** of an endless move ([design](design/endless-animation.md)). Each playback (`show`)
+has its own skip controller and two parts: `animate` plays the timeline and rests on the final
+board, where the phase becomes `over` and the banner shows, as after any last move; `show` settles
+then, so the loop of turns ends. If the move is endless, motion is full and nothing stopped it,
+`react` then asks `game.reaction()` for a fresh cursor and shows its waves one at a time
+(`reactionStep`: each for `REACTION_WAVE_MS`, 400 ms, a steady pace slower than any wave of a move
+and longer than a fired vertex's 320 ms flash), waiting for `shown` before each, until the
+playback's signal aborts or `motion()`, asked again before each wave, is no longer full; then it
+frees the cursor. It is a loop,
+not a recursion, so that it holds nothing per wave. `playback`, which the next move awaits after
+aborting it, covers both parts; `match.reacting` says whether a reaction is shown. Skip, Escape
+and a click on the board (enabled while `animating || reacting`) abort it and leave its current
+board; Replay aborts it and plays the move again, with a new reaction after; `newGame` aborts it
+with the game. App.svelte also skips whenever the start screen shows, since Home does not abandon
+the game. With reduced motion there is no reaction, and asking for it during one stops it on its
+current board. While it goes on, App.svelte frames the board in the mover's colour (`--accent`,
+which the flash of a fired vertex is drawn in; the phase is `over`, so there is no current player)
+and gives the board `spoken`, the contents of the final board, which the cells' accessible names
+then describe, so that a focused cell is not announced again at every wave. Escape skips only if no
+popover is open (`:popover-open`): an open popover (the end rule, the invitation) takes it instead.
+Online, each peer shows the same waves from its own engine; the protocol does not change.
 
 **The page.** App.svelte derives what it shows from `match.phase`. The board takes picks
 (`playable`) only while the phase is `awaiting` and the local seat has a request; so not while the
@@ -805,7 +842,10 @@ Each layer is tested through its public interface, with property tests first.
     only the mover's vertices fire, captures exactly the owner changes); the same board and
     odometer as random sequential orders; the endless test against brute-force cycle detection
     (`small`); the turn bound; legal moves and skips; the outcome of every end against the final
-    board (`the_outcome_agrees_with_the_final_board`); and replay. Its
+    board (`the_outcome_agrees_with_the_final_board`); replay; and the reaction after an endless
+    move against the reference (`the_reaction_continues_the_waves`: it starts on the last reported
+    board, it gives `3n` waves without ending, every wave fires the unstable vertices, at least
+    one, chips are conserved and every vertex holding chips is the mover's). Its
     `most_chips_games_end_within_the_turn_bound` runs under Most chips only. Each property of
     end_rules.rs runs under its own rule (Elimination, Misère against Most chips for two, One owner,
     Fixed horizon), and end_rules.rs also checks which setups each rule allows and two fixed games
@@ -834,7 +874,9 @@ Each layer is tested through its public interface, with property tests first.
 - **Bindings** (`mod tests` in [lib.rs](../crates/wasm/src/lib.rs),
   [online.rs](../crates/wasm/src/online.rs) and [computer.rs](../crates/wasm/src/computer.rs), run
   natively): the rules re-derived from the interface data alone, without the engine, over random
-  games of every board and rule, so that a wrong conversion shows; setups accepted exactly when the
+  games of every board and rule, so that a wrong conversion shows (the reaction included:
+  `check_reaction`, which also checks that it gives `3n` waves without ending); setups accepted
+  exactly when the
   protocol accepts them; keys, tickets and lobbies. For the computer, on random games of every
   board and rule, with a clock that ticks a millisecond per reading: its move is legal and a
   function of the request; a finished game has no move; an illegal history is reported at its first
@@ -845,7 +887,10 @@ Each layer is tested through its public interface, with property tests first.
   and seeds of games against the computer, that leaving such a game stops the computer, and that a
   new game starts without the last one's fault;
   [match.test.ts](../web/src/lib/match.test.ts) tests the match against a scripted fake game,
-including the setup and history each request carries;
+including the setup and history each request carries, and the reaction of an endless move against
+a fake cursor on Vitest's fake timers (its pace, skip, replay with a fresh cursor, a new game,
+pausing while hidden, reduced motion from the start or asked for during it, and no timer left
+running);
 [computer.test.ts](../web/src/lib/computer.test.ts) tests the computer against fake workers: the
 request sent and its seed, answers matched to requests in any order, the minimum time, abandoning,
 every failure shown as a fault (an illegal answer and a worker that cannot be started or sent a

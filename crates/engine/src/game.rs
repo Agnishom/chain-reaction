@@ -44,7 +44,7 @@ use std::collections::BTreeSet;
 use crate::board::{AddChipError, Board, Placed, Stable};
 use crate::graph::{ConnectedGraph, Graph};
 use crate::player::{Player, Players};
-use crate::stabilization::{self, Settling, Stabilization};
+use crate::stabilization::{self, Settling, Stabilization, Waves};
 
 /// When a game ends, and who wins, as in the [module documentation](self).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -540,6 +540,34 @@ impl<G: Graph + Clone> Game<G> {
         match &self.status {
             Status::ToMove { position, .. } => position.board(),
             Status::Over { board, .. } => board,
+        }
+    }
+
+    /// The reaction that goes on after the game ended because its last stabilization never ends:
+    /// the waves that follow the board the game ended on, the last reported one, fired lazily
+    /// one at a time. `None` unless the game ended so ([`End::Endless`]).
+    ///
+    /// The iterator never ends: every vertex fired during the stabilization, so it never ends
+    /// (Lean: `diverges_iff_exists_legal_forall_mem` in `theory/ChainReaction/Divergence.lean`),
+    /// and the board is reached from the chip placed by legal firings, the waves reported, so no
+    /// wave from it reaches a stable board. It holds the graph, the mover and one board, so
+    /// it runs in constant memory; each call starts it afresh, from the same board.
+    #[must_use]
+    pub fn reaction(&self) -> Option<Waves<ConnectedGraph<G>>> {
+        match &self.status {
+            Status::Over {
+                end: End::Endless { mover, .. },
+                board,
+            } => Some(Waves::new(self.setup.graph.clone(), *mover, board.clone())),
+            Status::ToMove { .. }
+            | Status::Over {
+                end:
+                    End::NoOneCanPlace { .. }
+                    | End::Eliminated { .. }
+                    | End::OneOwner { .. }
+                    | End::Horizon { .. },
+                ..
+            } => None,
         }
     }
 

@@ -1,5 +1,5 @@
 # The owner's priorities. `next` is what happens next, most urgent first; `owner` is what waits
 # for the owner (decisions, reviews). Both list ids of open or active items in items/. Reorder
 # freely, then run `nix run .#devlog-index`.
-next = ["endless-animation", "compare-end-rules"]
+next = ["reaction-preview", "analysis-mode", "compare-end-rules"]
 owner = ["online-review", "hotseat-review", "deploy-web", "online-seat-control"]

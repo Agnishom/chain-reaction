@@ -1,0 +1,37 @@
+# Analysis mode: design
+
+As decided with the owner on 2026-12-24 ([entry](../../devlog/entries/2026-12-24-analysis-mode.md)).
+A way to play against the computer while studying the game tree. The game stays the main focus.
+
+## Decisions
+
+- **The owner:**
+  - A new mode: you play against the computer as in *Against the computer*, and on your turn the
+    screen is split between the game, which stays the larger part, and a panel with the game
+    tree from the current position, which you can explore at your ease.
+  - **What a node shows:** each position lists its best few moves, ranked by the search's score,
+    each with a small picture of the board it leads to and its score. The other moves are one
+    click away.
+  - **Depth:** the panel opens two levels deep (your best moves, and under each the computer's
+    best replies). Clicking a node expands it one level deeper, computed on demand.
+  - **Exploring never changes the game.** You still move by clicking the real board. Hovering or
+    focusing a node highlights its cell on the real board.
+  - **Zooming in:** *focus* on a node makes it the panel's root, with its board picture shown
+    larger and a breadcrumb trail from the current position; a breadcrumb zooms back out. The
+    panel resets to the current position after each real move.
+- **The lead's calls:**
+  - **Start screen:** a third way to play against the computer, *Analyse against the computer*,
+    next to *Against the computer*; the same setup controls.
+  - **The tree comes from the engine and the AI crate**, through the wasm binding, in the
+    computer's Web Worker (or a second worker, so that analysis never delays the computer's
+    move). Each node's children are the engine's legal moves from that position; each score is
+    the search's value of the child under a fixed node budget, so it is reproducible. "Best few"
+    is 5 by default.
+  - **Scores** are shown from your point of view: "wins in 2" / "loses in 3" for decided values,
+    otherwise a signed number. The panel says which end rule the scores assume, since the
+    evaluation is the same under every rule (see `docs/algorithm.md`).
+  - **Layout:** on a wide screen the panel is a column beside the board, about a third of the
+    width; on a narrow screen it sits below the board and can be collapsed. Keyboard: the tree is
+    a WAI-ARIA tree (arrow keys to move, Enter to expand, a key for focus).
+  - **During the computer's turn** the panel keeps the last tree, dimmed, and refreshes on your
+    turn. The live region does not announce the panel's updates.

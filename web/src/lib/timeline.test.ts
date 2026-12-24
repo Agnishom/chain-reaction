@@ -8,7 +8,14 @@ import {
 } from "./arbitraries.test-support";
 import type { MoveReport } from "./engine";
 import type { Frame } from "./frame";
-import { MOVE_CAP_MS, type Motion, type Step, timeline } from "./timeline";
+import {
+  MOVE_CAP_MS,
+  type Motion,
+  REACTION_WAVE_MS,
+  type Step,
+  reactionStep,
+  timeline,
+} from "./timeline";
 
 const motions: readonly Motion[] = ["full", "reduced"];
 const arbitraryMotion = fc.constantFrom(...motions);
@@ -123,6 +130,25 @@ describe("timeline", () => {
         expect(steps.length).toBeLessThanOrEqual(1 + Math.floor(MOVE_CAP_MS / 60));
       }),
       { numRuns: 30 },
+    );
+  });
+
+  it("shows a reaction's waves as a move's waves, at a steady pace slower than any of them", async () => {
+    await fc.assert(
+      fc.property(arbitraryReportOfSize(80), (report) => {
+        const { steps } = timeline(report, "full");
+        const waves = steps.slice(1);
+        const reaction = report.waves
+          .slice(0, waves.length)
+          .map((wave) => reactionStep(wave, report.vertex));
+        expect(reaction.map((step) => step.frame)).toEqual(waves.map((step) => step.frame));
+        for (const step of reaction) {
+          expect(step.duration).toBe(REACTION_WAVE_MS);
+        }
+        for (const step of waves) {
+          expect(step.duration).toBeLessThan(REACTION_WAVE_MS);
+        }
+      }),
     );
   });
 

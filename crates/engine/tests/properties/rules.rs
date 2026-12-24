@@ -1,5 +1,5 @@
-//! Properties of random games: firing, captures, the stopping test, the end of the game, skipping
-//! and replay. Each is checked on random grids, hexagonal grids, grids with holes and random
+//! Properties of random games: firing, captures, the stopping test, the reaction after a move
+//! that never ends, the end of the game, skipping and replay. Each is checked on random grids, hexagonal grids, grids with holes and random
 //! connected graphs (`on_random_games`), with two to four players, under every end rule unless
 //! it is about one, against the reference implementation in `support` where one applies. The
 //! properties of each end rule are in `end_rules`.
@@ -154,6 +154,69 @@ where
             "{:?}",
             settling
         );
+    }
+    Ok(())
+}
+
+/// The reaction after a game ends because its last move never ends continues the move's waves
+/// exactly where the stabilization stops reporting them: it starts on the board of the last wave
+/// reported, which the game ended on, and each of its waves fires exactly the vertices unstable
+/// on the board before it, at least one, and ends where firing them literally does. It keeps the
+/// number of chips; every vertex that holds chips is the mover's, so nothing is captured. There is
+/// a reaction exactly after a game that ended so. It does not end: it gives `3n` waves, past the
+/// point where every vertex has fired again, each checked.
+fn the_reaction_continues_the_waves<G: Graph + Clone + Debug>(
+    setup: Setup<G>,
+    choices: &[Index],
+) -> Result<(), TestCaseError>
+where
+    G::Vertex: Vertex,
+{
+    let graph = setup.graph().clone();
+    let n = graph.vertices().count();
+    for m in random_game(setup, choices) {
+        prop_assert!(m.before.reaction().is_none());
+        let stabilization = m.report.stabilization();
+        let endless = matches!(
+            m.after.status(),
+            Status::Over {
+                end: End::Endless { .. },
+                ..
+            }
+        );
+        let Some(reaction) = m.after.reaction() else {
+            prop_assert!(!endless, "no reaction after an endless move");
+            continue;
+        };
+        prop_assert!(endless, "a reaction after a game that did not end so");
+        let mover = m.report.mover();
+        let last = stabilization.waves().last().map(Wave::after);
+        prop_assert_eq!(last, Some(m.after.board()));
+        let chips = m.report.placed().total();
+        let mut board = config(&graph, m.after.board());
+        prop_assert!(
+            board
+                .values()
+                .all(|&(_, owner)| owner.is_none_or(|o| o == mover))
+        );
+        let mut count = 0;
+        for wave in reaction.take(3 * n) {
+            count += 1;
+            let fired: Vec<G::Vertex> = wave.fired().iter().copied().collect();
+            prop_assert!(!fired.is_empty(), "a wave fires no vertex");
+            prop_assert_eq!(&fired, &unstable(&graph, &board));
+            let next = config(&graph, wave.after());
+            prop_assert_eq!(&next, &fire_all(&graph, &board, &fired));
+            prop_assert_eq!(wave.after().total(), chips);
+            prop_assert!(
+                next.values()
+                    .all(|&(_, owner)| owner.is_none_or(|o| o == mover)),
+                "a vertex holds another player's chips"
+            );
+            prop_assert!(wave.captured().is_empty());
+            board = next;
+        }
+        prop_assert_eq!(count, 3 * n, "the reaction ended");
     }
     Ok(())
 }
@@ -396,6 +459,7 @@ on_random_games!(
     legal_moves_and_skips,
     the_outcome_agrees_with_the_final_board,
     replay_reproduces_the_game,
+    the_reaction_continues_the_waves,
 );
 on_random_games!(setups_under_every_rule; small stopping_test_agrees_with_cycle_detection);
 on_random_games!(setups; most_chips_games_end_within_the_turn_bound);

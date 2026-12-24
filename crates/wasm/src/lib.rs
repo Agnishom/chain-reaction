@@ -3,7 +3,8 @@
 //!
 //! This crate only translates between JavaScript and the engine or the network; it holds no game
 //! logic. A [`Game`] handle holds the engine's game, which the UI plays every move on, whatever
-//! its source; [`online`] wraps the sessions of online play. Everything they take and return is
+//! its source, and gives a [`Reaction`], a cursor on the waves that go on after a move that never
+//! ends; [`online`] wraps the sessions of online play. Everything they take and return is
 //! plain data, of the types in [`interface`], whose TypeScript declarations are generated. Untrusted input (a setup,
 //! a vertex) is parsed into the engine's types here, once (a setup by
 //! [`chain_reaction_protocol::grid::Rules`], as for a game over the network); a semantic error (a
@@ -18,9 +19,9 @@ pub mod online;
 
 use std::collections::BTreeSet;
 
-use chain_reaction_engine::board;
-use chain_reaction_engine::game;
-use chain_reaction_engine::graph::{Cell, Graph};
+use chain_reaction_engine::graph::{Cell, ConnectedGraph, Graph};
+use chain_reaction_engine::player::Players;
+use chain_reaction_engine::{board, game, stabilization};
 use chain_reaction_protocol::grid::{self, BoardGraph};
 use chain_reaction_protocol::random;
 use tsify::{Ts, Tsify};
@@ -128,6 +129,7 @@ pub fn horizon_limits_js(
 }
 
 /// A cell of the board, where it is shown, and its threshold.
+#[derive(Clone)]
 struct Place {
     cell: Cell,
     vertex: Vertex,
@@ -136,13 +138,72 @@ struct Place {
     threshold: u32,
 }
 
+/// The cells of a board and its players: how the engine's boards and waves read in the
+/// interface's terms. A [`Game`] and each [`Reaction`] hold one.
+#[derive(Clone)]
+struct Cells {
+    /// The cells in row-major order: the position of a cell in this list is its [`Vertex`].
+    places: Vec<Place>,
+    players: Players,
+}
+
+impl Cells {
+    /// The cell of a vertex, if there is one.
+    fn cell(&self, vertex: Vertex) -> Option<Cell> {
+        usize::try_from(vertex.0)
+            .ok()
+            .and_then(|index| self.places.get(index))
+            .map(|place| place.cell)
+    }
+
+    /// The vertices of some cells, in increasing order.
+    fn vertices(&self, cells: &BTreeSet<Cell>) -> Vec<Vertex> {
+        self.places
+            .iter()
+            .filter(|place| cells.contains(&place.cell))
+            .map(|place| place.vertex)
+            .collect()
+    }
+
+    /// Every player in turn order, with their chips on a board.
+    fn players(&self, board: &board::Board<Cell>) -> Vec<PlayerView> {
+        self.players
+            .all()
+            .map(|player| PlayerView {
+                player: player.into(),
+                chips: number(board.chips_of(player)),
+            })
+            .collect()
+    }
+
+    /// What every vertex holds on a board, in the order of vertices, and each player's chips.
+    fn snapshot(&self, board: &board::Board<Cell>) -> Snapshot {
+        Snapshot {
+            contents: self
+                .places
+                .iter()
+                .map(|place| board.content(place.cell).into())
+                .collect(),
+            players: self.players(board),
+        }
+    }
+
+    /// A wave.
+    fn wave(&self, wave: &stabilization::Wave<Cell>) -> Wave {
+        Wave {
+            fired: self.vertices(wave.fired()),
+            captured: self.vertices(wave.captured()),
+            after: self.snapshot(wave.after()),
+        }
+    }
+}
+
 /// A hot-seat game on a board.
 #[wasm_bindgen]
 pub struct Game {
     setup: Setup,
     tiling: Tiling,
-    /// The cells in row-major order: the position of a cell in this list is its [`Vertex`].
-    places: Vec<Place>,
+    cells: Cells,
     /// The engine's game.
     engine: game::Game<BoardGraph>,
 }
@@ -167,51 +228,12 @@ impl Game {
         Ok(Self {
             setup,
             tiling: graph.graph().tiling().into(),
-            places,
+            cells: Cells {
+                places,
+                players: rules.engine().players(),
+            },
             engine: rules.start(),
         })
-    }
-
-    /// The cell of a vertex, if there is one.
-    fn cell(&self, vertex: Vertex) -> Option<Cell> {
-        usize::try_from(vertex.0)
-            .ok()
-            .and_then(|index| self.places.get(index))
-            .map(|place| place.cell)
-    }
-
-    /// The vertices of some cells, in increasing order.
-    fn vertices(&self, cells: &BTreeSet<Cell>) -> Vec<Vertex> {
-        self.places
-            .iter()
-            .filter(|place| cells.contains(&place.cell))
-            .map(|place| place.vertex)
-            .collect()
-    }
-
-    /// Every player in turn order, with their chips on a board.
-    fn players(&self, board: &board::Board<Cell>) -> Vec<PlayerView> {
-        self.engine
-            .setup()
-            .players()
-            .all()
-            .map(|player| PlayerView {
-                player: player.into(),
-                chips: number(board.chips_of(player)),
-            })
-            .collect()
-    }
-
-    /// What every vertex holds on a board, in the order of vertices, and each player's chips.
-    fn snapshot(&self, board: &board::Board<Cell>) -> Snapshot {
-        Snapshot {
-            contents: self
-                .places
-                .iter()
-                .map(|place| board.content(place.cell).into())
-                .collect(),
-            players: self.players(board),
-        }
     }
 
     /// What a move at `vertex` did.
@@ -220,15 +242,11 @@ impl Game {
         MoveReport {
             mover: report.mover().into(),
             vertex,
-            placed: self.snapshot(report.placed()),
+            placed: self.cells.snapshot(report.placed()),
             waves: stabilization
                 .waves()
                 .iter()
-                .map(|wave| Wave {
-                    fired: self.vertices(wave.fired()),
-                    captured: self.vertices(wave.captured()),
-                    after: self.snapshot(wave.after()),
-                })
+                .map(|wave| self.cells.wave(wave))
                 .collect(),
             settling: stabilization.settling().into(),
             eliminated: report.eliminated().iter().map(|&p| p.into()).collect(),
@@ -274,7 +292,7 @@ impl Game {
         let status = match self.engine.status() {
             game::Status::ToMove { player, .. } => Status::ToMove {
                 player: (*player).into(),
-                legal: self.vertices(&self.engine.legal_moves().collect()),
+                legal: self.cells.vertices(&self.engine.legal_moves().collect()),
             },
             game::Status::Over { end, .. } => Status::Over { end: (*end).into() },
         };
@@ -283,6 +301,7 @@ impl Game {
             cols: self.setup.cols,
             tiling: self.tiling,
             cells: self
+                .cells
                 .places
                 .iter()
                 .map(|place| CellView {
@@ -293,7 +312,7 @@ impl Game {
                     content: board.content(place.cell).into(),
                 })
                 .collect(),
-            players: self.players(board),
+            players: self.cells.players(board),
             out: self.engine.out().map(Into::into).collect(),
             moves: number(self.engine.history().len()),
             status,
@@ -304,7 +323,7 @@ impl Game {
     /// the result reports what the move did; otherwise nothing changes. The errors are the
     /// engine's, in its order: once the game is over, every move is rejected as such.
     pub fn play(&mut self, vertex: Vertex) -> PlayResult {
-        let played = match (self.engine.status(), self.cell(vertex)) {
+        let played = match (self.engine.status(), self.cells.cell(vertex)) {
             (game::Status::Over { .. }, _) => Err(game::MoveError::GameOver),
             (game::Status::ToMove { .. }, None) => Err(game::MoveError::NotAVertex),
             (game::Status::ToMove { .. }, Some(cell)) => self.engine.play(cell),
@@ -320,6 +339,17 @@ impl Game {
                 error: error.into(),
             },
         }
+    }
+
+    /// The reaction that goes on after the game ended because its last move never ends: a
+    /// cursor on the waves after the last one reported, from the board the game ended on. `None`
+    /// unless the game ended so. Each call starts a fresh cursor, which gives the same waves.
+    #[must_use]
+    pub fn reaction(&self) -> Option<Reaction> {
+        self.engine.reaction().map(|waves| Reaction {
+            cells: self.cells.clone(),
+            waves,
+        })
     }
 }
 
@@ -380,6 +410,48 @@ impl Game {
     pub fn play_js(&mut self, vertex: &Ts<Vertex>) -> Result<Ts<PlayResult>, JsError> {
         Ok(self.play(vertex.to_rust()?).into_ts()?)
     }
+
+    /// The reaction that goes on after the game ended because its last move never ends, if it
+    /// did: a fresh cursor on its waves.
+    #[wasm_bindgen(js_name = reaction)]
+    #[must_use]
+    pub fn reaction_js(&self) -> Option<Reaction> {
+        self.reaction()
+    }
+}
+
+/// The reaction after a game that ended because its last move never ends: a cursor on the waves
+/// that follow the last one reported, computed one at a time by the engine
+/// ([`chain_reaction_engine::game::Game::reaction`]). It holds one board, so it runs in constant
+/// memory however long it is followed, and it holds no reference to its game, which may restart
+/// meanwhile.
+#[wasm_bindgen]
+pub struct Reaction {
+    cells: Cells,
+    waves: stabilization::Waves<ConnectedGraph<BoardGraph>>,
+}
+
+/// The waves, in the interface's terms. The engine never ends them, but the type says it could:
+/// the end of the iterator is the end of the reaction.
+impl Iterator for Reaction {
+    type Item = Wave;
+
+    fn next(&mut self) -> Option<Wave> {
+        self.waves.next().map(|wave| self.cells.wave(&wave))
+    }
+}
+
+#[wasm_bindgen]
+impl Reaction {
+    /// The next wave, computed now; `undefined` once the reaction ends, which it never does.
+    ///
+    /// # Errors
+    ///
+    /// If a value does not convert.
+    #[wasm_bindgen(js_name = next)]
+    pub fn next_js(&mut self) -> Result<Option<Ts<Wave>>, JsError> {
+        Ok(self.next().map(|wave| wave.into_ts()).transpose()?)
+    }
 }
 
 #[cfg(test)]
@@ -389,7 +461,7 @@ mod tests {
     use proptest::prelude::*;
     use proptest::sample::Index;
 
-    use super::{DEFAULT_SETUP, Game, SETUP_LIMITS, horizon_limits, random_board};
+    use super::{DEFAULT_SETUP, Game, Reaction, SETUP_LIMITS, horizon_limits, random_board};
     use crate::interface::{
         Board, BoardResult, Bounds, CellView, Content, End, EndRule, GameView, Hole, HorizonResult,
         MoveError, MoveReport, Outcome, PlayResult, Player, PlayerView, RestartResult, Settling,
@@ -586,6 +658,59 @@ mod tests {
         }
         prop_assert_eq!(&board.contents, &contents(&report.view));
         prop_assert_eq!(&board.players, &report.view.players);
+        Ok(())
+    }
+
+    /// The reaction of a game that is over, as `view` shows it, agrees with the rules: there is one
+    /// exactly when the last move never ends; its waves go on from the board the game ended on,
+    /// each firing exactly the unstable vertices, at least one, and ending where firing them
+    /// literally does; the chips are kept, and every cell that holds chips is the mover's, so
+    /// nothing is captured. It does not end: it gives `3n` waves, each checked.
+    fn check_reaction(view: &GameView, reaction: Option<Reaction>) -> Result<(), TestCaseError> {
+        let mover = match (&view.status, reaction.is_some()) {
+            (
+                Status::Over {
+                    end: End::Endless { mover, .. },
+                },
+                true,
+            ) => *mover,
+            (
+                Status::Over {
+                    end: End::Endless { .. },
+                },
+                false,
+            ) => {
+                return Err(TestCaseError::fail("no reaction after an endless move"));
+            }
+            (Status::Over { .. } | Status::ToMove { .. }, has) => {
+                prop_assert!(!has, "a reaction in a game that did not end so");
+                return Ok(());
+            }
+        };
+        let chips: u32 = view.players.iter().map(|p| p.chips).sum();
+        let mut board = contents(view);
+        let mut count = 0;
+        for wave in reaction.into_iter().flatten().take(3 * view.cells.len()) {
+            count += 1;
+            let unstable = unstable(view, &board);
+            prop_assert!(!unstable.is_empty(), "a wave fires no vertex");
+            prop_assert_eq!(&wave.fired, &unstable);
+            let next = fire(view, &board, &wave.fired);
+            prop_assert_eq!(&wave.after.contents, &next);
+            prop_assert_eq!(&wave.after.players, &chip_counts(view, &next));
+            prop_assert_eq!(
+                wave.after.players.iter().map(|p| p.chips).sum::<u32>(),
+                chips
+            );
+            prop_assert!(
+                next.iter()
+                    .all(|&content| stack(content).is_none_or(|(owner, _)| owner == mover)),
+                "a cell holds another player's chips"
+            );
+            prop_assert!(wave.captured.is_empty());
+            board = next;
+        }
+        prop_assert_eq!(count, 3 * view.cells.len(), "the reaction ended");
         Ok(())
     }
 
@@ -1008,8 +1133,9 @@ mod tests {
         /// run up to `2m − n + 1`; the view counts the players' chips and the moves made (one
         /// more after each move, none after a rejected one); a vertex is legal exactly when it is
         /// empty or the mover's, and every other vertex is rejected as another player's; every
-        /// report agrees with the rules (`check_waves`, `check_turn`) and leads to the game's view; and once
-        /// the game is over, every move is rejected as such.
+        /// report agrees with the rules (`check_waves`, `check_turn`) and leads to the game's view;
+        /// there is a reaction only once the game is over, which agrees with the rules
+        /// (`check_reaction`); and once the game is over, every move is rejected as such.
         #[test]
         fn random_games_through_the_interface(
             (rows, cols, board) in (2u32..=5, 2u32..=5).prop_flat_map(|(rows, cols)| {
@@ -1075,6 +1201,7 @@ mod tests {
                 prop_assert_eq!(&view.players, &chip_counts(&view, &contents(&view)));
 
                 let Status::ToMove { player, legal } = view.status.clone() else {
+                    check_reaction(&view, game.reaction())?;
                     for v in 0..=cells {
                         prop_assert_eq!(game.play(Vertex(v)), PlayResult::Rejected { error: MoveError::GameOver });
                     }
@@ -1096,6 +1223,7 @@ mod tests {
                     }
                 }
                 prop_assert_eq!(game.play(Vertex(cells)), PlayResult::Rejected { error: MoveError::NotAVertex });
+                prop_assert!(game.reaction().is_none(), "a reaction in a game in progress");
 
                 let vertex = legal[choice.index(legal.len())];
                 let PlayResult::Played { report } = game.play(vertex) else {

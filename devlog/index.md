@@ -6,7 +6,10 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ## Entries
 
+- 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md) · [decision](#decision) [web](#web)
+- 2026-12-24 [An endless reaction keeps going on screen](entries/2026-12-24-endless-animation.md) · [web](#web) [engine](#engine)
 - 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md) · [algorithm](#algorithm) [web](#web)
+- 2026-12-24 [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md) · [decision](#decision) [web](#web) [algorithm](#algorithm)
 - 2026-12-23 [A start screen decides the mode](entries/2026-12-23-start-screen.md) · [web](#web) [network](#network) [decisions](#decisions)
 - 2026-12-23 [The start screen is in](entries/2026-12-23-start-screen-built.md) · [web](#web) [progress](#progress)
 - 2026-12-23 [First decisions on the rules](entries/2026-12-23-rules-decisions.md) · [rules](#rules) [decisions](#decisions) [theory](#theory)
@@ -32,6 +35,12 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 ### algorithm
 
 - 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md)
+- 2026-12-24 [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
+
+### decision
+
+- 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md)
+- 2026-12-24 [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
 
 ### decisions
 
@@ -54,6 +63,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### engine
 
+- 2026-12-24 [An endless reaction keeps going on screen](entries/2026-12-24-endless-animation.md)
 - 2026-12-23 [Random and hexagonal boards: decisions](entries/2026-12-23-random-boards.md)
 - 2026-12-23 [Hot-seat play: the engine's rules, the WebAssembly interface and the board UI](entries/2026-12-23-hotseat-slice.md)
 - 2026-12-23 [Random and hexagonal boards, and end rules, are in](entries/2026-12-23-boards-and-end-rules.md)
@@ -119,7 +129,10 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### web
 
+- 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md)
+- 2026-12-24 [An endless reaction keeps going on screen](entries/2026-12-24-endless-animation.md)
 - 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md)
+- 2026-12-24 [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
 - 2026-12-23 [A start screen decides the mode](entries/2026-12-23-start-screen.md)
 - 2026-12-23 [The start screen is in](entries/2026-12-23-start-screen-built.md)
 - 2026-12-23 [Random and hexagonal boards: decisions](entries/2026-12-23-random-boards.md)

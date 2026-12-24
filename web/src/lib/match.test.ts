@@ -1,5 +1,5 @@
 import * as fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Size, arbitrarySize, gameView, setupOf } from "./arbitraries.test-support";
 import type {
   End,
@@ -11,10 +11,12 @@ import type {
   Snapshot,
   Status,
   Vertex,
+  Wave,
 } from "./engine";
-import { restingFrame } from "./frame";
-import { type Sleep, createMatch } from "./match.svelte";
+import { type Frame, restingFrame } from "./frame";
+import { type Shown, type Sleep, createMatch } from "./match.svelte";
 import type { MoveRequest, MoveSource } from "./moves.svelte";
+import { type Motion, REACTION_WAVE_MS, reactionStep, timeline } from "./timeline";
 
 /** A turn of a scripted game: who is to move, and how many illegal moves their seat tries. */
 interface Turn {
@@ -56,6 +58,7 @@ function scriptedGame(size: Size, script: readonly Turn[], end: End) {
   const game: GameHandle = {
     view,
     setup: () => setup,
+    reaction: () => undefined,
     restart(next) {
       setup = next;
       index = 0;
@@ -366,5 +369,306 @@ describe("a match", () => {
     await flush();
     expect(match.phase).toMatchObject({ kind: "animating", report: { mover: 1, vertex: 1 } });
     expect(fake.plays).toBe(2);
+  });
+});
+
+/** A cursor of `endlessGame`: how many waves it gave, and whether it was freed. */
+interface Cursor {
+  given: number;
+  freed: boolean;
+}
+
+/** The vertex every move of `endlessGame` is made at. */
+const MOVE: Vertex = 0;
+
+/**
+ * A fake engine whose first move never ends: its report has two waves, and each cursor on its
+ * reaction goes on with waves 3, 4, … , each with a board of its own.
+ */
+function endlessGame() {
+  const size = { rows: 2, cols: 2, players: 2 };
+  let setup = setupOf(size);
+  let over = false;
+  const cursors: Cursor[] = [];
+  const end: End = { kind: "endless", winner: 0, mover: 0 };
+  const cells = size.rows * size.cols;
+  const snapshot = (at: number): Snapshot => ({
+    contents: Array.from({ length: cells }, () => ({ kind: "owned", owner: 0, chips: at + 1 })),
+    players: [
+      { player: 0, chips: cells * (at + 1) },
+      { player: 1, chips: 0 },
+    ],
+  });
+  const wave = (at: number): Wave => ({ fired: [at % cells], captured: [], after: snapshot(at) });
+  const view = (): GameView =>
+    over
+      ? gameView(size, snapshot(2).contents, { kind: "over", end }, 1)
+      : gameView(size, snapshot(0).contents, { kind: "toMove", player: 0, legal: [MOVE] });
+  /** The report of the move at `vertex`, once it is made. */
+  const report = (vertex: Vertex): MoveReport => ({
+    mover: 0,
+    vertex,
+    placed: snapshot(0),
+    waves: [wave(1), wave(2)],
+    settling: { kind: "endless" },
+    eliminated: [],
+    skipped: [],
+    view: view(),
+  });
+  const game: GameHandle = {
+    view,
+    setup: () => setup,
+    restart(next) {
+      setup = next;
+      over = false;
+      return { kind: "started", view: view() };
+    },
+    play(vertex) {
+      if (over) {
+        return { kind: "rejected", error: { kind: "gameOver" } };
+      }
+      over = true;
+      return { kind: "played", report: report(vertex) };
+    },
+    reaction() {
+      if (!over) {
+        return undefined;
+      }
+      const cursor: Cursor = { given: 0, freed: false };
+      cursors.push(cursor);
+      return {
+        next: () => {
+          expect(cursor.freed).toBe(false);
+          cursor.given += 1;
+          return wave(2 + cursor.given);
+        },
+        free: () => {
+          cursor.freed = true;
+        },
+      };
+    },
+  };
+  return { game, cursors, wave, report };
+}
+
+/** A page whose visibility the test sets. */
+function page() {
+  let hidden = false;
+  let waiting: (() => void)[] = [];
+  const shown: Shown = (signal) =>
+    hidden && !signal.aborted
+      ? new Promise((resolve) => {
+          waiting.push(resolve);
+          signal.addEventListener("abort", () => {
+            resolve();
+          });
+        })
+      : Promise.resolve();
+  return {
+    shown,
+    hide(): void {
+      hidden = true;
+    },
+    show(): void {
+      hidden = false;
+      waiting.forEach((resolve) => {
+        resolve();
+      });
+      waiting = [];
+    },
+  };
+}
+
+describe("the reaction of a move that never ends", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A match on `endlessGame`, on the fake clock, whose only move is made at once. */
+  function endlessMatch(motion: Motion = "full", visibility = page()) {
+    const fake = endlessGame();
+    /** The motion the player asks for, which they may change at any time. */
+    let asked = motion;
+    const match = createMatch({
+      game: fake.game,
+      seat: () => () => Promise.resolve(MOVE),
+      motion: () => asked,
+      shown: visibility.shown,
+    });
+    match.start();
+    /** How long the move animates until the banner. */
+    const declared = timeline(fake.report(MOVE), motion).steps.reduce(
+      (sum, step) => sum + step.duration,
+      0,
+    );
+    /** The step of the reaction's wave `k`, from 1. */
+    const step = (k: number) => reactionStep(fake.wave(2 + k), MOVE);
+    /** Changes the motion the player asks for. */
+    const ask = (next: Motion): void => {
+      asked = next;
+    };
+    return { fake, match, declared, step, ask };
+  }
+
+  /** The frames shown at each wave of the reaction, from the `k`-th, for `count` waves. */
+  async function frames(
+    match: { readonly frame: Frame },
+    step: (k: number) => { frame: Frame; duration: number },
+    from: number,
+    count: number,
+  ): Promise<Frame[]> {
+    const shown: Frame[] = [];
+    for (let k = from; k < from + count; k += 1) {
+      shown.push(match.frame);
+      await vi.advanceTimersByTimeAsync(step(k).duration);
+    }
+    return shown;
+  }
+
+  it("declares the end at the usual moment, then goes on wave after wave at a steady pace", async () => {
+    const { fake, match, declared, step } = endlessMatch();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(match.phase.kind).toBe("animating");
+    expect(fake.cursors).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(declared);
+    // The banner: the game is over, as at the end of any move, and the turns are done.
+    expect(match.phase).toEqual({ kind: "over", end: { kind: "endless", winner: 0, mover: 0 } });
+    let done = false;
+    void match.done.then(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(true);
+    expect(match.reacting).toBe(true);
+    expect(fake.cursors).toHaveLength(1);
+
+    // Each wave from the cursor is shown for its duration, one at a time.
+    const shown = await frames(match, step, 1, 200);
+    expect(shown).toEqual(Array.from({ length: 200 }, (_, i) => step(i + 1).frame));
+    expect(step(1).duration).toBe(REACTION_WAVE_MS);
+    expect(fake.cursors[0]?.given).toBe(201);
+    expect(match.phase.kind).toBe("over");
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("stops on the board it shows when skipped, with nothing left running", async () => {
+    const { fake, match, declared, step } = endlessMatch();
+    await vi.advanceTimersByTimeAsync(declared);
+    await frames(match, step, 1, 10);
+    const stopped = match.frame;
+
+    match.skip();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(match.reacting).toBe(false);
+    expect(match.frame).toBe(stopped);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(fake.cursors.map((cursor) => cursor.freed)).toEqual([true]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(match.frame).toBe(stopped);
+    expect(fake.cursors[0]?.given).toBe(11);
+  });
+
+  it("is not shown when the move is skipped before its end", async () => {
+    const { fake, match } = endlessMatch();
+    await vi.advanceTimersByTimeAsync(200);
+    match.skip();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(match.phase.kind).toBe("over");
+    expect(match.frame).toEqual(restingFrame(fake.game.view(), MOVE));
+    expect(match.reacting).toBe(false);
+    expect(fake.cursors).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("starts again from a fresh cursor when the move is replayed, which stops the old one", async () => {
+    const { fake, match, declared, step } = endlessMatch();
+    await vi.advanceTimersByTimeAsync(declared);
+    await frames(match, step, 1, 5);
+
+    match.replay();
+    expect(match.phase.kind).toBe("animating");
+    expect(match.reacting).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.cursors.map((cursor) => cursor.freed)).toEqual([true]);
+    await vi.advanceTimersByTimeAsync(declared);
+    expect(match.phase.kind).toBe("over");
+    expect(match.reacting).toBe(true);
+    expect(fake.cursors).toHaveLength(2);
+    const shown = await frames(match, step, 1, 20);
+    expect(shown).toEqual(Array.from({ length: 20 }, (_, i) => step(i + 1).frame));
+    expect(fake.cursors.map((cursor) => cursor.given)).toEqual([6, 21]);
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("ends when a new game starts, with nothing left running", async () => {
+    const { fake, match, declared, step } = endlessMatch();
+    await vi.advanceTimersByTimeAsync(declared);
+    await frames(match, step, 1, 5);
+
+    expect(match.newGame().kind).toBe("started");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(match.reacting).toBe(false);
+    expect(fake.cursors.map((cursor) => cursor.freed)).toEqual([true]);
+    // The new game's first move, made at once, is animated; nothing of the old reaction shows.
+    expect(match.phase.kind).toBe("animating");
+    expect(match.view.moves).toBe(1);
+    await vi.advanceTimersByTimeAsync(declared);
+    expect(fake.cursors).toHaveLength(2);
+    expect(fake.cursors[0]?.given).toBe(6);
+  });
+
+  it("pauses while the page is hidden", async () => {
+    const visibility = page();
+    const { fake, match, declared, step } = endlessMatch("full", visibility);
+    await vi.advanceTimersByTimeAsync(declared);
+    await frames(match, step, 1, 5);
+
+    visibility.hide();
+    await vi.advanceTimersByTimeAsync(step(6).duration);
+    const paused = match.frame;
+    const given = fake.cursors[0]?.given;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(match.frame).toBe(paused);
+    expect(fake.cursors[0]?.given).toBe(given);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(match.reacting).toBe(true);
+
+    visibility.show();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.cursors[0]?.given).toBe((given ?? 0) + 1);
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("stops on the board it shows once the player asks for reduced motion", async () => {
+    const { fake, match, declared, step, ask } = endlessMatch();
+    await vi.advanceTimersByTimeAsync(declared);
+    await frames(match, step, 1, 10);
+    const stopped = match.frame;
+
+    ask("reduced");
+    await vi.advanceTimersByTimeAsync(step(11).duration);
+    expect(match.reacting).toBe(false);
+    expect(match.frame).toBe(stopped);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(fake.cursors.map((cursor) => cursor.freed)).toEqual([true]);
+    expect(fake.cursors[0]?.given).toBe(11);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(match.frame).toBe(stopped);
+    expect(match.phase.kind).toBe("over");
+  });
+
+  it("is not shown with reduced motion: the move stops at its declared end", async () => {
+    const { fake, match, declared } = endlessMatch("reduced");
+    await vi.advanceTimersByTimeAsync(declared);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(match.phase.kind).toBe("over");
+    expect(match.frame).toEqual(restingFrame(fake.game.view(), MOVE));
+    expect(match.reacting).toBe(false);
+    expect(fake.cursors).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

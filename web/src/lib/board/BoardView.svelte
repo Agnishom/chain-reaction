@@ -28,6 +28,7 @@
     tiling,
     cells,
     frame,
+    spoken,
     playable,
     current,
     onpick,
@@ -39,6 +40,12 @@
     /** The cells, in the order of the vertices. */
     cells: readonly Place[];
     frame: Frame;
+    /**
+     * What the cells' accessible names say each holds, in the order of the vertices, if not what
+     * `frame` shows: so that a frame that keeps changing does not have a focused cell announced
+     * again at each change.
+     */
+    spoken?: readonly Content[] | undefined;
     /** The vertices that can be picked. */
     playable: ReadonlySet<Vertex>;
     /** The player whose colour frames the board, and whose ghost chip playable cells show. */
@@ -86,23 +93,34 @@
     readonly area: { readonly row: string; readonly col: string };
   }
 
-  function shown(place: Place, content: Content): Shown {
+  /** The accessible name of the cell at `place`, holding `content`. */
+  function label(place: Place, content: Content): string {
     const at = `Row ${String(place.row + 1)}, column ${String(place.col + 1)}`;
-    const common = { place, content, playable: playable.has(place.vertex), area: area(place) };
     switch (content.kind) {
       case "empty":
-        return {
-          ...common,
-          owner: undefined,
-          full: false,
-          label: `${at}: empty, 0 of ${String(place.threshold)}`,
-        };
+        return `${at}: empty, 0 of ${String(place.threshold)}`;
+      case "owned":
+        return `${at}: ${String(content.chips)} of ${String(place.threshold)}, ${playerName(content.owner)}`;
+    }
+  }
+
+  /** The cell at `place`, holding `content`, whose name says it holds `said`. */
+  function shown(place: Place, content: Content, said: Content): Shown {
+    const common = {
+      place,
+      content,
+      playable: playable.has(place.vertex),
+      area: area(place),
+      label: label(place, said),
+    };
+    switch (content.kind) {
+      case "empty":
+        return { ...common, owner: undefined, full: false };
       case "owned":
         return {
           ...common,
           owner: content.owner,
           full: content.chips === place.threshold - 1,
-          label: `${at}: ${String(content.chips)} of ${String(place.threshold)}, ${playerName(content.owner)}`,
         };
     }
   }
@@ -111,7 +129,9 @@
   const lines = $derived.by(() => {
     const all = cells.flatMap((place): Shown[] => {
       const content = frame.contents[place.vertex];
-      return content === undefined ? [] : [shown(place, content)];
+      return content === undefined
+        ? []
+        : [shown(place, content, spoken?.[place.vertex] ?? content)];
     });
     return Array.from({ length: rows }, (_, row) =>
       all.filter(({ place }) => place.row === row),

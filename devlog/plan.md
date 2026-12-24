@@ -8,8 +8,9 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 
 In the owner's order of priority, from `queue.toml`.
 
-1. [An endless reaction keeps going on screen](#endless-animation) (feature, active)
-2. [Which end rule is most natural?](#compare-end-rules) (question, open)
+1. [Preview a long reaction before making the move](#reaction-preview) (feature, open)
+2. [Analysis mode: play the computer with the game tree beside the board](#analysis-mode) (feature, open)
+3. [Which end rule is most natural?](#compare-end-rules) (question, open)
 
 ## Waiting for the owner
 
@@ -21,6 +22,7 @@ In the owner's order of priority, from `queue.toml`.
 ```mermaid
 flowchart LR
   algorithm_baselines["Random and greedy players, and a match runner"]:::done
+  analysis_mode["Analysis mode: play the computer with the game tree beside the board"]:::open
   board_ui["Board view in the web UI"]:::done
   ci["Continuous integration?"]:::open
   cite_literature["Cite the literature in the theory"]:::open
@@ -32,7 +34,7 @@ flowchart LR
   docs_architecture["Keep an architecture document for the web app"]:::done
   editor_setup["Editor setup for Lean"]:::open
   end_rules_choice["Choose the end rule on the start screen"]:::done
-  endless_animation["An endless reaction keeps going on screen"]:::active
+  endless_animation["An endless reaction keeps going on screen"]:::done
   engine_rules["Implement the rules in the engine"]:::done
   explainers["Interactive pages explaining what we find"]:::open
   fires_at_most_n_minus_2["Does a finite stabilization of a move leave two vertices unfired?"]:::open
@@ -53,6 +55,7 @@ flowchart LR
   play_online["Play with others over the network"]:::done
   play_vs_algorithm["Play against the algorithm"]:::done
   random_boards["Play on random and hexagonal boards"]:::done
+  reaction_preview["Preview a long reaction before making the move"]:::open
   start_screen["A start screen that decides the mode"]:::done
   theory_vs_engine["How to test the Lean rules against the engine?"]:::open
   thm_endless_test["A stabilization never ends exactly when every vertex fires"]:::done
@@ -67,6 +70,8 @@ flowchart LR
   typescript_guidelines["A TypeScript section in the preamble?"]:::open
   winner_complexity["How hard is it to decide who wins?"]:::open
   engine_rules --> algorithm_baselines
+  play_vs_algorithm --> analysis_mode
+  endless_animation --> analysis_mode
   engine_rules --> board_ui
   algorithm_baselines --> compare_end_rules
   end_rules_choice --> compare_end_rules
@@ -94,6 +99,7 @@ flowchart LR
   play_hotseat --> play_vs_algorithm
   algorithm_baselines --> play_vs_algorithm
   start_screen --> random_boards
+  endless_animation --> reaction_preview
   play_online --> start_screen
   engine_rules --> theory_vs_engine
   lean_rules --> thm_endless_test
@@ -114,10 +120,11 @@ flowchart LR
 
 ## Active
 
-- [An endless reaction keeps going on screen](#endless-animation) (feature)
+None.
 
 ## Ready to start
 
+- [Analysis mode: play the computer with the game tree beside the board](#analysis-mode) (feature)
 - [Continuous integration?](#ci) (question)
 - [Cite the literature in the theory](#cite-literature) (task)
 - [Which end rule is most natural?](#compare-end-rules) (question)
@@ -131,6 +138,7 @@ flowchart LR
 - [Resume a hosted game after a reload](#online-host-resume) (task)
 - [Does online play look and feel right?](#online-review) (question)
 - [Let the host free a seat](#online-seat-control) (question)
+- [Preview a long reaction before making the move](#reaction-preview) (feature)
 - [How to test the Lean rules against the engine?](#theory-vs-engine) (question)
 - [Some player can always place](#thm-someone-can-place) (theorem)
 - [A TypeScript section in the preamble?](#typescript-guidelines) (question)
@@ -151,6 +159,14 @@ flowchart LR
 - Depends on: [Implement the rules in the engine](#engine-rules)
 - Needed by: [Which end rule is most natural?](#compare-end-rules), [Keep a document for the algorithm](#docs-algorithm), [Play against the algorithm](#play-vs-algorithm)
 - Log: [Playing against the computer](entries/2026-12-24-computer-opponent.md)
+
+### analysis-mode
+
+**Analysis mode: play the computer with the game tree beside the board**
+
+- feature · open · [note](items/analysis-mode.md)
+- Depends on: [Play against the algorithm](#play-vs-algorithm), [An endless reaction keeps going on screen](#endless-animation)
+- Log: [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
 
 ### board-ui
 
@@ -238,8 +254,10 @@ flowchart LR
 
 **An endless reaction keeps going on screen**
 
-- feature · active · [note](items/endless-animation.md)
+- feature · done · [note](items/endless-animation.md)
 - Depends on: [Play on random and hexagonal boards](#random-boards), [Choose the end rule on the start screen](#end-rules-choice)
+- Needed by: [Analysis mode: play the computer with the game tree beside the board](#analysis-mode), [Preview a long reaction before making the move](#reaction-preview)
+- Log: [An endless reaction keeps going on screen](entries/2026-12-24-endless-animation.md)
 
 ### engine-early-end
 
@@ -399,6 +417,7 @@ flowchart LR
 
 - feature · done · [note](items/play-vs-algorithm.md)
 - Depends on: [Play with others on one computer](#play-hotseat), [Random and greedy players, and a match runner](#algorithm-baselines)
+- Needed by: [Analysis mode: play the computer with the game tree beside the board](#analysis-mode)
 - Log: [Playing against the computer](entries/2026-12-24-computer-opponent.md)
 
 ### random-boards
@@ -409,6 +428,14 @@ flowchart LR
 - Depends on: [A start screen that decides the mode](#start-screen)
 - Needed by: [An endless reaction keeps going on screen](#endless-animation)
 - Log: [Random and hexagonal boards: decisions](entries/2026-12-23-random-boards.md), [Random and hexagonal boards, and end rules, are in](entries/2026-12-23-boards-and-end-rules.md)
+
+### reaction-preview
+
+**Preview a long reaction before making the move**
+
+- feature · open · [note](items/reaction-preview.md)
+- Depends on: [An endless reaction keeps going on screen](#endless-animation)
+- Log: [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md)
 
 ### start-screen
 

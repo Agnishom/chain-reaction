@@ -49,6 +49,27 @@ pub trait Graph {
     }
 }
 
+/// A reference to a graph is the same graph: the laws carry over, since every method delegates.
+impl<G: Graph + ?Sized> Graph for &G {
+    type Vertex = G::Vertex;
+
+    fn vertices(&self) -> impl Iterator<Item = G::Vertex> {
+        (**self).vertices()
+    }
+
+    fn neighbours(&self, v: G::Vertex) -> impl Iterator<Item = G::Vertex> {
+        (**self).neighbours(v)
+    }
+
+    fn degree(&self, v: G::Vertex) -> usize {
+        (**self).degree(v)
+    }
+
+    fn contains(&self, v: G::Vertex) -> bool {
+        (**self).contains(v)
+    }
+}
+
 /// A cell of a `rows × cols` array of cells: a [`Grid`], a [`HexGrid`], or a subgraph of one
 /// (an [`Induced`] grid with holes). Only [`Grid::cell`] and [`HexGrid::cell`] create one, so it
 /// is in bounds for the grid that made it; [`Graph::contains`] tells whether it is a vertex of
