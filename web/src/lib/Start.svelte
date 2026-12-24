@@ -143,11 +143,11 @@
   const seat = $derived(offered(youPlay, setup.players));
   const seatChoices = $derived(youPlayChoices(setup.players));
 
-  let playHere = $state<HTMLButtonElement>();
+  let first = $state<HTMLButtonElement>();
 
   // The likeliest choice has the focus, so that a key starts a game.
   $effect(() => {
-    playHere?.focus({ preventScroll: true });
+    first?.focus({ preventScroll: true });
   });
 
   /** Sets the moves of a fixed horizon to what `input` holds, within the board's bounds. */
@@ -310,10 +310,6 @@
     </p>
   </div>
   <div class="choices">
-    <button bind:this={playHere} type="button" class="choice primary" onclick={onplayhere}>
-      <Icon name="here" />
-      Play here
-    </button>
     <label
       class="seat"
       title="The seat you take against the computer (with or without analysis), or when hosting online"
@@ -331,7 +327,7 @@
         {/each}
       </select>
     </label>
-    <button type="button" class="choice" onclick={oncomputer}>
+    <button bind:this={first} type="button" class="choice primary" onclick={oncomputer}>
       <Icon name="computer" />
       Against the computer
     </button>
@@ -354,6 +350,10 @@
     >
       <Icon name="online" />
       Host online
+    </button>
+    <button type="button" class="choice hot-seat" onclick={onplayhere}>
+      <Icon name="here" />
+      Hot-seat
     </button>
   </div>
 </main>
@@ -664,16 +664,19 @@
     width: 100%;
   }
 
-  /* The seat taken against the computer and online, above the three ways to play that use it:
-     set apart from Play here, so that it reads as theirs. */
+  /* The seat taken against the computer and online, above the three ways to play that use it. */
   .seat {
-    margin-top: 14px;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
     color: var(--muted);
     font-size: 0.85rem;
+  }
+
+  /* Hot-seat comes last, set apart from the three ways to play that use the seat. */
+  .hot-seat {
+    margin-top: 14px;
   }
 
   .seat select {

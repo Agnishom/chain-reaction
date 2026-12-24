@@ -15,7 +15,7 @@
   let {
     link,
     seats,
-    qrShown = $bindable(false),
+    qrShown = $bindable(true),
   }: { link: string; seats: readonly Seat[]; qrShown?: boolean } = $props();
 
   /** How long the copy button shows that the link was copied. */
@@ -65,7 +65,7 @@
   function stateOf(seat: Seat): { readonly icon: IconName; readonly text: string } {
     switch (seat.kind) {
       case "here":
-        return { icon: "here", text: "Here" };
+        return { icon: "you", text: "You" };
       case "remote":
         return seat.connected
           ? { icon: "remote", text: "Joined" }
@@ -140,8 +140,9 @@
     gap: 6px;
   }
 
+  /* Narrow: the link is for copying or scanning, not for reading. */
   .link input {
-    flex: 1 1 auto;
+    flex: 0 1 18rem;
     min-width: 0;
     min-height: 40px;
     box-sizing: border-box;

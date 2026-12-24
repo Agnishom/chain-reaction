@@ -241,3 +241,7 @@ owner (`online-seat-control`).
   - The code is always dark modules on a light background with its quiet zone, in both themes,
     since inverted codes scan badly on many phones. It has an accessible name ("QR code of the
     join link"); the link itself stays the text alternative.
+- **QR shown by default (owner, 2026-12-24):** the invitation opens with the QR code showing (the
+  button still hides it), and the link's field is narrow. Your own seat is marked *You* with a
+  person icon, in the invitation and the scoreboard, not *Here* with a monitor, which read as a
+  computer opponent.

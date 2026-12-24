@@ -14,6 +14,7 @@ export type IconName =
   | "plus"
   | "online"
   | "here"
+  | "you"
   | "computer"
   | "remote"
   | "disconnected"
@@ -59,6 +60,8 @@ export function iconPath(name: IconName): string {
       return "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M3.5 9h17M3.5 15h17M12 3c-3 3.5-3 14.5 0 18M12 3c3 3.5 3 14.5 0 18";
     case "here":
       return "M3 5h18v11H3zM8 20h8M12 16v4";
+    case "you":
+      return "M12 4a4 4 0 1 0 0 8 4 4 0 1 0 0-8M4.5 20.5a7.5 7.5 0 0 1 15 0";
     case "computer":
       return "M7 7h10v10H7zM10 10h4v4h-4zM9.5 3v4M14.5 3v4M9.5 17v4M14.5 17v4M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4";
     case "remote":

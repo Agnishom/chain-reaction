@@ -43,3 +43,7 @@ algorithm working end to end now, and tune it later.
   (online, *New game* goes back to the start screen, so each hosted game draws afresh). The
   protocol already lets the host mark any seat as its own (`SeatChoice`), so it does not change;
   only `hostChoices` takes the seat.
+- **Hot-seat last (owner, 2026-12-24):** *Play here* is renamed *Hot-seat* and moved to the end
+  of the ways to play. The lead's calls: the *You play* select now heads the list, above the three
+  choices that use it; Hot-seat is set apart below them; *Against the computer*, now first, takes
+  the default focus and the primary style.

@@ -41,7 +41,7 @@
   function mark(seat: ShownSeat): Mark {
     switch (seat.kind) {
       case "here":
-        return { icon: "here", name: "at this device", title: "At this device" };
+        return { icon: "you", name: "you", title: "You" };
       case "remote":
         return seat.connected
           ? { icon: "remote", name: "online", title: "Online" }

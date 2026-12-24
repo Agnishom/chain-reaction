@@ -503,7 +503,7 @@ None.
 - feature · done · [note](items/start-screen.md)
 - Depends on: [Play with others over the network](#play-online)
 - Needed by: [Choose the end rule on the start screen](#end-rules-choice), [Play on random and hexagonal boards](#random-boards)
-- Log: [A start screen decides the mode](entries/2026-12-23-start-screen.md), [The start screen is in](entries/2026-12-23-start-screen-built.md)
+- Log: [Start screen and invitation touch-ups: Hot-seat last, QR by default, a You mark](entries/2026-12-24-hot-seat-last.md), [A start screen decides the mode](entries/2026-12-23-start-screen.md), [The start screen is in](entries/2026-12-23-start-screen-built.md)
 
 ### theory-vs-engine
 

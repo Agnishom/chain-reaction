@@ -590,8 +590,9 @@ generated module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by
 
 The other components are [Start](../web/src/lib/Start.svelte), [Toolbar](../web/src/lib/Toolbar.svelte),
 [Scoreboard](../web/src/lib/Scoreboard.svelte), [GameOver](../web/src/lib/GameOver.svelte),
-[Invite](../web/src/lib/Invite.svelte) (the link, a copy button, a QR button that toggles the code of
-the same link, and the seats; [QrCode](../web/src/lib/QrCode.svelte) draws the matrix of `qrMatrix`
+[Invite](../web/src/lib/Invite.svelte) (the link in a narrow field, a copy button, a QR button that toggles the code of
+the same link, shown by default, and the seats, your own marked "You" with a person icon, as in
+the Scoreboard; [QrCode](../web/src/lib/QrCode.svelte) draws the matrix of `qrMatrix`
 as one SVG path with [qr.ts](../web/src/lib/qr.ts): dark modules on white with a 4-module quiet
 zone in both themes, named "QR code of the join link"), [OnlineStatus](../web/src/lib/OnlineStatus.svelte),
 [Glyph](../web/src/lib/Glyph.svelte) and [Icon](../web/src/lib/Icon.svelte) (with
@@ -844,12 +845,12 @@ as current is the one to move, or the mover while animating. A visually hidden l
 announces moves, skips, outs, whose turn it is ("Blue (the computer) is thinking." while the
 computer thinks), that a move is previewed ("Preview of row 1, column 1."; nothing about its
 captures), how many players are still awaited, and the end (`endAnnouncement`).
-The focus is moved explicitly: to the board after Play here, Against the computer and Analyse
+The focus is moved explicitly: to the board after Hot-seat, Against the computer and Analyse
 against the computer, after the
 game-over banner and when the lobby goes; to Explode when a preview starts, and back to the board
 when it ends, if nothing else took it, and back to Explode after the toolbar's Skip skips a preview
-(the button, disabled, drops it); to the invitation once hosting opens; to Play here on the
-start screen. An
+(the button, disabled, drops it); to the invitation once hosting opens; to Against the computer
+on the start screen. An
 `$effect` keeps the URL: `history.replaceState` with the pathname alone on the start screen, and
 pathname plus `play.fragment` (a guest's `#join=<ticket>`) on the game screen. Another keeps the
 start screen's setup (`keep`) while it is shown.
@@ -938,7 +939,7 @@ fresh key, so that each game has its own link; a guest keeps its tab's key in `s
 `screenOf(mode)` shows the start screen for `start`, `opening` and a failed open, and the game
 screen for everything else, a failed join included. `hostChoices(players, you)` gives the lobby's seats.
 
-- **Play here**: `hotSeat`, then `newGame(setup, [])`. The toolbar has a New game button, which
+- **Hot-seat**: `hotSeat`, then `newGame(setup, [])`. The toolbar has a New game button, which
   restarts the same setup, in hot-seat play and against the computer. In the online modes the
   toolbar's first button is "Leave game", and only the game-over banner has a New game, which goes
   back to the start screen.
@@ -982,15 +983,15 @@ The start screen ([Start.svelte](../web/src/lib/Start.svelte)) shows a preview o
 from the setup alone by `layout.ts cellsOf` and `outline`), the board kind (Classic, Random,
 Hexagon), steppers for players, rows and columns, the end rule and a *Preview reactions* checkbox
 under "Advanced", and the four
-ways to play, one per row: Play here, Against the computer, Analyse against the computer and Host
-online, with one *You play* select above the three (one option per seat, then Random), which all
-use. Every change
+ways to play, one per row: Against the computer, Analyse against the computer, Host online and,
+set apart at the end, Hot-seat, with one *You play* select above the first three (one option per
+seat, then Random), which all use. Every change
 goes through `setup.ts choose`, which keeps the setup _offered_: its rule is available for its
 players, its board is accepted by the engine, and a fixed horizon is within the board's bounds. The
 seed of a random board is drawn in Start.svelte with `crypto.getRandomValues` (`drawSeed`); a "New
 random board" button draws another, and a change of size draws one again, since holes belong to
-their size. A note says when a change of players made the end rule fall back. Play here has the
-focus by default, and Host online is `aria-disabled` rather than `disabled` while a game is being
+their size. A note says when a change of players made the end rule fall back. Against the computer has
+the focus by default (and the primary style), and Host online is `aria-disabled` rather than `disabled` while a game is being
 opened, so as not to drop the focus. The setup is kept in `localStorage` (`chain-reaction.setup`,
 by [kept-setup.ts](../web/src/lib/kept-setup.ts)), never in the URL; the only URL state is a
 guest's join fragment. The *You play* choice (shared by both) is kept beside it (`chain-reaction.you-play`,
