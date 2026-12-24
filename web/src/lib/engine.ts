@@ -10,10 +10,16 @@ import initWasm, {
   PeerKey,
   defaultSetup,
   horizonLimits,
+  qrMatrix,
   randomBoard,
   setupLimits,
 } from "./wasm/chain_reaction_wasm.js";
-import type { ComputerRequest, ComputerResult, Reaction } from "./wasm/chain_reaction_wasm.js";
+import type {
+  ComputerRequest,
+  ComputerResult,
+  QrMatrix,
+  Reaction,
+} from "./wasm/chain_reaction_wasm.js";
 import { IDENTITIES } from "./players";
 import { type BoardOracle, parseSetup } from "./setup";
 
@@ -72,6 +78,10 @@ export type {
 
 /** The bindings of online play, for network.ts. */
 export { NetGuest, NetHost, PeerKey };
+
+/** The QR code of a text, as a matrix of modules (it throws if the text is too long). */
+export { qrMatrix };
+export type { QrMatrix };
 
 /**
  * What the UI uses of a reaction, the waves after a move that never ends: the engine's cursor,

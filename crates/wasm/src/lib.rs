@@ -16,6 +16,7 @@
 pub mod computer;
 pub mod interface;
 pub mod online;
+pub mod qr;
 
 use std::collections::BTreeSet;
 

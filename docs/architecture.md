@@ -463,6 +463,10 @@ module is [layout.test.ts](../web/src/lib/layout.test.ts), under Vitest.
   takes any `Clock`; the tests use one that ticks a millisecond per reading. The search returns a
   cell, mapped back to a vertex by `Rules::vertex`; that the cell is on the board is not in the
   types, so the impossible failure, `OffBoard`, is thrown rather than hidden.
+- [qr.rs](../crates/wasm/src/qr.rs): `qrMatrix(text)` returns a `QrMatrix { width, modules }` (the
+  code of the `qrcode` crate, error correction level M, `width * width` modules row by row, `true`
+  for dark, no quiet zone), and throws if the text fits in no code. The plain twin `qr_matrix`
+  returns an `Option`.
 - [online.rs](../crates/wasm/src/online.rs): browser endpoints use iroh's `presets::N0` (public
   relays and address lookup).
   - `PeerKey`, an iroh secret key with no `Debug` and no `toString`: `PeerKey.generate()` (browser
@@ -536,7 +540,10 @@ module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsIn
 
 The other components are [Start](../web/src/lib/Start.svelte), [Toolbar](../web/src/lib/Toolbar.svelte),
 [Scoreboard](../web/src/lib/Scoreboard.svelte), [GameOver](../web/src/lib/GameOver.svelte),
-[Invite](../web/src/lib/Invite.svelte), [OnlineStatus](../web/src/lib/OnlineStatus.svelte),
+[Invite](../web/src/lib/Invite.svelte) (the link, a copy button, a QR button that toggles the code of
+the same link, and the seats; [QrCode](../web/src/lib/QrCode.svelte) draws the matrix of `qrMatrix`
+as one SVG path with [qr.ts](../web/src/lib/qr.ts): dark modules on white with a 4-module quiet
+zone in both themes, named "QR code of the join link"), [OnlineStatus](../web/src/lib/OnlineStatus.svelte),
 [Glyph](../web/src/lib/Glyph.svelte) and [Icon](../web/src/lib/Icon.svelte) (with
 [icons.ts](../web/src/lib/icons.ts)). Their words come from rules-text.ts and online-text.ts, which
 switch exhaustively over the interface unions. A `CellFace` has threshold − 1 slots (the most chips

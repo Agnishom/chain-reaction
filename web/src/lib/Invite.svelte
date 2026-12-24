@@ -1,16 +1,22 @@
 <!--
   The invitation to a game hosted here: the link that guests join with, a button to copy it, and
-  the seats as they fill.
+  a button for its QR code, and the seats as they fill.
 -->
 <script lang="ts">
   import { onDestroy } from "svelte";
   import Glyph from "./Glyph.svelte";
   import Icon from "./Icon.svelte";
+  import { type QrMatrix, qrMatrix } from "./engine";
   import type { IconName } from "./icons";
   import type { Seat } from "./online.svelte";
   import { playerColour, playerTitle } from "./players";
+  import QrCode from "./QrCode.svelte";
 
-  let { link, seats }: { link: string; seats: readonly Seat[] } = $props();
+  let {
+    link,
+    seats,
+    qrShown = $bindable(false),
+  }: { link: string; seats: readonly Seat[]; qrShown?: boolean } = $props();
 
   /** How long the copy button shows that the link was copied. */
   const COPIED_MS = 2000;
@@ -21,6 +27,16 @@
   let uncopy: ReturnType<typeof setTimeout> | undefined;
   let linkField = $state<HTMLInputElement>();
   let copyButton = $state<HTMLButtonElement>();
+
+  /** The QR code of the link, while it is shown. */
+  const qr = $derived.by((): QrMatrix | undefined => {
+    if (!qrShown) return undefined;
+    try {
+      return qrMatrix(link);
+    } catch {
+      return undefined; // a link too long for any code: the link itself remains
+    }
+  });
 
   onDestroy(() => {
     clearTimeout(uncopy);
@@ -84,7 +100,22 @@
     >
       <Icon name={copied ? "copied" : "copy"} />
     </button>
+    <button
+      type="button"
+      class="copy"
+      title={qrShown ? "Hide QR code" : "Show QR code"}
+      aria-label={qrShown ? "Hide QR code" : "Show QR code"}
+      aria-pressed={qrShown}
+      onclick={() => {
+        qrShown = !qrShown;
+      }}
+    >
+      <Icon name="qr" />
+    </button>
   </div>
+  {#if qr}
+    <QrCode matrix={qr} label="QR code of the join link" />
+  {/if}
   <ul class="seats" aria-label="Seats">
     {#each seats as seat, player (player)}
       <li class="seat" style:--colour={playerColour(player)}>
@@ -137,6 +168,10 @@
     color: var(--fg);
     cursor: pointer;
     touch-action: manipulation;
+  }
+
+  .copy[aria-pressed="true"] {
+    border-color: var(--fg);
   }
 
   .copy:hover {

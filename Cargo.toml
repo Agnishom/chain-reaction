@@ -34,6 +34,8 @@ postcard = { version = "1", default-features = false, features = ["alloc"] }
 serde = { version = "1", features = ["derive"] }
 tsify = { version = "0.5", default-features = false, features = ["js"] }
 toml = "1"
+# The QR code of the join link, computed in the wasm crate; no image or SVG output.
+qrcode = { version = "0.15", default-features = false }
 # The transport. iroh builds for the browser without its default features, with ring for TLS;
 # see docs/design/online.md. [ref:ring-wasm-cc]
 iroh = { version = "1.7", default-features = false, features = ["tls-ring"] }
