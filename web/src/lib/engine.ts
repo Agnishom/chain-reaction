@@ -80,7 +80,7 @@ export { NetGuest, NetHost, PeerKey };
  */
 export type ReactionHandle = Pick<Reaction, "next" | "free">;
 
-/** What the UI uses of a game: the engine's game, or a fake one in tests. */
+/** What the match uses of a game: the engine's game, or a fake one in tests. */
 export interface GameHandle extends Pick<Game, "view" | "play" | "restart" | "setup"> {
   /** A fresh cursor on the reaction of a game that ended because its last move never ends. */
   reaction(): ReactionHandle | undefined;
@@ -88,8 +88,11 @@ export interface GameHandle extends Pick<Game, "view" | "play" | "restart" | "se
 
 /** The engine, loaded, with a game started. */
 export interface Engine {
-  /** The game, started with the setup kept from the last visit. */
-  readonly game: GameHandle;
+  /**
+   * The game, started with the setup kept from the last visit; its `preview` shows a move of a
+   * player here before it is made (see previewer.svelte.ts).
+   */
+  readonly game: GameHandle & Pick<Game, "preview">;
   /** The setups the game offers. */
   readonly limits: ReturnType<typeof setupLimits>;
   /** Random boards, and the horizons a board allows. */

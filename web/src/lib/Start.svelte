@@ -1,6 +1,7 @@
 <!--
   The start screen, where the mode is chosen: the setup of the game (the board, previewed as it
-  will be played, its size, the players and, under Advanced, the end rule), at the defaults or as
+  will be played, its size, the players and, under Advanced, the end rule and whether reactions
+  are previewed), at the defaults or as
   last chosen in this browser, and one button per way to play: here, against the computer, or
   online. While a game is being opened online, it stays here, and so does why it could not be
   opened.
@@ -32,6 +33,8 @@
     mode,
     youPlay,
     onyouplay,
+    previews,
+    onpreviews,
     onsetup,
     onplayhere,
     oncomputer,
@@ -45,6 +48,10 @@
     youPlay: YouPlay;
     /** Changes the seat the player takes. */
     onyouplay: (choice: YouPlay) => void;
+    /** Whether a move whose reaction spreads is previewed before it is made. */
+    previews: boolean;
+    /** Turns the previews on or off. */
+    onpreviews: (on: boolean) => void;
     /** Changes the setup shown. */
     onsetup: (setup: Setup) => void;
     /** Starts a hot-seat game of the setup shown. */
@@ -280,6 +287,16 @@
         </label>
       {/if}
     </fieldset>
+    <label class="option">
+      <input
+        type="checkbox"
+        checked={previews}
+        onchange={(event) => {
+          onpreviews(event.currentTarget.checked);
+        }}
+      />
+      <span class="rule-name">Preview reactions</span>
+    </label>
   </details>
   <!-- The live regions are always there, so that what appears in them is announced. -->
   <div class="messages">
@@ -520,6 +537,26 @@
   .rule.unavailable {
     cursor: not-allowed;
     opacity: 0.55;
+  }
+
+  .option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+    padding: 6px 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  .option:hover {
+    border-color: var(--cell-border);
+  }
+
+  .option input {
+    margin: 0;
+    accent-color: var(--fg);
   }
 
   .horizon {

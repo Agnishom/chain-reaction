@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
   import BoardView from "./lib/board/BoardView.svelte";
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { type Computer, faultText } from "./lib/computer.svelte";
   import type { Player, Setup, SetupLimits, Vertex } from "./lib/engine";
   import { NO_VERTICES } from "./lib/frame";
@@ -17,6 +17,8 @@
   import OnlineStatus from "./lib/OnlineStatus.svelte";
   import { type Play, screenOf } from "./lib/play.svelte";
   import { playerTitle } from "./lib/players";
+  import { previewKey, spokenOf } from "./lib/preview";
+  import type { Previewer } from "./lib/previewer.svelte";
   import { endAnnouncement } from "./lib/rules-text";
   import type { BoardOracle } from "./lib/setup";
   import Scoreboard from "./lib/Scoreboard.svelte";
@@ -31,6 +33,7 @@
     boards,
     play,
     computer,
+    previewer,
     youPlay: kept,
     keep,
   }: {
@@ -40,10 +43,12 @@
     limits: SetupLimits;
     boards: BoardOracle;
     play: Play;
+    /** The previews of the moves of the players here, which take their picks on the board. */
+    previewer: Previewer;
     /** The seat chosen against the computer on the last visit, if any: the first otherwise. */
     youPlay: YouPlay;
     /** Keeps the start screen's choices for the next visit. */
-    keep: (setup: Setup, youPlay: YouPlay) => void;
+    keep: (setup: Setup, youPlay: YouPlay, previews: boolean) => void;
   } = $props();
 
   const mode = $derived(play.mode);
@@ -100,10 +105,10 @@
   const phase = $derived(match.phase);
   const animating = $derived(phase.kind === "animating");
   /**
-   * Whether something can be stopped: an animation, or the reaction of a move that never ends,
-   * which goes on behind the game-over banner.
+   * Whether something of the match can be stopped: an animation, or the reaction of a move that
+   * never ends, which goes on behind the game-over banner.
    */
-  const stoppable = $derived(animating || match.reacting);
+  const running = $derived(animating || match.reacting);
 
   /** The player whose turn is shown: the one to move, or the mover during an animation. */
   const current = $derived.by((): Player | undefined => {
@@ -123,14 +128,6 @@
    * they fire.
    */
   const framing = $derived(current ?? (match.reacting ? match.last?.mover : undefined));
-
-  /**
-   * What the board's cells are announced to hold while the reaction goes on: the board the game
-   * ended on, which the engine reports, and not each wave of a reaction without end.
-   */
-  const spoken = $derived(
-    match.reacting ? match.view.cells.map((cell) => cell.content) : undefined,
-  );
 
   const winner = $derived.by((): Player | undefined => {
     switch (phase.kind) {
@@ -152,6 +149,57 @@
     play.online === undefined || play.online.started
       ? 0
       : play.online.seats.filter((seat) => seat.kind === "open").length,
+  );
+
+  /**
+   * The move previewed, if any: of a player here to move, whose picks go through the previewer
+   * (docs/design/reaction-preview.md).
+   */
+  const preview = $derived(phase.kind === "awaiting" ? previewer.preview : undefined);
+
+  /** The board as shown: the preview's, faded, while there is one; otherwise the match's. */
+  const frame = $derived(preview === undefined ? match.frame : (previewer.frame ?? match.frame));
+
+  /** Whether the preview shown is being played, which can be skipped to its final board. */
+  const previewing = $derived(preview !== undefined && previewer.animating);
+
+  /**
+   * Whether something can be stopped: the match's animation or reaction, or a preview being
+   * played.
+   */
+  const stoppable = $derived(running || previewing);
+
+  /**
+   * Stops what can be stopped: skips the preview being played, or the match's animation. A
+   * preview skipped by the toolbar's Skip button, which is then disabled and loses the focus,
+   * gives it back to Explode.
+   */
+  function skip(): void {
+    if (previewing) {
+      previewer.skip();
+      void tick().then(() => {
+        const held = document.activeElement;
+        // The browser moves the focus off a disabled control only at its next rendering.
+        if (held === null || held === document.body || held.matches(":disabled")) {
+          explode?.focus();
+        }
+      });
+    } else {
+      match.skip();
+    }
+  }
+
+  /**
+   * What the board's cells are announced to hold, if not what its frame shows: while a preview is
+   * shown, its final board; while the reaction goes on, the board the game ended on, which the
+   * engine reports. Not each wave, so that a focused cell is not announced again at each one.
+   */
+  const spoken = $derived(
+    preview !== undefined
+      ? spokenOf(preview)
+      : match.reacting
+        ? match.view.cells.map((cell) => cell.content)
+        : undefined,
   );
 
   /** The board takes picks exactly while a player here is to move. */
@@ -183,6 +231,14 @@
       : `${playerTitle(player)} to move.`;
   }
 
+  /** Where the cell of `vertex` is, in words. */
+  function placeOf(vertex: Vertex): string {
+    const cell = match.view.cells[vertex];
+    return cell === undefined
+      ? "a cell"
+      : `row ${String(cell.row + 1)}, column ${String(cell.col + 1)}`;
+  }
+
   /** What a screen reader announces. */
   const announcement = $derived.by(() => {
     if (open > 0) {
@@ -190,17 +246,16 @@
     }
     switch (phase.kind) {
       case "awaiting":
+        if (preview !== undefined) {
+          return `Preview of ${placeOf(preview.report.vertex)}.`;
+        }
         return [
           ...eliminated.map((p) => `${playerTitle(p)} is out.`),
           ...[...skipped].map((p) => `${playerTitle(p)} skipped.`),
           turnOf(phase.player),
         ].join(" ");
-      case "animating": {
-        const cell = match.view.cells[phase.report.vertex];
-        const at =
-          cell === undefined ? "" : ` row ${String(cell.row + 1)}, column ${String(cell.col + 1)}`;
-        return `${playerTitle(phase.report.mover)} plays${at}.`;
-      }
+      case "animating":
+        return `${playerTitle(phase.report.mover)} plays ${placeOf(phase.report.vertex)}.`;
       case "over":
         return endAnnouncement(phase.end, match.view.moves);
     }
@@ -214,7 +269,7 @@
   });
   $effect(() => {
     if (screen === "start") {
-      keep(chosen, youPlay);
+      keep(chosen, youPlay, previewer.enabled);
     }
   });
   // The game in progress is abandoned only when the next one starts; on the start screen, its
@@ -222,8 +277,32 @@
   $effect(() => {
     if (screen === "start") {
       match.skip();
+      untrack(() => {
+        previewer.act({ kind: "cancel" });
+      });
     }
   });
+
+  /** The Explode button of the preview shown, if any. */
+  let explode = $state<HTMLButtonElement>();
+  // A preview moves the focus to its Explode button; once it is gone (made or cancelled), the
+  // focus it held goes back to the board.
+  let previewed = false;
+  $effect(() => {
+    if (preview !== undefined) {
+      void tick().then(() => explode?.focus());
+    } else if (previewed) {
+      void focusBoard({ ifLost: true });
+    }
+    previewed = preview !== undefined;
+  });
+
+  /** Whether a key pressed on `target` is its own: a control's, which takes Enter and Space. */
+  function ownKeys(target: EventTarget | null): boolean {
+    return (
+      target instanceof Element && target.closest("button, input, select, a, summary") !== null
+    );
+  }
 
   // When the game hosted here starts, the lobby goes, and the focus it held moves to the board.
   let lobbied = false;
@@ -278,22 +357,63 @@
   }
 
   /**
-   * Escape stops what can be stopped, unless it is meant for an open popover (the end rule, the
-   * invitation), which closes on it instead: the browser closes it after this handler.
+   * Keys of the game, unless meant for an open popover (the end rule, the invitation), which
+   * closes on Escape instead (the browser closes it after this handler). While a move is
+   * previewed, the keys are `previewKey`'s: Escape cancels it, Enter or Space makes it, unless a
+   * control has the focus, and a held Enter or Space is blocked. Otherwise Escape stops what can
+   * be stopped.
    */
   function onkeydown(event: KeyboardEvent): void {
-    if (
-      event.key === "Escape" &&
-      stoppable &&
-      !event.defaultPrevented &&
-      document.querySelector(":popover-open") === null
-    ) {
+    if (event.defaultPrevented || document.querySelector(":popover-open") !== null) {
+      return;
+    }
+    if (preview !== undefined) {
+      const pressed = previewKey(event, ownKeys(event.target));
+      if (pressed !== "pass") {
+        // Blocked too: a held key's repeats do not press the button that has the focus.
+        event.preventDefault();
+        if (pressed !== "block") {
+          previewer.act(pressed);
+        }
+      }
+    } else if (event.key === "Escape" && running) {
       match.skip();
     }
   }
 </script>
 
 <svelte:window {onkeydown} />
+
+<!-- Over the board, by the cell previewed: make the move, or not. -->
+{#snippet previewControls()}
+  <div class="decide">
+    <button
+      bind:this={explode}
+      type="button"
+      class="round explode"
+      title="Explode"
+      aria-label="Explode"
+      aria-keyshortcuts="Enter"
+      onclick={() => {
+        previewer.act({ kind: "explode" });
+      }}
+    >
+      <Icon name="explode" />
+    </button>
+    <button
+      type="button"
+      class="round"
+      title="Cancel"
+      aria-label="Cancel"
+      aria-keyshortcuts="Escape"
+      onclick={() => {
+        previewer.act({ kind: "cancel" });
+      }}
+    >
+      <Icon name="dismiss" />
+    </button>
+  </div>
+{/snippet}
 
 {#if screen === "start"}
   <Start
@@ -308,6 +428,10 @@
     {youPlay}
     onyouplay={(choice: YouPlay) => {
       youPlay = choice;
+    }}
+    previews={previewer.enabled}
+    onpreviews={(on: boolean) => {
+      previewer.enabled = on;
     }}
     oncomputer={againstComputer}
     onhost={() => {
@@ -328,11 +452,10 @@
         onhome={home}
         onnewgame={again}
         onreplay={() => {
+          previewer.act({ kind: "cancel" });
           match.replay();
         }}
-        onskip={() => {
-          match.skip();
-        }}
+        onskip={skip}
       />
     </header>
     <OnlineStatus
@@ -371,14 +494,18 @@
         cols={match.view.cols}
         tiling={match.view.tiling}
         cells={match.view.cells}
-        frame={match.frame}
+        {frame}
         {spoken}
         {playable}
         current={framing}
+        faded={preview !== undefined}
+        floating={preview === undefined
+          ? undefined
+          : { anchor: preview.report.vertex, controls: previewControls }}
         onpick={(vertex: Vertex) => {
-          local.pick(vertex);
+          previewer.act({ kind: "pick", vertex });
         }}
-        onclick={stoppable
+        onclick={running
           ? () => {
               match.skip();
             }
@@ -422,6 +549,47 @@
     border: 1px solid var(--cell-border);
     border-radius: 12px;
     background: var(--pill-bg);
+  }
+
+  .decide {
+    display: flex;
+    gap: 8px;
+  }
+
+  /* Round, raised over the board's cells. */
+  .round {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--cell-border);
+    border-radius: 50%;
+    background: var(--bg);
+    color: var(--fg);
+    box-shadow: 0 2px 8px var(--shadow);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .round:hover {
+    border-color: var(--fg);
+  }
+
+  .round:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  /* In the mover's colour, as the board's frame. */
+  .explode {
+    border-color: var(--accent, var(--fg));
+    background: var(--accent, var(--fg));
+    color: var(--bg);
+  }
+
+  .explode:hover {
+    border-color: var(--fg);
   }
 
   /* The board sizes itself to this container (see BoardView). */

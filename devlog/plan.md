@@ -8,11 +8,10 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 
 In the owner's order of priority, from `queue.toml`.
 
-1. [Preview a long reaction before making the move](#reaction-preview) (feature, active)
-2. [A QR code for the join link](#join-qr) (feature, active)
-3. [Choose your seat when hosting online](#host-seat-choice) (feature, waiting for [Preview a long reaction before making the move](#reaction-preview))
-4. [Analysis mode: play the computer with the game tree beside the board](#analysis-mode) (feature, open)
-5. [Which end rule is most natural?](#compare-end-rules) (question, open)
+1. [A QR code for the join link](#join-qr) (feature, active)
+2. [Choose your seat when hosting online](#host-seat-choice) (feature, open)
+3. [Analysis mode: play the computer with the game tree beside the board](#analysis-mode) (feature, open)
+4. [Which end rule is most natural?](#compare-end-rules) (question, open)
 
 ## Waiting for the owner
 
@@ -59,7 +58,7 @@ flowchart LR
   play_online["Play with others over the network"]:::done
   play_vs_algorithm["Play against the algorithm"]:::done
   random_boards["Play on random and hexagonal boards"]:::done
-  reaction_preview["Preview a long reaction before making the move"]:::active
+  reaction_preview["Preview a long reaction before making the move"]:::done
   seat_choice["Choose your seat against the computer"]:::done
   start_screen["A start screen that decides the mode"]:::done
   theory_vs_engine["How to test the Lean rules against the engine?"]:::open
@@ -130,7 +129,6 @@ flowchart LR
 ## Active
 
 - [A QR code for the join link](#join-qr) (feature)
-- [Preview a long reaction before making the move](#reaction-preview) (feature)
 
 ## Ready to start
 
@@ -143,6 +141,7 @@ flowchart LR
 - [Interactive pages explaining what we find](#explainers) (feature)
 - [Does a finite stabilization of a move leave two vertices unfired?](#fires-at-most-n-minus-2) (question)
 - [How many firings before a stabilization ends?](#firing-bound) (question)
+- [Choose your seat when hosting online](#host-seat-choice) (feature)
 - [Does hot-seat play look and feel right?](#hotseat-review) (question)
 - [The end rules in Lean](#lean-end-rules) (task)
 - [Resume a hosted game after a reload](#online-host-resume) (task)
@@ -155,7 +154,6 @@ flowchart LR
 
 ## Blocked
 
-- [Choose your seat when hosting online](#host-seat-choice) (feature), waiting for [Preview a long reaction before making the move](#reaction-preview)
 - [There are no draws](#thm-no-draws) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
 - [On a tree, every game lasts n − 1 moves](#thm-trees) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
 
@@ -459,10 +457,10 @@ flowchart LR
 
 **Preview a long reaction before making the move**
 
-- feature · active · [note](items/reaction-preview.md)
+- feature · done · [note](items/reaction-preview.md)
 - Depends on: [An endless reaction keeps going on screen](#endless-animation)
 - Needed by: [Choose your seat when hosting online](#host-seat-choice)
-- Log: [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md)
+- Log: [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md), [Reaction preview: built](entries/2026-12-24-reaction-preview-built.md)
 
 ### seat-choice
 

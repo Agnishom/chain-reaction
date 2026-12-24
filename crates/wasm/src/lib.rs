@@ -236,8 +236,13 @@ impl Game {
         })
     }
 
-    /// What a move at `vertex` did.
-    fn report(&self, vertex: Vertex, report: &game::MoveReport<Cell>) -> MoveReport {
+    /// What a move at `vertex` did, leading to `engine`.
+    fn report(
+        &self,
+        vertex: Vertex,
+        report: &game::MoveReport<Cell>,
+        engine: &game::Game<BoardGraph>,
+    ) -> MoveReport {
         let stabilization = report.stabilization();
         MoveReport {
             mover: report.mover().into(),
@@ -251,7 +256,65 @@ impl Game {
             settling: stabilization.settling().into(),
             eliminated: report.eliminated().iter().map(|&p| p.into()).collect(),
             skipped: report.skipped().iter().map(|&p| p.into()).collect(),
-            view: self.view(),
+            view: self.view_of(engine),
+        }
+    }
+
+    /// The state of `engine`, a game of this setup.
+    fn view_of(&self, engine: &game::Game<BoardGraph>) -> GameView {
+        let board = engine.board();
+        let status = match engine.status() {
+            game::Status::ToMove { player, .. } => Status::ToMove {
+                player: (*player).into(),
+                legal: self.cells.vertices(&engine.legal_moves().collect()),
+            },
+            game::Status::Over { end, .. } => Status::Over { end: (*end).into() },
+        };
+        GameView {
+            rows: self.setup.rows,
+            cols: self.setup.cols,
+            tiling: self.tiling,
+            cells: self
+                .cells
+                .places
+                .iter()
+                .map(|place| CellView {
+                    vertex: place.vertex,
+                    row: place.row,
+                    col: place.col,
+                    threshold: place.threshold,
+                    content: board.content(place.cell).into(),
+                })
+                .collect(),
+            players: self.cells.players(board),
+            out: engine.out().map(Into::into).collect(),
+            moves: number(engine.history().len()),
+            status,
+        }
+    }
+
+    /// What the player to move adding a chip at `vertex` does: the result to report and, if the
+    /// move is allowed, the game after it. The game itself does not change. The errors are the
+    /// engine's, in its order: once the game is over, every move is rejected as such.
+    fn attempt(&self, vertex: Vertex) -> (PlayResult, Option<game::Game<BoardGraph>>) {
+        let played = match (self.engine.status(), self.cells.cell(vertex)) {
+            (game::Status::Over { .. }, _) => Err(game::MoveError::GameOver),
+            (game::Status::ToMove { .. }, None) => Err(game::MoveError::NotAVertex),
+            (game::Status::ToMove { .. }, Some(cell)) => self.engine.play(cell),
+        };
+        match played {
+            Ok((engine, report)) => (
+                PlayResult::Played {
+                    report: Box::new(self.report(vertex, &report, &engine)),
+                },
+                Some(engine),
+            ),
+            Err(error) => (
+                PlayResult::Rejected {
+                    error: error.into(),
+                },
+                None,
+            ),
         }
     }
 }
@@ -288,57 +351,25 @@ impl Game {
     /// The state of the game.
     #[must_use]
     pub fn view(&self) -> GameView {
-        let board = self.engine.board();
-        let status = match self.engine.status() {
-            game::Status::ToMove { player, .. } => Status::ToMove {
-                player: (*player).into(),
-                legal: self.cells.vertices(&self.engine.legal_moves().collect()),
-            },
-            game::Status::Over { end, .. } => Status::Over { end: (*end).into() },
-        };
-        GameView {
-            rows: self.setup.rows,
-            cols: self.setup.cols,
-            tiling: self.tiling,
-            cells: self
-                .cells
-                .places
-                .iter()
-                .map(|place| CellView {
-                    vertex: place.vertex,
-                    row: place.row,
-                    col: place.col,
-                    threshold: place.threshold,
-                    content: board.content(place.cell).into(),
-                })
-                .collect(),
-            players: self.cells.players(board),
-            out: self.engine.out().map(Into::into).collect(),
-            moves: number(self.engine.history().len()),
-            status,
-        }
+        self.view_of(&self.engine)
     }
 
     /// The player to move adds a chip at `vertex`. If the move is allowed, the game moves on and
     /// the result reports what the move did; otherwise nothing changes. The errors are the
     /// engine's, in its order: once the game is over, every move is rejected as such.
     pub fn play(&mut self, vertex: Vertex) -> PlayResult {
-        let played = match (self.engine.status(), self.cells.cell(vertex)) {
-            (game::Status::Over { .. }, _) => Err(game::MoveError::GameOver),
-            (game::Status::ToMove { .. }, None) => Err(game::MoveError::NotAVertex),
-            (game::Status::ToMove { .. }, Some(cell)) => self.engine.play(cell),
-        };
-        match played {
-            Ok((engine, report)) => {
-                self.engine = engine;
-                PlayResult::Played {
-                    report: Box::new(self.report(vertex, &report)),
-                }
-            }
-            Err(error) => PlayResult::Rejected {
-                error: error.into(),
-            },
+        let (result, next) = self.attempt(vertex);
+        if let Some(engine) = next {
+            self.engine = engine;
         }
+        result
+    }
+
+    /// What [`Game::play`] at `vertex` would return, without making the move: the game does not
+    /// change. The UI previews a move with it (docs/design/reaction-preview.md).
+    #[must_use]
+    pub fn preview(&self, vertex: Vertex) -> PlayResult {
+        self.attempt(vertex).0
     }
 
     /// The reaction that goes on after the game ended because its last move never ends: a
@@ -409,6 +440,16 @@ impl Game {
     #[wasm_bindgen(js_name = play)]
     pub fn play_js(&mut self, vertex: &Ts<Vertex>) -> Result<Ts<PlayResult>, JsError> {
         Ok(self.play(vertex.to_rust()?).into_ts()?)
+    }
+
+    /// What `play(vertex)` would return, without making the move: the game does not change.
+    ///
+    /// # Errors
+    ///
+    /// If a value does not convert.
+    #[wasm_bindgen(js_name = preview)]
+    pub fn preview_js(&self, vertex: &Ts<Vertex>) -> Result<Ts<PlayResult>, JsError> {
+        Ok(self.preview(vertex.to_rust()?).into_ts()?)
     }
 
     /// The reaction that goes on after the game ended because its last move never ends, if it
@@ -1124,6 +1165,52 @@ mod tests {
                     check_rejection(&setup, error)?;
                     prop_assert_eq!(game.view(), before);
                 }
+            }
+        }
+
+        /// A preview is the move it previews, and changes nothing: in random games on every kind
+        /// of board, at every turn and once the game is over, previewing a vertex (on the board
+        /// or not, legal or not) leaves the game's view as it was, and returns exactly what
+        /// playing that vertex returns in the same game, replayed from its setup and moves.
+        #[test]
+        fn a_preview_is_the_move_it_previews(
+            (rows, cols, board) in (2u32..=4, 2u32..=4).prop_flat_map(|(rows, cols)| {
+                (Just(rows), Just(cols), boards(rows, cols))
+            }),
+            players in 2u32..=3,
+            elimination in any::<bool>(),
+            turns in proptest::collection::vec((any::<Index>(), any::<Index>()), 1..24),
+        ) {
+            let end_rule = if elimination { EndRule::Elimination } else { EndRule::MostChips };
+            let setup = Setup { rows, cols, players, board, end_rule };
+            let mut game = Game::new().unwrap();
+            let RestartResult::Started { view } = game.restart(setup.clone()) else {
+                return Err(TestCaseError::fail("a setup within the limits is rejected"));
+            };
+            let cells = view.cells.len();
+            let mut history = Vec::new();
+            for (probe, choice) in &turns {
+                let before = game.view();
+                // One more than the cells: a vertex off the board.
+                let probed = Vertex(u32::try_from(probe.index(cells + 1)).unwrap());
+                let previewed = game.preview(probed);
+                prop_assert_eq!(&game.view(), &before);
+                let mut twin = Game::new().unwrap();
+                let restarted = matches!(twin.restart(setup.clone()), RestartResult::Started { .. });
+                prop_assert!(restarted, "the setup is rejected again");
+                for &vertex in &history {
+                    let replayed = matches!(twin.play(vertex), PlayResult::Played { .. });
+                    prop_assert!(replayed, "a move of the history is rejected");
+                }
+                prop_assert_eq!(&previewed, &twin.play(probed));
+
+                let Status::ToMove { legal, .. } = before.status else {
+                    break;
+                };
+                let vertex = legal[choice.index(legal.len())];
+                let previewed = game.preview(vertex);
+                prop_assert_eq!(previewed, game.play(vertex));
+                history.push(vertex);
             }
         }
 

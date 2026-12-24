@@ -24,7 +24,8 @@ export type IconName =
   | "warning"
   | "out"
   | "shuffle"
-  | "info";
+  | "info"
+  | "explode";
 
 /** The outline of an icon, as an SVG path in a 24 × 24 box. */
 export function iconPath(name: IconName): string {
@@ -75,5 +76,7 @@ export function iconPath(name: IconName): string {
       return "M3 7h3c5 0 7 10 12 10h3M3 17h3c5 0 7-10 12-10h3M18 4l3 3-3 3M18 14l3 3-3 3";
     case "info":
       return "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 11v6M12 7.5v.5";
+    case "explode":
+      return "M12 2l1.9 5.4 5.2-2.5-2.5 5.2L22 12l-5.4 1.9 2.5 5.2-5.2-2.5L12 22l-1.9-5.4-5.2 2.5 2.5-5.2L2 12l5.4-1.9-2.5-5.2 5.2 2.5z";
   }
 }

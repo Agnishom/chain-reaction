@@ -1,7 +1,7 @@
 +++
 title = "Preview a long reaction before making the move"
 kind = "feature"
-status = "active"
+status = "done"
 depends_on = ["endless-animation"]
 +++
 
@@ -12,4 +12,4 @@ Explode and Cancel buttons drawn over the board. A start-screen option, on by de
 [reaction-preview](../../docs/design/reaction-preview.md). Waits for `endless-animation`, which is
 changing the same UI files.
 
-**Running (2026-12-24):** workflow `wf_1e3e75bc-8ed` (builder, one UI reviewer, fixes); then the lead checks it and commits.
+**Done (2026-12-24):** see [the entry](../entries/2026-12-24-reaction-preview-built.md).

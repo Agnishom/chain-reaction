@@ -1,6 +1,14 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { keepSetup, keepYouPlay, keptSetupText, keptYouPlayText } from "./kept-setup";
+import {
+  keepPreview,
+  keepSetup,
+  keepYouPlay,
+  keptPreviewText,
+  keptSetupText,
+  keptYouPlayText,
+} from "./kept-setup";
+import { parsePreview } from "./preview";
 import { parseSetup } from "./setup";
 import { type YouPlay, parseYouPlay } from "./you-play";
 import { BOARDS, DEFAULTS, LIMITS, arbitrarySetup } from "./setup.test-support";
@@ -131,5 +139,39 @@ describe("the kept seat", () => {
     keepYouPlay(() => storage, 1);
     keepYouPlay(unreachable, 1);
     expect(parseYouPlay(keptYouPlayText(() => storage))).toBe(0);
+  });
+});
+
+describe("the kept preview option", () => {
+  it("reads back the last choice kept, and on when none was kept", async () => {
+    await fc.assert(
+      fc.property(fc.array(fc.boolean(), { minLength: 1 }), (choices) => {
+        const { storage } = memory();
+        expect(parsePreview(keptPreviewText(() => storage))).toBe(true);
+        choices.forEach((choice) => {
+          keepPreview(() => storage, choice);
+        });
+        expect(parsePreview(keptPreviewText(() => storage))).toBe(choices.at(-1));
+      }),
+    );
+  });
+
+  it("is on whatever else storage holds", async () => {
+    await fc.assert(
+      fc.property(
+        fc.string().filter((text) => text !== "off"),
+        (text) => {
+          expect(parsePreview(text)).toBe(true);
+        },
+      ),
+    );
+  });
+
+  it("is on when storage cannot be read or written", () => {
+    expect(parsePreview(keptPreviewText(unreachable))).toBe(true);
+    const { storage } = memory({ reads: false, writes: false });
+    keepPreview(() => storage, false);
+    keepPreview(unreachable, false);
+    expect(parsePreview(keptPreviewText(() => storage))).toBe(true);
   });
 });

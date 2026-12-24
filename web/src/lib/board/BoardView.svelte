@@ -10,13 +10,19 @@
 
   Keyboard: the WAI-ARIA grid pattern, with a roving tab stop (see navigation.ts); Enter or
   Space picks the cell.
+
+  A board may show a frame faded (a move previewed, not made), whose names then say so (see
+  cell-label.ts), and float controls over itself, anchored to a cell and kept inside its edges
+  (see `floatOver`): outside the grid, which holds only rows.
 -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import type { CellView, Content, Player, Tiling, Vertex } from "../engine";
   import type { Frame } from "../frame";
-  import { outline } from "../layout";
+  import { cellLabel } from "../cell-label";
+  import { type Box, type Point, floatOver, outline } from "../layout";
   import { type Position, layoutOf, navigate, navigationOf, settle } from "../navigation";
-  import { playerColour, playerName } from "../players";
+  import { playerColour } from "../players";
   import CellFace from "./CellFace.svelte";
 
   /** Where a cell is, and its threshold. */
@@ -33,6 +39,8 @@
     current,
     onpick,
     onclick,
+    faded = false,
+    floating,
   }: {
     rows: number;
     cols: number;
@@ -54,6 +62,13 @@
     onpick: (vertex: Vertex) => void;
     /** Called on any click on the board, if given (for instance, to skip an animation). */
     onclick?: (() => void) | undefined;
+    /**
+     * Whether the frame is a move previewed, not made: shown faded, and said to be a preview in
+     * the names of the board and its cells.
+     */
+    faded?: boolean;
+    /** Controls floating over the board, anchored to the cell of a vertex, if any. */
+    floating?: { readonly anchor: Vertex; readonly controls: Snippet } | undefined;
   } = $props();
 
   const hex = $derived(tiling.kind === "hexagonal");
@@ -93,17 +108,6 @@
     readonly area: { readonly row: string; readonly col: string };
   }
 
-  /** The accessible name of the cell at `place`, holding `content`. */
-  function label(place: Place, content: Content): string {
-    const at = `Row ${String(place.row + 1)}, column ${String(place.col + 1)}`;
-    switch (content.kind) {
-      case "empty":
-        return `${at}: empty, 0 of ${String(place.threshold)}`;
-      case "owned":
-        return `${at}: ${String(content.chips)} of ${String(place.threshold)}, ${playerName(content.owner)}`;
-    }
-  }
-
   /** The cell at `place`, holding `content`, whose name says it holds `said`. */
   function shown(place: Place, content: Content, said: Content): Shown {
     const common = {
@@ -111,7 +115,7 @@
       content,
       playable: playable.has(place.vertex),
       area: area(place),
-      label: label(place, said),
+      label: cellLabel(place, said, faded),
     };
     switch (content.kind) {
       case "empty":
@@ -164,6 +168,47 @@
       : { ratio: cols / rows, across: cols + 1, down: rows + 1 },
   );
 
+  /** The board with what floats over it, which is placed relative to it. */
+  let holder = $state<HTMLElement>();
+  /** The controls floating over the board, while there are any. */
+  let float = $state<HTMLElement>();
+  /** Where the floating controls sit in `holder`, once measured. */
+  let floated = $state<Point>();
+
+  /** The box of `element` in `holder`'s coordinates. */
+  function boxIn(element: Element, origin: DOMRect): Box {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    return { left: left - origin.left, top: top - origin.top, width, height };
+  }
+
+  // The floating controls follow their cell, measured on the page, when the board is resized.
+  $effect(() => {
+    const anchor = floating?.anchor;
+    const place = cells.find((cell) => cell.vertex === anchor);
+    if (holder === undefined || grid === undefined || float === undefined || place === undefined) {
+      floated = undefined;
+      return;
+    }
+    const [within, board, over] = [holder, grid, float];
+    const cell = board.querySelector(
+      `[data-row="${String(place.row)}"][data-col="${String(place.col)}"]`,
+    );
+    const measure = (): void => {
+      const origin = within.getBoundingClientRect();
+      floated =
+        cell === null
+          ? undefined
+          : floatOver(boxIn(cell, origin), boxIn(board, origin), over.getBoundingClientRect(), 6);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(within);
+    observer.observe(over);
+    return () => {
+      observer.disconnect();
+    };
+  });
+
   function onkeydown(event: KeyboardEvent): void {
     const navigation = navigationOf(event);
     if (navigation === undefined || focused === undefined) {
@@ -179,94 +224,126 @@
 </script>
 
 <div
-  bind:this={grid}
-  class={["board", hex ? "hex" : "square", { skippable: onclick !== undefined }]}
-  role="grid"
-  tabindex="-1"
-  aria-label="Board"
-  aria-rowcount={rows}
-  aria-colcount={cols}
-  style:--rows={rows}
-  style:--cols={cols}
-  style:--ratio={shape.ratio}
-  style:--across={shape.across}
-  style:--down={shape.down}
+  bind:this={holder}
+  class="holder"
   style:--accent={current === undefined ? undefined : playerColour(current)}
-  {onkeydown}
-  onclick={() => onclick?.()}
 >
-  {#each lines as line (line[0]?.place.row)}
-    <div class="row" role="row" aria-rowindex={(line[0]?.place.row ?? 0) + 1}>
-      {#each line as cell (cell.place.vertex)}
-        <div
-          class="gridcell"
-          role="gridcell"
-          aria-colindex={cell.place.col + 1}
-          style:grid-row={cell.area.row}
-          style:grid-column={cell.area.col}
-        >
-          <button
-            type="button"
-            class={[
-              "cell",
-              { playable: cell.playable, owned: cell.owner !== undefined, full: cell.full },
-            ]}
-            style:--owner={cell.owner === undefined ? undefined : playerColour(cell.owner)}
-            data-row={cell.place.row}
-            data-col={cell.place.col}
-            tabindex={cell.place.row === focused?.row && cell.place.col === focused.col ? 0 : -1}
-            aria-label={cell.label}
-            aria-disabled={!cell.playable}
-            onfocus={() => (cursor = { row: cell.place.row, col: cell.place.col })}
-            onclick={() => {
-              if (cell.playable) {
-                onpick(cell.place.vertex);
-              }
-            }}
+  <div
+    bind:this={grid}
+    class={["board", hex ? "hex" : "square", { skippable: onclick !== undefined, faded }]}
+    role="grid"
+    tabindex="-1"
+    aria-label={faded ? "Board, preview" : "Board"}
+    aria-rowcount={rows}
+    aria-colcount={cols}
+    style:--rows={rows}
+    style:--cols={cols}
+    style:--ratio={shape.ratio}
+    style:--across={shape.across}
+    style:--down={shape.down}
+    {onkeydown}
+    onclick={() => onclick?.()}
+  >
+    {#each lines as line (line[0]?.place.row)}
+      <div class="row" role="row" aria-rowindex={(line[0]?.place.row ?? 0) + 1}>
+        {#each line as cell (cell.place.vertex)}
+          <div
+            class="gridcell"
+            role="gridcell"
+            aria-colindex={cell.place.col + 1}
+            style:grid-row={cell.area.row}
+            style:grid-column={cell.area.col}
           >
-            {#if hex}
-              <svg class="tile" viewBox={HEX_BOX} aria-hidden="true">
-                <path class="shape" d={HEXAGON} />
+            <button
+              type="button"
+              class={[
+                "cell",
+                { playable: cell.playable, owned: cell.owner !== undefined, full: cell.full },
+              ]}
+              style:--owner={cell.owner === undefined ? undefined : playerColour(cell.owner)}
+              data-row={cell.place.row}
+              data-col={cell.place.col}
+              tabindex={cell.place.row === focused?.row && cell.place.col === focused.col ? 0 : -1}
+              aria-label={cell.label}
+              aria-disabled={!cell.playable}
+              onfocus={() => (cursor = { row: cell.place.row, col: cell.place.col })}
+              onclick={() => {
+                if (cell.playable) {
+                  onpick(cell.place.vertex);
+                }
+              }}
+            >
+              {#if hex}
+                <svg class="tile" viewBox={HEX_BOX} aria-hidden="true">
+                  <path class="shape" d={HEXAGON} />
+                  {#if frame.placed === cell.place.vertex}
+                    <path class="placed" d={HEXAGON_PLACED} />
+                  {/if}
+                  {#key frame}
+                    {#if frame.fired.has(cell.place.vertex)}
+                      <path class="fired" d={HEXAGON} />
+                    {/if}
+                    {#if frame.captured.has(cell.place.vertex)}
+                      <path class="captured" d={HEXAGON} />
+                    {/if}
+                  {/key}
+                </svg>
+              {/if}
+              <CellFace
+                threshold={cell.place.threshold}
+                content={cell.content}
+                ghost={cell.playable ? current : undefined}
+              />
+              {#if !hex}
                 {#if frame.placed === cell.place.vertex}
-                  <path class="placed" d={HEXAGON_PLACED} />
+                  <span class="mark placed"></span>
                 {/if}
+                <!-- Keyed by the frame, so that a mark shown in two frames in a row plays again. -->
                 {#key frame}
                   {#if frame.fired.has(cell.place.vertex)}
-                    <path class="fired" d={HEXAGON} />
+                    <span class="mark fired"></span>
                   {/if}
                   {#if frame.captured.has(cell.place.vertex)}
-                    <path class="captured" d={HEXAGON} />
+                    <span class="mark captured"></span>
                   {/if}
                 {/key}
-              </svg>
-            {/if}
-            <CellFace
-              threshold={cell.place.threshold}
-              content={cell.content}
-              ghost={cell.playable ? current : undefined}
-            />
-            {#if !hex}
-              {#if frame.placed === cell.place.vertex}
-                <span class="mark placed"></span>
               {/if}
-              <!-- Keyed by the frame, so that a mark shown in two frames in a row plays again. -->
-              {#key frame}
-                {#if frame.fired.has(cell.place.vertex)}
-                  <span class="mark fired"></span>
-                {/if}
-                {#if frame.captured.has(cell.place.vertex)}
-                  <span class="mark captured"></span>
-                {/if}
-              {/key}
-            {/if}
-          </button>
-        </div>
-      {/each}
+            </button>
+          </div>
+        {/each}
+      </div>
+    {/each}
+  </div>
+  {#if floating !== undefined}
+    <div
+      bind:this={float}
+      class="floating"
+      style:left={floated === undefined ? undefined : `${String(floated.x)}px`}
+      style:top={floated === undefined ? undefined : `${String(floated.y)}px`}
+      style:visibility={floated === undefined ? "hidden" : undefined}
+    >
+      {@render floating.controls()}
     </div>
-  {/each}
+  {/if}
 </div>
 
 <style>
+  /* As wide as the stage: the board centres itself in it, and what floats is placed in it. */
+  .holder {
+    position: relative;
+  }
+
+  /* Only the controls take clicks: around them, a click reaches the cell beneath. */
+  .floating {
+    position: absolute;
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  .floating :global(:is(button, input, select, a)) {
+    pointer-events: auto;
+  }
+
   .board {
     --gap: 3px;
     display: grid;
@@ -502,6 +579,27 @@
     to {
       stroke: transparent;
     }
+  }
+
+  /* A move previewed, not made: its colours faded, so that it does not pass for the game. */
+  .faded .cell :global(.face) {
+    opacity: 0.55;
+  }
+
+  .square.faded .cell.owned {
+    background: color-mix(in srgb, var(--owner) calc(var(--tint) / 2), var(--cell-bg));
+  }
+
+  .faded .owned .shape {
+    fill: color-mix(in srgb, var(--owner) calc(var(--tint) / 2), var(--cell-bg));
+  }
+
+  .square.faded .cell.full {
+    border-color: color-mix(in srgb, var(--owner) 50%, var(--cell-bg));
+  }
+
+  .faded .full .shape {
+    stroke: color-mix(in srgb, var(--owner) 50%, var(--cell-bg));
   }
 
   @media (prefers-reduced-motion: no-preference) {

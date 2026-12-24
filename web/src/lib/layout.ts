@@ -109,3 +109,57 @@ export function outline(position: Position, tiling: TilingKind, scale: number): 
   );
   return `M${points.join("L")}Z`;
 }
+
+/** A rectangle on the page: its top-left corner and its size, in pixels. */
+export interface Box {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** `value`, moved into `[min, max]`; `min` if the interval is empty. */
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(value, max));
+}
+
+/**
+ * Where a box of `size` floating over `board` and anchored to `cell` has its top-left corner:
+ * centred under the cell, or over it if there is no room under it, or beside it (right, then
+ * left) if there is room neither under nor over it, as on a board of one or two short rows; on it
+ * only if there is no room around it at all. It is kept `inset` inside the board's edges, as far
+ * as it fits. (The reaction preview's buttons float so: off the cell, so that the cell stays in
+ * sight and a second tap on it does not land on them.)
+ */
+export function floatOver(
+  cell: Box,
+  board: Box,
+  size: Pick<Box, "width" | "height">,
+  inset: number,
+): Point {
+  const left = board.left + inset;
+  const right = board.left + board.width - inset;
+  const top = board.top + inset;
+  const bottom = board.top + board.height - inset;
+  // Centred on the cell along each axis, within the edges.
+  const x = clamp(cell.left + (cell.width - size.width) / 2, left, right - size.width);
+  const y = clamp(cell.top + (cell.height - size.height) / 2, top, bottom - size.height);
+  // Off the cell on each side, and inside the edges (a cell may reach into the inset).
+  const under = Math.max(cell.top + cell.height, top);
+  const over = Math.min(cell.top - size.height, bottom - size.height);
+  const after = Math.max(cell.left + cell.width, left);
+  const before = Math.min(cell.left - size.width, right - size.width);
+  if (under + size.height <= bottom) {
+    return { x, y: under };
+  }
+  if (over >= top) {
+    return { x, y: over };
+  }
+  if (after + size.width <= right) {
+    return { x: after, y };
+  }
+  if (before >= left) {
+    return { x: before, y };
+  }
+  return { x, y };
+}

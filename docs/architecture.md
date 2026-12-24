@@ -407,18 +407,19 @@ calls of `next` are served one after another.
 
 [crates/wasm](../crates/wasm/src/lib.rs) (`chain-reaction-wasm`) holds no game logic; it converts
 between JavaScript values and Rust types. The hot-seat operations exist twice: a plain Rust
-function, used by the tests (`Game::new`, `restart`, `setup`, `view`, `play`, `random_board`,
-`horizon_limits`), and a `#[wasm_bindgen]` wrapper (`play_js`, exported as `play`) that takes and
-returns `tsify::Ts<T>`. `defaultSetup` and `setupLimits` only wrap the constants `DEFAULT_SETUP` and
-`SETUP_LIMITS`. Online play keeps only its parsing testable natively (`lobby_host`, `parse_ticket`,
-`PeerKey::text`, `PeerKey::parse`); its asynchronous methods exist only as bindings, which return a
-`js_sys::Promise`.
+function, used by the tests (`Game::new`, `restart`, `setup`, `view`, `play`, `preview`,
+`random_board`, `horizon_limits`), and a `#[wasm_bindgen]` wrapper (`play_js`, exported as
+`play`) that takes and returns `tsify::Ts<T>`. `defaultSetup` and `setupLimits` only wrap the
+constants `DEFAULT_SETUP` and `SETUP_LIMITS`. Online play keeps only its parsing testable natively
+(`lobby_host`, `parse_ticket`, `PeerKey::text`, `PeerKey::parse`); its asynchronous methods exist
+only as bindings, which return a `js_sys::Promise`.
 
 The bindings' tests run natively, not in WebAssembly: `cargo test --workspace` compiles the crate
 for the host, which works because its [Cargo.toml](../crates/wasm/Cargo.toml) declares
 `crate-type = ["cdylib", "rlib"]`. This is why the plain twins exist: the wrappers cannot be called
-natively. Nothing runs the WebAssembly build under a Rust test harness; the only test of the real
-module is [layout.test.ts](../web/src/lib/layout.test.ts), under Vitest.
+natively. Nothing runs the WebAssembly build under a Rust test harness; the only tests of the real
+module are [layout.test.ts](../web/src/lib/layout.test.ts) and
+[previewer.test.ts](../web/src/lib/previewer.test.ts), under Vitest.
 
 - [interface.rs](../crates/wasm/src/interface.rs) and
   [interface/online.rs](../crates/wasm/src/interface/online.rs) define the data types of the
@@ -433,13 +434,16 @@ module is [layout.test.ts](../web/src/lib/layout.test.ts), under Vitest.
   struct's `rename_all`.
 - `Game` (lib.rs) is the hot-seat handle. JavaScript builds one with `new Game()` (the constructor
   `new_js`, with `DEFAULT_SETUP`; it throws a `JsError` if that setup were rejected) and then calls
-  `restart(setup)`. The exported methods are `restart`, `setup`, `view`, `play` and `reaction`. Behind them,
-  the private `Game::start` parses an interface `Setup` with `Rules::new`, lists the cells with
-  their thresholds (index = vertex) and holds an engine `Game<BoardGraph>`. `restart(setup)`
-  replaces the game only on success. `play(vertex)` checks, in order, game over, the vertex, then
-  the engine, and on success swaps in the new engine value and converts the `MoveReport` wave by
-  wave (snapshots of contents and chip counts, fired and captured vertices, the settling,
-  eliminated and skipped players, and the resulting `GameView`). `Cells` (the cells with their
+  `restart(setup)`. The exported methods are `restart`, `setup`, `view`, `play`, `preview` and
+  `reaction`. Behind them, the private `Game::start` parses an interface `Setup` with `Rules::new`,
+  lists the cells with their thresholds (index = vertex) and holds an engine `Game<BoardGraph>`.
+  `restart(setup)` replaces the game only on success. `play(vertex)` and `preview(vertex)` share
+  the private `attempt`, which checks, in order, game over, the vertex, then the engine (whose
+  `play` takes the game by reference and returns the next one), and converts the `MoveReport`
+  wave by wave (snapshots of contents and chip counts, fired and captured vertices, the settling,
+  eliminated and skipped players, and the `GameView` after the move, by `view_of`). `play` then
+  swaps in the new engine value; `preview` drops it, so it returns what `play` would and changes
+  nothing (the property test `a_preview_is_the_move_it_previews`). `Cells` (the cells with their
   vertices, and the players) does the conversions of boards and waves, and is shared by cloning
   with each `Reaction`. `reaction()` returns `Reaction | undefined`: after a game that ended by an
   endless move, a cursor holding the engine's `Waves` and a copy of the `Cells`, independent of
@@ -508,31 +512,33 @@ a game in progress comes from engine snapshots. (The start screen's preview is c
 TypeScript from the setup alone, by `layout.ts`; `layout.test.ts` checks it against the engine.)
 Only [engine.ts](../web/src/lib/engine.ts) imports the generated JavaScript bindings; the rest
 import the types it re-exports, and the computer's worker loads its own instance through
-`loadComputer`. The one exception is `layout.test.ts`, which imports the generated
-module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsInclude` in
+`loadComputer`. The exceptions are `layout.test.ts` and `previewer.test.ts`, which import the
+generated module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsInclude` in
 [vite.config.ts](../web/vite.config.ts)) and passes it to `loadEngine` as a `data:` URL.
 
 | Module                                                                              | Responsibility                                                                                                   |
 | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | [main.ts](../web/src/main.ts)                                                       | bootstrap: load the engine with the kept setup, create the play and the match, mount `App`                       |
-| [engine.ts](../web/src/lib/engine.ts)                                               | `loadEngine`, `GameHandle` (the part of `Game` the match uses) and `ReactionHandle` (of `Reaction`), the engine's implementation of `BoardOracle`; `loadComputer`, for the worker |
+| [engine.ts](../web/src/lib/engine.ts)                                               | `loadEngine` (whose game is a `GameHandle` with `preview`), `GameHandle` (the part of `Game` the match uses) and `ReactionHandle` (of `Reaction`), the engine's implementation of `BoardOracle`; `loadComputer`, for the worker |
 | [play.svelte.ts](../web/src/lib/play.svelte.ts)                                     | the modes of play and the switching between them; `screenOf`, `hostChoices`, `computerSeats`                     |
 | [you-play.ts](../web/src/lib/you-play.ts)                                           | the seat you take against the computer: `YouPlay`, `seatOf`, `offered`, `parseYouPlay`                           |
 | [match.svelte.ts](../web/src/lib/match.svelte.ts)                                   | the match loop: ask the seat to move, play, animate, repeat; the reaction after an endless move                  |
 | [moves.svelte.ts](../web/src/lib/moves.svelte.ts)                                   | `MoveSource = (request, signal) => Promise<Vertex>`; `localSeat` (picks on the board)                            |
+| [preview.ts](../web/src/lib/preview.ts), [previewer.svelte.ts](../web/src/lib/previewer.svelte.ts) | the reaction preview: which picks are previewed and which move is made (`spreads`, `act`, pure), its keys (`previewKey`) and its cells' contents as announced (`spokenOf`); `createPreviewer`, which plays the preview's frames and skips them |
 | [computer.svelte.ts](../web/src/lib/computer.svelte.ts)                             | the computer as a move source: `createComputer` (`source`, `stop`, `fault`), `moveSeed`, `workerConnect`, `faultText` |
 | [computer.worker.ts](../web/src/lib/computer.worker.ts), [computer-protocol.ts](../web/src/lib/computer-protocol.ts) | the Web Worker that runs `computerMove`; the messages between it and the page   |
 | [online.svelte.ts](../web/src/lib/online.svelte.ts)                                 | adapts a host or guest session to move sources, seats, connection and notices                                    |
 | [network.ts](../web/src/lib/network.ts)                                             | `Session`s over `NetHost` and `NetGuest`; peer keys                                                              |
 | [setup.ts](../web/src/lib/setup.ts)                                                 | start-screen setups: `choose`, `adjust`, `ruleOfKind`, `unavailability`, `parseSetup`, `setupText`; `BoardOracle` |
-| [kept-setup.ts](../web/src/lib/kept-setup.ts), [kept-key.ts](../web/src/lib/kept-key.ts) | the setup and the seat kept in `localStorage`; a key kept in storage, with a `KeyCodec`                      |
+| [kept-setup.ts](../web/src/lib/kept-setup.ts), [kept-key.ts](../web/src/lib/kept-key.ts) | the setup, the seat and the preview option kept in `localStorage`; a key kept in storage, with a `KeyCodec`  |
 | [link.ts](../web/src/lib/link.ts)                                                   | join links: `joinFragment`, `joinLink`, `joinTicket`                                                             |
-| [layout.ts](../web/src/lib/layout.ts), [navigation.ts](../web/src/lib/navigation.ts) | cell geometry (square and hexagonal); keyboard navigation (WAI-ARIA grid)                                       |
+| [layout.ts](../web/src/lib/layout.ts), [navigation.ts](../web/src/lib/navigation.ts) | cell geometry (square and hexagonal), `floatOver` (controls over a board); keyboard navigation (WAI-ARIA grid)  |
 | [timeline.ts](../web/src/lib/timeline.ts), [frame.ts](../web/src/lib/frame.ts)      | a `MoveReport` as timed frames, a reaction's wave as one (`reactionStep`); `restingFrame`                        |
 | [rules-text.ts](../web/src/lib/rules-text.ts), [online-text.ts](../web/src/lib/online-text.ts) | the words of the rules and of online play                                                              |
+| [cell-label.ts](../web/src/lib/cell-label.ts)                                       | a cell's accessible name (`cellLabel`): where it is, what it holds, and whether in a preview                    |
 | [players.ts](../web/src/lib/players.ts)                                             | player identities: a colour and a glyph each [`player-identity` tag](../web/src/lib/players.ts)                  |
 | [App.svelte](../web/src/App.svelte)                                                 | the page: start screen or game screen                                                                            |
-| [board/BoardView.svelte](../web/src/lib/board/BoardView.svelte)                     | the board, agnostic of engine and turns; [CellFace](../web/src/lib/board/CellFace.svelte) draws one cell         |
+| [board/BoardView.svelte](../web/src/lib/board/BoardView.svelte)                     | the board, agnostic of engine and turns, a frame faded or not, controls floating over it; [CellFace](../web/src/lib/board/CellFace.svelte) draws one cell |
 
 The other components are [Start](../web/src/lib/Start.svelte), [Toolbar](../web/src/lib/Toolbar.svelte),
 [Scoreboard](../web/src/lib/Scoreboard.svelte), [GameOver](../web/src/lib/GameOver.svelte),
@@ -548,9 +554,10 @@ focus.
 which is `online.source(player)` in an online mode, the computer's source for every player but your
 seat against the computer, and `local.source` otherwise. That is how a mode picks the move source;
 the match loop is the same for every mode. main.ts also creates the computer (`createComputer`)
-and passes it to `play`, with `drawGameSeed`. Each game against the computer has its own worker,
-started at the computer's first move; `play` stops it (`computer.stop()`) whenever it leaves a game
-for another mode, a new game or the start screen.
+and passes it to `play`, with `drawGameSeed`, and the previewer (`createPreviewer`), with
+`game.preview`, `local.pick` and `local.request`, which it passes to `App`. Each game against the
+computer has its own worker, started at the computer's first move; `play` stops it
+(`computer.stop()`) whenever it leaves a game for another mode, a new game or the start screen.
 
 `loadEngine` (engine.ts) awaits the module's initialisation (top-level await, hence
 `build.target: es2022` in vite.config.ts). It throws if `setupLimits().players.max` exceeds the 6
@@ -599,16 +606,62 @@ then describe, so that a focused cell is not announced again at every wave. Esca
 popover is open (`:popover-open`): an open popover (the end rule, the invitation) takes it instead.
 Online, each peer shows the same waves from its own engine; the protocol does not change.
 
+**The reaction preview** ([design](design/reaction-preview.md)). The board's picks go to
+`previewer.act({ kind: "pick", vertex })`, not to the local seat. `act` in
+[preview.ts](../web/src/lib/preview.ts) is pure: given the preview shown, the action (`pick`,
+`explode` or `cancel`), whether the option is on, the local seat's request and `trial` (the
+engine's `preview`), it returns the preview shown after it and the move to make, if any. A pick
+does nothing unless the seat waits for a move and the vertex is one of its legal ones; then, with
+the option on, the move is previewed if it `spreads` (a wave fires a vertex other than the one
+played), and otherwise, or with the option off, made at once. Explode makes the move previewed,
+Cancel drops it, and a legal pick drops it and picks that cell (the same cell is previewed again;
+a pick that is not legal leaves it). A preview holds the request it answers, and is shown only
+while it is the seat's request (`current`), so it vanishes when the game moves on, is abandoned or
+the seat stops waiting (online, a lost connection). A move is made by `local.pick`, so the
+computer's moves and remote players' moves, which never reach the local seat, are never previewed,
+and online nothing is sent until Explode; the match then plays the move through `game.play`, which
+reports what the preview showed. `createPreviewer`
+([previewer.svelte.ts](../web/src/lib/previewer.svelte.ts)) plays a preview's `timeline` (the
+full-motion steps, the same as a move's) into its own `frame`, or with reduced motion shows its
+final board at once; it holds on the final board, which for an endless move is its declared end, and
+starts afresh with each preview. While it plays, `animating` is true and `skip()` jumps to that
+final board. Its `enabled` is the start screen's option. App.svelte shows `previewer.frame` instead
+of `match.frame` while a preview is shown (only in the `awaiting` phase), with the board `faded`
+(chips at 55 % opacity, the owners' tints and the full cells' borders lighter); the scoreboard keeps
+the real counts. A faded board's name is "Board, preview", and its cells' names (`cellLabel` in
+[cell-label.ts](../web/src/lib/cell-label.ts)) end in ", in the preview"; App gives the board
+`spoken` = `spokenOf(preview)`, the contents of the preview's final board, so the names describe the
+preview's outcome, steady during its animation. BoardView floats the controls (`floating: { anchor,
+controls }`) in a holder beside the grid, which holds only rows: `floatOver` places them under the
+cell, or over it when there is no room under it, or beside it (right, then left) on a board too
+short for either, and on the cell only when there is no room around it; kept 6 px inside the board's
+edges, measured again whenever the holder or the controls are resized; only the controls take
+clicks, so a click around them reaches the cell beneath. They are two round 44 px icon buttons with
+tooltips, Explode (in the mover's colour) and Cancel. The focus moves to Explode when a preview
+starts and back to the board when it ends, if nothing else took it. While a preview is shown, the
+keys are `previewKey`'s ([preview.ts](../web/src/lib/preview.ts)): Escape cancels it, Enter or Space
+makes it unless a control has the focus, and a repeated Enter or Space (a held key) is blocked with
+`preventDefault`, so that the key that picked the cell, held, does not press Explode once it has the
+focus. While the preview plays, the toolbar's Skip button (`stoppable` is `running || previewing`)
+skips it to its final board; a click on the board does not, since it picks a cell (the board's
+click-to-skip is enabled only while the match's animation or reaction runs, `running`). Replay
+cancels the preview, and so does the start screen.
+
 **The page.** App.svelte derives what it shows from `match.phase`. The board takes picks
-(`playable`) only while the phase is `awaiting` and the local seat has a request; so not while the
+(`playable`, through the previewer) only while the phase is `awaiting` and the local seat has a
+request; so not while the
 computer thinks, when the scoreboard shows the computer's player to move. Online and against the
 computer, the scoreboard marks each seat (`play.seats`): here, remote, open or the computer. Against
 the computer, its fault, if any, is shown under the bar as an alert (`faultText`). The player shown
 as current is the one to move, or the mover while animating. A visually hidden live region
 announces moves, skips, outs, whose turn it is ("Blue (the computer) is thinking." while the
-computer thinks), how many players are still awaited, and the end (`endAnnouncement`).
-The focus is moved explicitly: to the board after Play here and Against the computer, after the game-over banner and when
-the lobby goes; to the invitation once hosting opens; to Play here on the start screen. An
+computer thinks), that a move is previewed ("Preview of row 1, column 1."; nothing about its
+captures), how many players are still awaited, and the end (`endAnnouncement`).
+The focus is moved explicitly: to the board after Play here and Against the computer, after the
+game-over banner and when the lobby goes; to Explode when a preview starts, and back to the board
+when it ends, if nothing else took it, and back to Explode after the toolbar's Skip skips a preview
+(the button, disabled, drops it); to the invitation once hosting opens; to Play here on the
+start screen. An
 `$effect` keeps the URL: `history.replaceState` with the pathname alone on the start screen, and
 pathname plus `play.fragment` (a guest's `#join=<ticket>`) on the game screen. Another keeps the
 start screen's setup (`keep`) while it is shown.
@@ -619,7 +672,9 @@ start screen's setup (`keep`) while it is shown.
 
 1. The match sees `toMove { player, legal }` and calls `seat(player)`, which is `local.source`: a
    pending `MoveRequest` in `localSeat`. `App` offers the cells in `legal`.
-2. A click or key in `BoardView` calls `local.pick(vertex)`, which resolves only a legal vertex.
+2. A click or key in `BoardView` calls `previewer.act`, which previews a move whose reaction
+   spreads until Explode, and then, or at once for any other move, calls `local.pick(vertex)`,
+   which resolves only a legal vertex.
 3. The match calls `GameHandle.play(vertex)`: the binding maps the vertex to a cell and calls the
    engine's `Game::play`, which adds the chip, stabilizes in waves and applies the end rule.
 4. The binding returns `played { report }`: the waves and the new `GameView`.
@@ -630,7 +685,8 @@ start screen's setup (`keep`) while it is shown.
 
 1. On a guest, the match asks `online.source(player)`. If the record already has a move at this ply,
    it is served. Otherwise, if the seat is this device's, the game has started, the connection is
-   live and the guest has had a state since its last reconnection, the board offers a pick.
+   live and the guest has had a state since its last reconnection, the board offers a pick,
+   previewed as in hot-seat play before it reaches the seat.
 2. `session.submit(vertex, ply)` calls `NetGuest.play`, which runs `Guest::propose` (a trial play on
    the replica) and writes `ToHost::Move { ply, vertex }`.
 3. The host's driver passes it to `Host::receive`, which checks the start, the turn and the ply and
@@ -729,7 +785,8 @@ screen. A failed open stays on the start screen; a failed join shows the game sc
 
 The start screen ([Start.svelte](../web/src/lib/Start.svelte)) shows a preview of the board (drawn
 from the setup alone by `layout.ts cellsOf` and `outline`), the board kind (Classic, Random,
-Hexagon), steppers for players, rows and columns, the end rule under "Advanced", and the three
+Hexagon), steppers for players, rows and columns, the end rule and a *Preview reactions* checkbox
+under "Advanced", and the three
 ways to play, one per row: Play here, Against the computer (with a *You play* select beside it:
 one option per seat, then Random) and Host online. Every change
 goes through `setup.ts choose`, which keeps the setup _offered_: its rule is available for its
@@ -743,7 +800,10 @@ by [kept-setup.ts](../web/src/lib/kept-setup.ts)), never in the URL; the only UR
 guest's join fragment. The *You play* choice is kept beside it (`chain-reaction.you-play`,
 `keepYouPlay` and `keptYouPlayText`, parsed by `parseYouPlay`; a missing or invalid value is the first
 seat). `App` holds the choice, and `offered` shows the first seat when the players are fewer than the
-seat kept (the kept value itself stays). Storage failures are caught everywhere.
+seat kept (the kept value itself stays). The preview option is kept too (`chain-reaction.preview`,
+`on` or `off`, by `keepPreview` and `keptPreviewText`, parsed by `parsePreview`: anything but `off`
+is on, the default); the previewer holds it. Storage failures are caught everywhere (in
+kept-setup.ts, by its `keptText` and `keepText`).
 
 ## Boards and end rules
 
@@ -795,8 +855,8 @@ The web UI's scripts ([web/package.json](../web/package.json)), run from `web/`:
 `dev`, `build`, `preview`, `check` (`svelte-check --fail-on-warnings`), `lint`
 (`eslint --max-warnings 0`), `format` and `format:check` (Prettier), and `test` (`vitest run`).
 `npm run build`, `npm run check` and `npm test` do not build the engine. They use whatever is in
-`web/src/lib/wasm`, and `check` and `test` fail outright on a fresh checkout (layout.test.ts imports
-the module) until `npm run wasm` or `npm run dev` has run.
+`web/src/lib/wasm`, and `check` and `test` fail outright on a fresh checkout (layout.test.ts and
+previewer.test.ts import the module) until `npm run wasm` or `npm run dev` has run.
 
 **The flake.** [flake.nix](../flake.nix) is defined for `aarch64-darwin` and `x86_64-linux`.
 
@@ -886,13 +946,15 @@ Each layer is tested through its public interface, with property tests first.
   [online.rs](../crates/wasm/src/online.rs) and [computer.rs](../crates/wasm/src/computer.rs), run
   natively): the rules re-derived from the interface data alone, without the engine, over random
   games of every board and rule, so that a wrong conversion shows (the reaction included:
-  `check_reaction`, which also checks that it gives `3n` waves without ending); setups accepted
-  exactly when the
-  protocol accepts them; keys, tickets and lobbies. For the computer, on random games of every
-  board and rule, with a clock that ticks a millisecond per reading: its move is legal and a
-  function of the request; a finished game has no move; an illegal history is reported at its first
-  illegal move with the engine's reason (in the protocol's order); a setup is answered exactly when
-  it is accepted. `BrowserClock` itself is not tested natively, where it cannot run.
+  `check_reaction`, which also checks that it gives `3n` waves without ending); a preview returns
+  what playing the same vertex returns in the game replayed from its setup and moves, and changes
+  nothing, at every turn and once the game is over (`a_preview_is_the_move_it_previews`); setups
+  accepted exactly when the protocol accepts them; keys, tickets and lobbies. For the computer, on
+  random games of every board and rule, with a clock that ticks a millisecond per reading: its move
+  is legal and a function of the request; a finished game has no move; an illegal history is
+  reported at its first illegal move with the engine's reason (in the protocol's order); a setup is
+  answered exactly when it is accepted. `BrowserClock` itself is not tested natively, where it
+  cannot run.
 - **Web** (Vitest and fast-check). [play.test.ts](../web/src/lib/play.test.ts) tests the modes
   against a `controlledNetwork` whose answers arrive in an order fast-check generates, and the seats
   and seeds of games against the computer, that leaving such a game stops the computer, and that a
@@ -910,15 +972,34 @@ and moments of leaving, a fault never outlives its game and every move settles w
 or the game's abandonment; `workerConnect` against a fake `Worker`; `moveSeed` is injective in
 each argument;
   [online.test.ts](../web/src/lib/online.test.ts) pushes events from a fake session, in a fixed
-  order, over random games, seats and refusals. Others test setups, layout, navigation, timelines,
-  texts, links, storage, and the contrast of player colours (players.test.ts reads app.css, which
-  `test.css.include` in vite.config.ts allows). The shared generators are in
+  order, over random games, seats and refusals.
+  [preview.test.ts](../web/src/lib/preview.test.ts) runs random actions, new requests and turns
+  elsewhere through `act` on a fake engine: a legal pick is previewed exactly when the option is on
+  and its reaction spreads, and made at once otherwise; Explode makes exactly the move previewed,
+  with the engine's report; Cancel makes none; another cell drops the preview and is previewed or
+  played; nothing happens while no player here is to move; a preview of an earlier request is
+  forgotten; while a preview is shown, Escape cancels, Enter and Space make the move unless a
+  control takes them, and a held Enter or Space never does (`previewKey`).
+  [cell-label.test.ts](../web/src/lib/cell-label.test.ts): a cell's name says where it is and what
+  it holds, and that it is in a preview exactly when it is.
+  [previewer.test.ts](../web/src/lib/previewer.test.ts) plays random actions through the previewer,
+  the local seat and the match on the real engine, in hot-seat play and against a computer seat,
+  with full and reduced motion: a previewed move is the engine's and leaves the game as it was, its
+  first frame is the move's first step (its final board with reduced motion) and it holds on its
+  final board, whose contents its cells are announced to hold (`spokenOf`); Explode plays exactly
+  the report previewed; Cancel changes nothing; the seat here is never asked for the computer's
+  moves. A second test stalls the clock: skipping a preview being played shows its final board at
+  once and holds it, with the game unchanged, until Explode. Others test setups, layout, navigation,
+  timelines, texts, links, storage, and the contrast of player colours (players.test.ts reads
+  app.css, which `test.css.include` in vite.config.ts allows). The shared generators are in
   [arbitraries.test-support.ts](../web/src/lib/arbitraries.test-support.ts) and
   [setup.test-support.ts](../web/src/lib/setup.test-support.ts). `.svelte.ts` modules (runes,
   `$state.raw`) are tested directly, with the Svelte plugin. Only
-  [layout.test.ts](../web/src/lib/layout.test.ts) loads the real WebAssembly module, so it needs
-  the output of `npm run wasm`. Components have no tests and are checked in the browser. The worker
-  module is not run by any test: only through the browser.
+  [layout.test.ts](../web/src/lib/layout.test.ts) (which also checks `floatOver`: inside the board's
+  edges, and off the cell whenever there is room around it, beside it too) and previewer.test.ts
+  load the real WebAssembly module, so they need the output of `npm run wasm`. Components have no
+  tests and are checked in the browser. The worker module is not run by any test: only through the
+  browser.
 
 ## Further reading
 

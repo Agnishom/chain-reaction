@@ -3,12 +3,22 @@ import App from "./App.svelte";
 import "./app.css";
 import { createComputer, drawGameSeed, workerConnect } from "./lib/computer.svelte";
 import { type Setup, loadEngine } from "./lib/engine";
-import { keepSetup, keepYouPlay, keptSetupText, keptYouPlayText } from "./lib/kept-setup";
+import {
+  keepPreview,
+  keepSetup,
+  keepYouPlay,
+  keptPreviewText,
+  keptSetupText,
+  keptYouPlayText,
+} from "./lib/kept-setup";
 import { joinLink, joinTicket } from "./lib/link";
 import { createMatch } from "./lib/match.svelte";
 import { localSeat } from "./lib/moves.svelte";
 import { browserNetwork } from "./lib/network";
 import { createPlay } from "./lib/play.svelte";
+import { parsePreview } from "./lib/preview";
+import { createPreviewer } from "./lib/previewer.svelte";
+import type { Motion } from "./lib/timeline";
 import { type YouPlay, parseYouPlay } from "./lib/you-play";
 
 const target = document.getElementById("app");
@@ -39,10 +49,22 @@ const play = createPlay({
   computer,
   drawSeed: drawGameSeed,
 });
+const motion = (): Motion => (reducedMotion.matches ? "reduced" : "full");
 const match = createMatch({
   game,
   seat: (player) => play.source(player),
-  motion: () => (reducedMotion.matches ? "reduced" : "full"),
+  motion,
+});
+// The picks of the players here go through the previewer, which shows a move whose reaction
+// spreads, computed by the engine on a copy of the game, before the seat is given it.
+const previewer = createPreviewer({
+  trial: (vertex) => game.preview(vertex),
+  pick: (vertex) => {
+    local.pick(vertex);
+  },
+  request: () => local.request,
+  motion,
+  enabled: parsePreview(keptPreviewText(storage)),
 });
 
 // A join link skips the start screen and joins its game, which starts the match once the host
@@ -63,10 +85,12 @@ mount(App, {
     boards,
     play,
     computer,
+    previewer,
     youPlay: parseYouPlay(keptYouPlayText(storage)),
-    keep: (setup: Setup, youPlay: YouPlay) => {
+    keep: (setup: Setup, youPlay: YouPlay, previews: boolean) => {
       keepSetup(storage, setup);
       keepYouPlay(storage, youPlay);
+      keepPreview(storage, previews);
     },
   },
 });
