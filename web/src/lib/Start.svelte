@@ -13,6 +13,7 @@
   import { openErrorText } from "./online-text";
   import type { Mode } from "./play.svelte";
   import { ruleName, ruleSummary, unavailabilityText } from "./rules-text";
+  import { type YouPlay, offered, youPlayChoices, youPlayName } from "./you-play";
   import {
     BOARD_KINDS,
     type BoardOracle,
@@ -29,6 +30,8 @@
     limits,
     boards,
     mode,
+    youPlay,
+    onyouplay,
     onsetup,
     onplayhere,
     oncomputer,
@@ -38,6 +41,10 @@
     limits: SetupLimits;
     boards: BoardOracle;
     mode: Mode;
+    /** The seat the player takes against the computer, as chosen. */
+    youPlay: YouPlay;
+    /** Changes the seat the player takes. */
+    onyouplay: (choice: YouPlay) => void;
     /** Changes the setup shown. */
     onsetup: (setup: Setup) => void;
     /** Starts a hot-seat game of the setup shown. */
@@ -122,6 +129,10 @@
       return { kind, rule, why: unavailability(kind, setup.players) };
     }),
   );
+
+  /** The seat shown: the choice, or the first if the players are too few for it. */
+  const seat = $derived(offered(youPlay, setup.players));
+  const seatChoices = $derived(youPlayChoices(setup.players));
 
   let playHere = $state<HTMLButtonElement>();
 
@@ -284,10 +295,26 @@
       <Icon name="here" />
       Play here
     </button>
-    <button type="button" class="choice" onclick={oncomputer}>
-      <Icon name="computer" />
-      Against the computer
-    </button>
+    <div class="computer">
+      <button type="button" class="choice" onclick={oncomputer}>
+        <Icon name="computer" />
+        Against the computer
+      </button>
+      <label class="seat" title="The seat you take against the computer">
+        <span>You play</span>
+        <select
+          value={String(seat)}
+          onchange={(event) => {
+            const value = event.currentTarget.value;
+            onyouplay(value === "random" ? "random" : Number(value));
+          }}
+        >
+          {#each seatChoices as choice (choice)}
+            <option value={String(choice)}>{youPlayName(choice)}</option>
+          {/each}
+        </select>
+      </label>
+    </div>
     <!-- Not disabled while the game is being opened, which would drop the focus it holds. -->
     <button
       type="button"
@@ -591,6 +618,40 @@
     grid-template-columns: 1fr;
     gap: 10px;
     width: 100%;
+  }
+
+  .computer {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+  }
+
+  .seat {
+    display: grid;
+    align-content: center;
+    gap: 2px;
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+
+  .seat select {
+    min-height: 32px;
+    border: 1px solid var(--cell-border);
+    border-radius: 8px;
+    background: var(--cell-bg);
+    color: var(--fg);
+    font: inherit;
+    font-size: 0.95rem;
+    cursor: pointer;
+  }
+
+  .seat select:hover {
+    border-color: var(--fg);
+  }
+
+  .seat select:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
   }
 
   .choice {

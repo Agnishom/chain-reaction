@@ -22,6 +22,7 @@
   import Scoreboard from "./lib/Scoreboard.svelte";
   import Start from "./lib/Start.svelte";
   import Toolbar from "./lib/Toolbar.svelte";
+  import type { YouPlay } from "./lib/you-play";
 
   let {
     match,
@@ -30,6 +31,7 @@
     boards,
     play,
     computer,
+    youPlay: kept,
     keep,
   }: {
     match: Match;
@@ -38,8 +40,10 @@
     limits: SetupLimits;
     boards: BoardOracle;
     play: Play;
+    /** The seat chosen against the computer on the last visit, if any: the first otherwise. */
+    youPlay: YouPlay;
     /** Keeps the start screen's choices for the next visit. */
-    keep: (setup: Setup) => void;
+    keep: (setup: Setup, youPlay: YouPlay) => void;
   } = $props();
 
   const mode = $derived(play.mode);
@@ -51,6 +55,9 @@
    */
   let edited = $state.raw<Setup>();
   const chosen = $derived(edited ?? match.setup);
+  /** The seat the player takes against the computer, as last chosen. */
+  // svelte-ignore state_referenced_locally
+  let youPlay = $state<YouPlay>(kept);
 
   /** The invitation to the game hosted here, if this device hosts one. */
   const invitation = $derived(
@@ -72,7 +79,7 @@
         };
       case "computer":
         return () => {
-          play.againstComputer(match.setup);
+          play.againstComputer(match.setup, youPlay);
         };
       case "start":
       case "opening":
@@ -207,7 +214,7 @@
   });
   $effect(() => {
     if (screen === "start") {
-      keep(chosen);
+      keep(chosen, youPlay);
     }
   });
   // The game in progress is abandoned only when the next one starts; on the start screen, its
@@ -238,7 +245,7 @@
   }
 
   function againstComputer(): void {
-    play.againstComputer(chosen);
+    play.againstComputer(chosen, youPlay);
     void focusBoard();
   }
 
@@ -298,6 +305,10 @@
       edited = setup;
     }}
     onplayhere={playHere}
+    {youPlay}
+    onyouplay={(choice: YouPlay) => {
+      youPlay = choice;
+    }}
     oncomputer={againstComputer}
     onhost={() => {
       void host();

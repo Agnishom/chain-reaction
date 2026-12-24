@@ -3,12 +3,13 @@ import App from "./App.svelte";
 import "./app.css";
 import { createComputer, drawGameSeed, workerConnect } from "./lib/computer.svelte";
 import { type Setup, loadEngine } from "./lib/engine";
-import { keepSetup, keptSetupText } from "./lib/kept-setup";
+import { keepSetup, keepYouPlay, keptSetupText, keptYouPlayText } from "./lib/kept-setup";
 import { joinLink, joinTicket } from "./lib/link";
 import { createMatch } from "./lib/match.svelte";
 import { localSeat } from "./lib/moves.svelte";
 import { browserNetwork } from "./lib/network";
 import { createPlay } from "./lib/play.svelte";
+import { type YouPlay, parseYouPlay } from "./lib/you-play";
 
 const target = document.getElementById("app");
 if (target === null) {
@@ -62,8 +63,10 @@ mount(App, {
     boards,
     play,
     computer,
-    keep: (setup: Setup) => {
+    youPlay: parseYouPlay(keptYouPlayText(storage)),
+    keep: (setup: Setup, youPlay: YouPlay) => {
       keepSetup(storage, setup);
+      keepYouPlay(storage, youPlay);
     },
   },
 });

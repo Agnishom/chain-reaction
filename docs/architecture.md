@@ -517,6 +517,7 @@ module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsIn
 | [main.ts](../web/src/main.ts)                                                       | bootstrap: load the engine with the kept setup, create the play and the match, mount `App`                       |
 | [engine.ts](../web/src/lib/engine.ts)                                               | `loadEngine`, `GameHandle` (the part of `Game` the match uses) and `ReactionHandle` (of `Reaction`), the engine's implementation of `BoardOracle`; `loadComputer`, for the worker |
 | [play.svelte.ts](../web/src/lib/play.svelte.ts)                                     | the modes of play and the switching between them; `screenOf`, `hostChoices`, `computerSeats`                     |
+| [you-play.ts](../web/src/lib/you-play.ts)                                           | the seat you take against the computer: `YouPlay`, `seatOf`, `offered`, `parseYouPlay`                           |
 | [match.svelte.ts](../web/src/lib/match.svelte.ts)                                   | the match loop: ask the seat to move, play, animate, repeat; the reaction after an endless move                  |
 | [moves.svelte.ts](../web/src/lib/moves.svelte.ts)                                   | `MoveSource = (request, signal) => Promise<Vertex>`; `localSeat` (picks on the board)                            |
 | [computer.svelte.ts](../web/src/lib/computer.svelte.ts)                             | the computer as a move source: `createComputer` (`source`, `stop`, `fault`), `moveSeed`, `workerConnect`, `faultText` |
@@ -524,7 +525,7 @@ module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsIn
 | [online.svelte.ts](../web/src/lib/online.svelte.ts)                                 | adapts a host or guest session to move sources, seats, connection and notices                                    |
 | [network.ts](../web/src/lib/network.ts)                                             | `Session`s over `NetHost` and `NetGuest`; peer keys                                                              |
 | [setup.ts](../web/src/lib/setup.ts)                                                 | start-screen setups: `choose`, `adjust`, `ruleOfKind`, `unavailability`, `parseSetup`, `setupText`; `BoardOracle` |
-| [kept-setup.ts](../web/src/lib/kept-setup.ts), [kept-key.ts](../web/src/lib/kept-key.ts) | the setup kept in `localStorage`; a key kept in storage, with a `KeyCodec`                                   |
+| [kept-setup.ts](../web/src/lib/kept-setup.ts), [kept-key.ts](../web/src/lib/kept-key.ts) | the setup and the seat kept in `localStorage`; a key kept in storage, with a `KeyCodec`                      |
 | [link.ts](../web/src/lib/link.ts)                                                   | join links: `joinFragment`, `joinLink`, `joinTicket`                                                             |
 | [layout.ts](../web/src/lib/layout.ts), [navigation.ts](../web/src/lib/navigation.ts) | cell geometry (square and hexagonal); keyboard navigation (WAI-ARIA grid)                                       |
 | [timeline.ts](../web/src/lib/timeline.ts), [frame.ts](../web/src/lib/frame.ts)      | a `MoveReport` as timed frames, a reaction's wave as one (`reactionStep`); `restingFrame`                        |
@@ -544,8 +545,8 @@ focus.
 
 **Wiring.** [main.ts](../web/src/main.ts) wires the play and the match in a circle: `createPlay`'s
 `restart` callback calls `match.newGame`, and `createMatch`'s `seat` calls `play.source(player)`,
-which is `online.source(player)` in an online mode, the computer's source for every player but the
-first against the computer, and `local.source` otherwise. That is how a mode picks the move source;
+which is `online.source(player)` in an online mode, the computer's source for every player but your
+seat against the computer, and `local.source` otherwise. That is how a mode picks the move source;
 the match loop is the same for every mode. main.ts also creates the computer (`createComputer`)
 and passes it to `play`, with `drawGameSeed`. Each game against the computer has its own worker,
 started at the computer's first move; `play` stops it (`computer.stop()`) whenever it leaves a game
@@ -645,7 +646,7 @@ start screen's setup (`keep`) while it is shown.
 
 A rejection or a lost connection makes the local seat pick again. The page keeps at most 5 notices.
 
-**Against the computer.** You are the first player; the computer plays every other.
+**Against the computer.** You are in the seat you chose (the first by default); the computer plays every other.
 
 1. The match asks `play.source(player)`, which for a computer player is `computer.source(seed)`,
    with the game's seed from the mode.
@@ -687,7 +688,7 @@ fresh key, so that each game has its own link; a guest keeps its tab's key in `s
 
 ## Modes and the start screen
 
-`Mode` ([play.svelte.ts](../web/src/lib/play.svelte.ts)) is `start`, `hotSeat`, `computer { seed }`,
+`Mode` ([play.svelte.ts](../web/src/lib/play.svelte.ts)) is `start`, `hotSeat`, `computer { seed, you }`,
 `opening`, `hosting { online, link }`, `joining { ticket }`, `guest { online, ticket }` or
 `failed { failure }`.
 `screenOf(mode)` shows the start screen for `start`, `opening` and a failed open, and the game
@@ -697,12 +698,18 @@ screen for everything else, a failed join included. `hostChoices(players)` gives
   restarts the same setup, in hot-seat play and against the computer. In the online modes the
   toolbar's first button is "Leave game", and only the game-over banner has a New game, which goes
   back to the start screen.
-- **Against the computer**: `play.againstComputer(setup)` enters `computer { seed }` with a seed from
-  `drawSeed` (in the page, `drawGameSeed`: `crypto.getRandomValues`), then `newGame(setup, [])`. The
-  setup's board, players and end rule apply as chosen. You are player 0 (`YOU`); `play.source`
-  gives the local seat for you and the computer's source of the game's seed for every other player,
-  and `computerSeats(players)` marks the seats. New game (the toolbar's or the banner's) calls
-  `againstComputer` with the same setup, so each game draws a fresh seed; Home goes back to the
+- **Against the computer**: `play.againstComputer(setup, youPlay)` enters `computer { seed, you }`
+  with a seed from `drawSeed` (in the page, `drawGameSeed`: `crypto.getRandomValues`), then
+  `newGame(setup, [])`. The setup's board, players and end rule apply as chosen. `youPlay` is a
+  `YouPlay` ([you-play.ts](../web/src/lib/you-play.ts)): a seat or `"random"`. `seatOf` takes the
+  seat as chosen (the first if the setup has too few players for it), or, for `"random"`, draws
+  `drawSeed() % players` after the seed, afresh for each game. `play.source` gives the local seat
+  for `you` and the computer's source of the game's seed for every other player, and
+  `computerSeats(players, you)` marks the seats (so the scoreboard and the announcements follow
+  the seat). When you are not first, the match asks the computer for the opening move at once, with
+  no click. New game (the toolbar's or the banner's) calls
+  `againstComputer` with the same setup and choice, so each game draws a fresh seed (and seat, if
+  random); Home goes back to the
   start screen, and the game is abandoned when the next one starts. Either stops the computer
   (see [the life of a move](#the-life-of-a-move)). There is one strength.
 - **Host online**: `opening` while `NetHost.open` runs with a fresh `PeerKey`, with seat 0 `here` and
@@ -723,7 +730,8 @@ screen. A failed open stays on the start screen; a failed join shows the game sc
 The start screen ([Start.svelte](../web/src/lib/Start.svelte)) shows a preview of the board (drawn
 from the setup alone by `layout.ts cellsOf` and `outline`), the board kind (Classic, Random,
 Hexagon), steppers for players, rows and columns, the end rule under "Advanced", and the three
-ways to play, one per row: Play here, Against the computer and Host online. Every change
+ways to play, one per row: Play here, Against the computer (with a *You play* select beside it:
+one option per seat, then Random) and Host online. Every change
 goes through `setup.ts choose`, which keeps the setup _offered_: its rule is available for its
 players, its board is accepted by the engine, and a fixed horizon is within the board's bounds. The
 seed of a random board is drawn in Start.svelte with `crypto.getRandomValues` (`drawSeed`); a "New
@@ -732,7 +740,10 @@ their size. A note says when a change of players made the end rule fall back. Pl
 focus by default, and Host online is `aria-disabled` rather than `disabled` while a game is being
 opened, so as not to drop the focus. The setup is kept in `localStorage` (`chain-reaction.setup`,
 by [kept-setup.ts](../web/src/lib/kept-setup.ts)), never in the URL; the only URL state is a
-guest's join fragment. Storage failures are caught everywhere.
+guest's join fragment. The *You play* choice is kept beside it (`chain-reaction.you-play`,
+`keepYouPlay` and `keptYouPlayText`, parsed by `parseYouPlay`; a missing or invalid value is the first
+seat). `App` holds the choice, and `offered` shows the first seat when the players are fewer than the
+seat kept (the kept value itself stays). Storage failures are caught everywhere.
 
 ## Boards and end rules
 

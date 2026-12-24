@@ -6,6 +6,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ## Entries
 
+- 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md) · [decision](#decision) [web](#web)
 - 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md) · [decision](#decision) [web](#web)
 - 2026-12-24 [An endless reaction keeps going on screen](entries/2026-12-24-endless-animation.md) · [web](#web) [engine](#engine)
 - 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md) · [algorithm](#algorithm) [web](#web)
@@ -39,6 +40,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### decision
 
+- 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md)
 - 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md)
 - 2026-12-24 [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
 
@@ -129,6 +131,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### web
 
+- 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md)
 - 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md)
 - 2026-12-24 [An endless reaction keeps going on screen](entries/2026-12-24-endless-animation.md)
 - 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md)

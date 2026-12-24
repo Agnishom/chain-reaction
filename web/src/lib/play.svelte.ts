@@ -10,6 +10,7 @@ import { joinFragment } from "./link";
 import type { LocalSeat, MoveSource } from "./moves.svelte";
 import type { Hosted, Joined, Network } from "./network";
 import { type Online, type Seat, createOnline, messageOf } from "./online.svelte";
+import { type YouPlay, seatOf } from "./you-play";
 
 /** What this device is doing. */
 export type Mode =
@@ -18,10 +19,10 @@ export type Mode =
   /** Every player is at this device. */
   | { readonly kind: "hotSeat" }
   /**
-   * The first player is at this device, and the computer plays every other, with the seeds of
+   * The player `you` is at this device, and the computer plays every other, with the seeds of
    * its moves derived from the game's `seed`.
    */
-  | { readonly kind: "computer"; readonly seed: number }
+  | { readonly kind: "computer"; readonly seed: number; readonly you: Player }
   /** A game is being opened for guests. */
   | { readonly kind: "opening" }
   /** This device hosts a game, which guests join with `link`. */
@@ -81,7 +82,7 @@ export interface PlayOptions {
   readonly restart: (setup: Setup, history: readonly Vertex[]) => void;
   /** The link that joins with `ticket`. */
   readonly link: (ticket: string) => string;
-  /** The computer, which plays every seat but the first in a game against it. */
+  /** The computer, which plays every seat but the player's in a game against it. */
   readonly computer: ComputerPlayer;
   /** A fresh seed for a game against the computer. */
   readonly drawSeed: () => number;
@@ -135,16 +136,13 @@ export function hostChoices(players: number): SeatChoice[] {
   }));
 }
 
-/** The player at this device in a game against the computer: the first. */
-export const YOU: Player = 0;
-
 /** Who plays a seat, as the scoreboard shows it: a seat of an online game, or the computer. */
 export type ShownSeat = Seat | { readonly kind: "computer" };
 
-/** The seats of a game against the computer: the first here, the computer in every other. */
-export function computerSeats(players: number): ShownSeat[] {
+/** The seats of a game against the computer: `you` here, the computer in every other. */
+export function computerSeats(players: number, you: Player): ShownSeat[] {
   return Array.from({ length: players }, (_, player) => ({
-    kind: player === YOU ? "here" : "computer",
+    kind: player === you ? "here" : "computer",
   }));
 }
 
@@ -236,7 +234,7 @@ export function createPlay(options: PlayOptions) {
         case "guest":
           return mode.online.seats;
         case "computer":
-          return computerSeats(players);
+          return computerSeats(players, mode.you);
         case "start":
         case "hotSeat":
         case "opening":
@@ -253,7 +251,7 @@ export function createPlay(options: PlayOptions) {
         case "guest":
           return mode.online.source(player);
         case "computer":
-          return player === YOU ? local.source : computer.source(mode.seed);
+          return player === mode.you ? local.source : computer.source(mode.seed);
         case "start":
         case "hotSeat":
         case "opening":
@@ -270,12 +268,14 @@ export function createPlay(options: PlayOptions) {
     },
 
     /**
-     * Starts a game of `setup` against the computer, with a fresh seed, leaving the game in
-     * progress (online or not) or the attempt, if any. Also how a game against the computer is
-     * played again.
+     * Starts a game of `setup` against the computer, with a fresh seed and the player in the seat
+     * `youPlay` chooses (a random one is drawn afresh, after the seed, from `drawSeed`), leaving
+     * the game in progress (online or not) or the attempt, if any. Also how a game against the
+     * computer is played again.
      */
-    againstComputer(setup: Setup): void {
-      attempt({ kind: "computer", seed: drawSeed() });
+    againstComputer(setup: Setup, youPlay: YouPlay): void {
+      const seed = drawSeed();
+      attempt({ kind: "computer", seed, you: seatOf(youPlay, setup.players, drawSeed) });
       restart(setup, []);
     },
 

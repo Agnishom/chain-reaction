@@ -22,3 +22,16 @@ algorithm working end to end now, and tune it later.
   the arena. This is stated in the algorithm's documentation.
 - **The match loop does not change.** A computer seat is a move source, like a seat here or a
   peer online.
+
+## Choosing your seat (2026-12-24)
+
+- **The owner:** the player chooses whether they go first, second, or at random.
+- **The lead's calls:**
+  - A *You play* choice on the start screen beside *Against the computer*: one option per seat
+    (1st, 2nd, … up to the number of players, so with two players exactly First / Second) and
+    *Random*. The default is First, today's behaviour. It is remembered in this browser with the
+    other choices.
+  - *Random* draws your seat afresh for each game, New game included, from the same source as the
+    game's seed. Every other seat is the computer.
+  - The scoreboard already marks which seat is yours ("at this device") and which are the
+    computer's; nothing else changes. The analysis mode will reuse the choice.

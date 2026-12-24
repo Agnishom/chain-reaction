@@ -1,7 +1,8 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { keepSetup, keptSetupText } from "./kept-setup";
+import { keepSetup, keepYouPlay, keptSetupText, keptYouPlayText } from "./kept-setup";
 import { parseSetup } from "./setup";
+import { type YouPlay, parseYouPlay } from "./you-play";
 import { BOARDS, DEFAULTS, LIMITS, arbitrarySetup } from "./setup.test-support";
 
 /** A storage in memory, whose operations throw as asked. */
@@ -91,5 +92,44 @@ describe("the kept setup", () => {
       ...DEFAULTS,
       rows: 7,
     });
+  });
+});
+
+describe("the kept seat", () => {
+  const arbitraryYouPlay: fc.Arbitrary<YouPlay> = fc.oneof(
+    fc.constant<YouPlay>("random"),
+    fc.nat({ max: 5 }),
+  );
+
+  it("reads back the last choice kept, and the first seat when none was kept", async () => {
+    await fc.assert(
+      fc.property(fc.array(arbitraryYouPlay, { minLength: 1 }), (choices) => {
+        const { storage } = memory();
+        expect(parseYouPlay(keptYouPlayText(() => storage))).toBe(0);
+        choices.forEach((choice) => {
+          keepYouPlay(() => storage, choice);
+        });
+        expect(parseYouPlay(keptYouPlayText(() => storage))).toBe(choices.at(-1));
+      }),
+    );
+  });
+
+  it("takes the first seat from whatever else storage holds", async () => {
+    await fc.assert(
+      fc.property(
+        fc.string().filter((text) => text !== "random" && !/^\d{1,2}$/.test(text)),
+        (text) => {
+          expect(parseYouPlay(text)).toBe(0);
+        },
+      ),
+    );
+  });
+
+  it("is harmless when storage cannot be read or written", () => {
+    expect(parseYouPlay(keptYouPlayText(unreachable))).toBe(0);
+    const { storage } = memory({ reads: false, writes: false });
+    keepYouPlay(() => storage, 1);
+    keepYouPlay(unreachable, 1);
+    expect(parseYouPlay(keptYouPlayText(() => storage))).toBe(0);
   });
 });

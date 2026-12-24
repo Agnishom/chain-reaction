@@ -1,16 +1,27 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { arbitrarySize, gameView, setupOf } from "./arbitraries.test-support";
+import { createMatch } from "./match.svelte";
+import { type YouPlay, offered, seatOf, youPlayChoices } from "./you-play";
 import { type Connect, type Heard, createComputer } from "./computer.svelte";
-import type { Lobby, Setup, Vertex } from "./engine";
+import type {
+  GameHandle,
+  GameView,
+  Lobby,
+  MoveReport,
+  Player,
+  Setup,
+  Snapshot,
+  Vertex,
+} from "./engine";
 import { joinFragment } from "./link";
 import { type MoveRequest, type MoveSource, localSeat } from "./moves.svelte";
 import type { Hosted, Joined, Network } from "./network";
 import type { Session, SessionEvent } from "./online.svelte";
 import {
+  type ComputerPlayer,
   type Mode,
   type Screen,
-  YOU,
   computerSeats,
   createPlay,
   hostChoices,
@@ -197,7 +208,7 @@ function flush(): Promise<void> {
 /** What the player does: a choice of mode, or the network answering a call or sending a state. */
 type Step =
   | { readonly kind: "playHere"; readonly setup: Setup }
-  | { readonly kind: "computer"; readonly setup: Setup }
+  | { readonly kind: "computer"; readonly setup: Setup; readonly youPlay: YouPlay }
   | { readonly kind: "home" }
   | { readonly kind: "host"; readonly setup: Setup; readonly outcome: Outcome }
   | { readonly kind: "join"; readonly ticket: string; readonly outcome: Outcome }
@@ -206,11 +217,21 @@ type Step =
 /** A choice of mode. */
 type Choice = Exclude<Step, { kind: "answer" }>;
 
+/** A seat chosen on the start screen, which may not exist in the game: or random. */
+const arbitraryYouPlay: fc.Arbitrary<YouPlay> = fc.oneof(
+  fc.constant<YouPlay>("random"),
+  fc.nat({ max: 7 }),
+);
+
 const arbitraryOutcome = fc.constantFrom<Outcome>("ok", "refused", "fault");
 
 const arbitraryStep: fc.Arbitrary<Step> = fc.oneof(
   arbitrarySize.map((size): Step => ({ kind: "playHere", setup: setupOf(size) })),
-  arbitrarySize.map((size): Step => ({ kind: "computer", setup: setupOf(size) })),
+  fc.record({
+    kind: fc.constant("computer" as const),
+    setup: arbitrarySize.map(setupOf),
+    youPlay: arbitraryYouPlay,
+  }),
   fc.constant<Step>({ kind: "home" }),
   fc.record({
     kind: fc.constant("host" as const),
@@ -299,7 +320,7 @@ describe("play", () => {
                 expect(play.mode.kind).toBe("hotSeat");
                 break;
               case "computer":
-                play.againstComputer(step.setup);
+                play.againstComputer(step.setup, step.youPlay);
                 expect(play.mode.kind).toBe("computer");
                 break;
               case "home":
@@ -348,10 +369,24 @@ describe("play", () => {
             expect(play.fragment).toBe(last.kind === "join" ? joinFragment(last.ticket) : "");
           }
           expect(unclosed()).toBe(inSession(play.mode) ? 1 : 0);
-          // Against the computer, you play the first seat, and the computer every other.
+          // Against the computer, you play one seat, and the computer every other.
           if (play.mode.kind === "computer") {
-            expect(play.source(YOU)).toBe(local.source);
-            expect(play.source(YOU + 1)).not.toBe(local.source);
+            const { you } = play.mode;
+            const players = Array.from(
+              { length: last?.kind === "computer" ? last.setup.players : 0 },
+              (_, i) => i,
+            );
+            expect(you).toBeLessThan(players.length);
+            for (const player of players) {
+              expect(play.source(player) === local.source).toBe(player === you);
+            }
+            if (
+              last?.kind === "computer" &&
+              last.youPlay !== "random" &&
+              last.youPlay < players.length
+            ) {
+              expect(you).toBe(last.youPlay);
+            }
           }
           // One player per device: the host takes the first seat, and every other is open.
           for (const lobby of net.lobbies) {
@@ -363,7 +398,7 @@ describe("play", () => {
   );
 
   it(
-    "against the computer, seats you first and the computer in every other seat, " +
+    "against the computer, seats you in the seat you chose and the computer in every other, " +
       "with a fresh seed for each game, until home",
     async () => {
       const net = controlledNetwork();
@@ -375,20 +410,23 @@ describe("play", () => {
         return source === local.source ? undefined : source(REQUEST, signal);
       };
 
-      for (const [game, setup] of [SETUP, HOSTS_GAME.setup, SETUP].entries()) {
-        play.againstComputer(setup);
-        const seed = game + 1;
-        expect(play.mode).toEqual({ kind: "computer", seed });
-        expect(screenOf(play.mode)).toBe("game");
-        expect(play.fragment).toBe("");
-        expect(restarts.at(-1)).toEqual([setup, []]);
-        expect(play.seats(setup.players)).toEqual(computerSeats(setup.players));
-        const players = Array.from({ length: setup.players }, (_, player) => player);
-        expect(await Promise.all(players.map(seedOf))).toEqual(
-          players.map((player) => (player === YOU ? undefined : seed)),
-        );
+      let game = 0;
+      for (const setup of [SETUP, HOSTS_GAME.setup, SETUP]) {
+        for (const you of youPlayChoices(setup.players).filter((choice) => choice !== "random")) {
+          play.againstComputer(setup, you);
+          game += 1;
+          expect(play.mode).toEqual({ kind: "computer", seed: game, you });
+          expect(screenOf(play.mode)).toBe("game");
+          expect(play.fragment).toBe("");
+          expect(restarts.at(-1)).toEqual([setup, []]);
+          expect(play.seats(setup.players)).toEqual(computerSeats(setup.players, you));
+          const players = Array.from({ length: setup.players }, (_, player) => player);
+          expect(await Promise.all(players.map(seedOf))).toEqual(
+            players.map((player) => (player === you ? undefined : game)),
+          );
+        }
       }
-      expect(restarts).toHaveLength(3);
+      expect(restarts).toHaveLength(game);
 
       play.home();
       expect(play.mode.kind).toBe("start");
@@ -396,6 +434,113 @@ describe("play", () => {
       expect(play.seats(2)).toBeUndefined();
     },
   );
+
+  it("draws a random seat for each game from the same source as the seed", async () => {
+    const net = controlledNetwork();
+    const { play } = playOver(net.network);
+    // The source draws 1, 2, 3, ...: the seed first, then the seat (modulo the players).
+    for (let game = 0; game < 6; game += 1) {
+      play.againstComputer(SETUP, "random");
+      const seed = 2 * game + 1;
+      expect(play.mode).toEqual({ kind: "computer", seed, you: (seed + 1) % SETUP.players });
+    }
+    await fc.assert(
+      fc.property(fc.nat(), fc.integer({ min: 2, max: 6 }), (drawn, players) => {
+        expect(seatOf("random", players, () => drawn)).toBe(drawn % players);
+      }),
+    );
+  });
+
+  it("falls back to the first seat when the players are fewer than the seat chosen", async () => {
+    await fc.assert(
+      fc.property(fc.nat({ max: 7 }), fc.integer({ min: 2, max: 6 }), (seat, players) => {
+        const expected = seat < players ? seat : 0;
+        expect(offered(seat, players)).toBe(expected);
+        expect(seatOf(seat, players, () => 99)).toBe(expected);
+      }),
+    );
+  });
+
+  it("starts with the computer's move, unprompted, when you play second", async () => {
+    const net = controlledNetwork();
+    const local = localSeat();
+    const asked: { player: Player; seat: string }[] = [];
+    let moves = 0;
+    const snapshot = (): Snapshot => ({ contents: [], players: [] });
+    const status = (): GameView["status"] => ({
+      kind: "toMove",
+      player: moves % 2,
+      legal: [0, 1],
+    });
+    let setup = SETUP;
+    const view = (): GameView => gameView(setup, [], status(), moves);
+    const game: GameHandle = {
+      view,
+      setup: () => setup,
+      reaction: () => undefined,
+      restart(next) {
+        setup = next;
+        moves = 0;
+        return { kind: "started", view: view() };
+      },
+      play(vertex) {
+        const mover = moves % 2;
+        moves += 1;
+        const report: MoveReport = {
+          mover,
+          vertex,
+          placed: snapshot(),
+          waves: [],
+          settling: { kind: "stable" },
+          eliminated: [],
+          skipped: [],
+          view: view(),
+        };
+        return { kind: "played", report };
+      },
+    };
+    const computer: ComputerPlayer = {
+      source: () => (request) => {
+        asked.push({ player: request.player, seat: "computer" });
+        return Promise.resolve(0);
+      },
+      stop: () => undefined,
+    };
+    let draws = 0;
+    const play = createPlay({
+      local: {
+        ...local,
+        source: (request) => {
+          asked.push({ player: request.player, seat: "you" });
+          return new Promise(() => undefined);
+        },
+      },
+      network: net.network,
+      restart: (next, history) => {
+        match.newGame(next, history);
+      },
+      link: (ticket) => ticket,
+      computer,
+      drawSeed: () => {
+        draws += 1;
+        return draws;
+      },
+    });
+    const match = createMatch({
+      game,
+      seat: (player) => play.source(player),
+      motion: () => "reduced",
+      sleep: () => Promise.resolve(),
+    });
+
+    play.againstComputer(setupOf({ rows: 3, cols: 3, players: 2 }), 1);
+    await flush();
+    // No click: the computer (first seat) moved, and then you (second) are asked.
+    expect(asked).toEqual([
+      { player: 0, seat: "computer" },
+      { player: 1, seat: "you" },
+    ]);
+  });
 
   it("starts each game against the computer without the last game's fault", async () => {
     // Workers that fail every request, and those started.
@@ -431,13 +576,13 @@ describe("play", () => {
     });
     for (const leave of [
       () => {
-        play.againstComputer(SETUP);
+        play.againstComputer(SETUP, 0);
       },
       () => {
         play.home();
       },
     ]) {
-      play.againstComputer(SETUP);
+      play.againstComputer(SETUP, 0);
       void play
         .source(1)({ ...REQUEST, legal: [0] }, signal.signal)
         .catch(() => undefined);
@@ -449,11 +594,21 @@ describe("play", () => {
     }
   });
 
-  it("seats you first against the computer, which plays every other seat", () => {
-    expect(computerSeats(3)).toEqual([
+  it("seats you in the seat chosen against the computer, which plays every other seat", () => {
+    expect(computerSeats(3, 0)).toEqual([
       { kind: "here" },
       { kind: "computer" },
       { kind: "computer" },
+    ]);
+    expect(computerSeats(3, 1)).toEqual([
+      { kind: "computer" },
+      { kind: "here" },
+      { kind: "computer" },
+    ]);
+    expect(computerSeats(3, 2)).toEqual([
+      { kind: "computer" },
+      { kind: "computer" },
+      { kind: "here" },
     ]);
   });
 
@@ -550,7 +705,7 @@ describe("play", () => {
                   play.playHere(step.setup);
                   break;
                 case "computer":
-                  play.againstComputer(step.setup);
+                  play.againstComputer(step.setup, step.youPlay);
                   break;
                 case "home":
                   play.home();

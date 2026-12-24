@@ -56,6 +56,7 @@ flowchart LR
   play_vs_algorithm["Play against the algorithm"]:::done
   random_boards["Play on random and hexagonal boards"]:::done
   reaction_preview["Preview a long reaction before making the move"]:::open
+  seat_choice["Choose your seat against the computer"]:::done
   start_screen["A start screen that decides the mode"]:::done
   theory_vs_engine["How to test the Lean rules against the engine?"]:::open
   thm_endless_test["A stabilization never ends exactly when every vertex fires"]:::done
@@ -100,6 +101,7 @@ flowchart LR
   algorithm_baselines --> play_vs_algorithm
   start_screen --> random_boards
   endless_animation --> reaction_preview
+  play_vs_algorithm --> seat_choice
   play_online --> start_screen
   engine_rules --> theory_vs_engine
   lean_rules --> thm_endless_test
@@ -417,7 +419,7 @@ None.
 
 - feature · done · [note](items/play-vs-algorithm.md)
 - Depends on: [Play with others on one computer](#play-hotseat), [Random and greedy players, and a match runner](#algorithm-baselines)
-- Needed by: [Analysis mode: play the computer with the game tree beside the board](#analysis-mode)
+- Needed by: [Analysis mode: play the computer with the game tree beside the board](#analysis-mode), [Choose your seat against the computer](#seat-choice)
 - Log: [Playing against the computer](entries/2026-12-24-computer-opponent.md)
 
 ### random-boards
@@ -436,6 +438,14 @@ None.
 - feature · open · [note](items/reaction-preview.md)
 - Depends on: [An endless reaction keeps going on screen](#endless-animation)
 - Log: [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md)
+
+### seat-choice
+
+**Choose your seat against the computer**
+
+- feature · done · [note](items/seat-choice.md)
+- Depends on: [Play against the algorithm](#play-vs-algorithm)
+- Log: [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md)
 
 ### start-screen
 
