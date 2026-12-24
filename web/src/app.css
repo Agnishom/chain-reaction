@@ -15,6 +15,9 @@
   --shadow: rgb(0 0 0 / 0.12);
   /* How much of its owner's colour tints a cell. */
   --tint: 14%;
+  /* Scores in the analysis panel: good and bad for the player (the text says which, too). */
+  --good: #1a7f37;
+  --bad: #b42318;
 
   /* The players' colours: Okabe–Ito, darkened for contrast on light cells (at least 4:1), and
      moved apart where darkening brought two together (vermilion redder, orange towards ochre,
@@ -45,6 +48,8 @@
     --focus: #ececee;
     --shadow: rgb(0 0 0 / 0.5);
     --tint: 20%;
+    --good: #4ac26b;
+    --bad: #f47067;
 
     /* Okabe–Ito, lightened for contrast on dark cells (at least 5:1). [ref:player-identity] */
     --player-0: #e5742e;

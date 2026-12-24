@@ -35,3 +35,24 @@ A way to play against the computer while studying the game tree. The game stays 
     a WAI-ARIA tree (arrow keys to move, Enter to expand, a key for focus).
   - **During the computer's turn** the panel keeps the last tree, dimmed, and refreshes on your
     turn. The live region does not announce the panel's updates.
+
+## A gamelike look (2026-12-24)
+
+- **The owner:** the first build looked sterile and not gamelike (a file-tree list, chess-style
+  labels such as "a9", square-grid thumbnails, bare green "+4" numbers). Chosen direction: **hints
+  on the board plus move cards**.
+- **What that means:**
+  - **On the real board,** the best few moves glow as ghost chips in your colour with rank badges
+    1–5, so the analysis happens where you play. Hovering or focusing a card lights its cell; the
+    hints never take clicks away from the board, and they hide during the computer's turn and
+    during animations.
+  - **The panel is a stack of move cards.** Each card is a mini board drawn with the game's real
+    chips and glyphs, not a grid of squares; the move's cell pulses. The outcome is a tug-of-war
+    bar in the players' colours (a crown for "wins in 2", a broken crown for "loses in 3"). The
+    card says what the move does in the game's own words ("captures 5", "sets off 3 explosions",
+    "endless!"), with no coordinates.
+  - **Tapping a card** plays its reaction on the mini board; the computer's replies fan out
+    beneath it as smaller cards, and expanding goes deeper the same way. *Focus* lifts a card to
+    the top with a trail of mini boards back to now.
+  - The keyboard tree, the screen-reader names (which may keep the plain wording) and the rest of
+    the decisions above stay as they are.

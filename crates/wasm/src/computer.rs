@@ -126,7 +126,7 @@ pub fn computer_move_js(request: &Ts<ComputerRequest>) -> Result<Ts<ComputerResu
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::cell::Cell;
     use std::time::Duration;
 
@@ -158,7 +158,7 @@ mod tests {
 
     /// The setups the protocol accepts, on boards up to 5 × 5 of every kind, for 2 to 4 players,
     /// under every end rule the players allow (a fixed horizon within the board's).
-    fn setups() -> impl Strategy<Value = Setup> {
+    pub(crate) fn setups() -> impl Strategy<Value = Setup> {
         (2u32..=5, 2u32..=5, 2u32..=4)
             .prop_flat_map(|(rows, cols, players)| {
                 (boards(rows, cols), 0usize..5, any::<Index>())
@@ -195,7 +195,10 @@ mod tests {
 
     /// A game of `setup` after playing, while someone is to move, the legal move each choice
     /// picks; and its history.
-    fn play(setup: &Setup, choices: impl IntoIterator<Item = Index>) -> (Game, Vec<Vertex>) {
+    pub(crate) fn play(
+        setup: &Setup,
+        choices: impl IntoIterator<Item = Index>,
+    ) -> (Game, Vec<Vertex>) {
         let mut game = Game::new().unwrap();
         let RestartResult::Started { .. } = game.restart(setup.clone()) else {
             panic!("a rejected setup: {setup:?}");
@@ -224,7 +227,7 @@ mod tests {
     }
 
     /// The legal moves of the player to move in `view`, if someone is.
-    fn legal(view: &GameView) -> Option<&[Vertex]> {
+    pub(crate) fn legal(view: &GameView) -> Option<&[Vertex]> {
         match &view.status {
             Status::ToMove { legal, .. } => Some(legal),
             Status::Over { .. } => None,

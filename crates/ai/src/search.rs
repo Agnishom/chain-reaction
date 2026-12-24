@@ -54,6 +54,8 @@
 //! **Cost.** A node is one move played through the engine (see [`crate::budget`]); expanding a
 //! position plays all its legal moves at once, so that they can be ordered.
 
+pub mod ranking;
+
 use std::cmp::Ordering;
 use std::num::NonZeroU32;
 
@@ -199,7 +201,7 @@ impl<C: Clock> Search<C> {
         turn: &Turn<'_, G>,
         rng: &mut SeededRng,
     ) -> Analysis<G::Vertex> {
-        let children = root_children(turn, rng);
+        let children = root_children(turn, turn.player(), rng);
         let mut searcher = Searcher::new(turn.player(), Meter::start(&self.budget));
         let forced = children.tail().is_empty();
         let deepest = (2..=self.max_depth.get())
@@ -241,7 +243,7 @@ pub fn alpha_beta<G: Graph + Clone>(
     depth: NonZeroU32,
     rng: &mut SeededRng,
 ) -> Analysis<G::Vertex> {
-    let children = root_children(turn, rng);
+    let children = root_children(turn, turn.player(), rng);
     let mut searcher = Searcher::<Unclocked>::new(turn.player(), Meter::unlimited());
     // An unlimited meter is never exhausted; the search to depth 1 would stand in.
     searcher
@@ -291,16 +293,18 @@ impl<'g, G: Graph + Clone> Child<'g, G> {
     }
 }
 
-/// The root's moves in search order: by estimate, best first, ties broken by keys drawn from the
-/// generator.
+/// The moves of `turn` in search order, valued as leaves for `root`: by estimate, best first for
+/// the player to move (the greatest value for `root` if `root` is to move, the least otherwise),
+/// ties broken by keys drawn from the generator, one per move.
 fn root_children<'g, G: Graph + Clone>(
     turn: &'g Turn<'_, G>,
+    root: Player,
     rng: &mut SeededRng,
 ) -> NonEmpty<Child<'g, G>> {
-    let root = turn.player();
+    let side = Side::of(turn.player(), root);
     turn.moves()
         .map(|(vertex, game)| (Child::new(*vertex, game, 1, root), rng.random::<u64>()))
-        .sorted_by(|(a, a_tie), (b, b_tie)| b.value.cmp(&a.value).then(a_tie.cmp(b_tie)))
+        .sorted_by(|(a, a_tie), (b, b_tie)| side.order(a.value, b.value).then(a_tie.cmp(b_tie)))
         .map(|&(child, _)| child)
 }
 

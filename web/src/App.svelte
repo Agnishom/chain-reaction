@@ -1,9 +1,12 @@
 <!--
   The page: the start screen, where the mode is chosen, or a match at this device: hot-seat, with
-  every player here, against the computer, or online, as the host or a guest of a game (see
-  `play`).
+  every player here, against the computer (with the analysis panel beside the board, or not), or
+  online, as the host or a guest of a game (see `play`).
 -->
 <script lang="ts">
+  import AnalysisPanel from "./lib/AnalysisPanel.svelte";
+  import type { Command } from "./lib/analysis-tree";
+  import type { Analyst } from "./lib/analyst.svelte";
   import BoardView from "./lib/board/BoardView.svelte";
   import { tick, untrack } from "svelte";
   import { type Computer, faultText } from "./lib/computer.svelte";
@@ -13,9 +16,9 @@
   import Icon from "./lib/Icon.svelte";
   import Invite from "./lib/Invite.svelte";
   import { type Match, winnerOf } from "./lib/match.svelte";
-  import type { LocalSeat } from "./lib/moves.svelte";
+  import type { LocalSeat, MoveRequest } from "./lib/moves.svelte";
   import OnlineStatus from "./lib/OnlineStatus.svelte";
-  import { type Play, screenOf } from "./lib/play.svelte";
+  import { type Mode, type Play, screenOf } from "./lib/play.svelte";
   import { playerTitle } from "./lib/players";
   import { previewKey, spokenOf } from "./lib/preview";
   import type { Previewer } from "./lib/previewer.svelte";
@@ -33,6 +36,7 @@
     boards,
     play,
     computer,
+    analyst,
     previewer,
     youPlay: kept,
     keep,
@@ -40,6 +44,8 @@
     match: Match;
     local: LocalSeat;
     computer: Computer;
+    /** The analysis mode's analyst, which keeps the tree its panel shows. */
+    analyst: Analyst;
     limits: SetupLimits;
     boards: BoardOracle;
     play: Play;
@@ -82,10 +88,12 @@
         return () => {
           match.newGame();
         };
-      case "computer":
+      case "computer": {
+        const { display } = mode;
         return () => {
-          play.againstComputer(match.setup, youPlay);
+          play.againstComputer(match.setup, youPlay, display);
         };
+      }
       case "start":
       case "opening":
       case "hosting":
@@ -95,6 +103,11 @@
         return undefined;
     }
   });
+
+  /** The game against the computer shown with the analysis panel, if this is one. */
+  const analysis = $derived(
+    mode.kind === "computer" && mode.display === "analysis" ? mode : undefined,
+  );
 
   /** Whether going home leaves an online game, or the attempt to reach one. */
   const leaves = $derived(mode.kind !== "hotSeat" && mode.kind !== "computer");
@@ -202,6 +215,15 @@
         : undefined,
   );
 
+  /**
+   * Whether the analysis panel's tree is of the position on the board: while the player is to
+   * move. Otherwise (the computer's turn, an animation, the end) it shows its last tree, dimmed.
+   */
+  const live = $derived(phase.kind === "awaiting" && local.request !== undefined);
+
+  /** The cell of the move pointed at in the analysis panel, outlined on the board. */
+  let hinted = $state<Vertex>();
+
   /** The board takes picks exactly while a player here is to move. */
   const playable = $derived(
     phase.kind === "awaiting" && local.request !== undefined
@@ -283,6 +305,33 @@
     }
   });
 
+  // The analysis follows the game: afresh for each position the player is to move in, from the
+  // start of each game, frozen once the player has moved (so that it asks nothing more while the
+  // computer thinks), and stopped (its worker with it) outside the analysis mode.
+  /** The mode and the request the analysis was last shown for. */
+  let analysed: { mode: Mode | undefined; request: MoveRequest | undefined } = {
+    mode: undefined,
+    request: undefined,
+  };
+  $effect(() => {
+    const request = local.request;
+    const shown = analysis;
+    untrack(() => {
+      if (shown !== analysed.mode) {
+        analyst.stop();
+        hinted = undefined;
+        analysed = { mode: shown, request: undefined };
+      }
+      if (shown !== undefined && request !== undefined && request !== analysed.request) {
+        analysed = { mode: shown, request };
+        analyst.show({ setup: request.setup, history: request.history, viewer: shown.you });
+      } else if (request === undefined && analysed.request !== undefined) {
+        analysed = { mode: shown, request: undefined };
+        analyst.freeze();
+      }
+    });
+  });
+
   /** The Explode button of the preview shown, if any. */
   let explode = $state<HTMLButtonElement>();
   // A preview moves the focus to its Explode button; once it is gone (made or cancelled), the
@@ -325,6 +374,11 @@
 
   function againstComputer(): void {
     play.againstComputer(chosen, youPlay);
+    void focusBoard();
+  }
+
+  function analyseAgainstComputer(): void {
+    play.againstComputer(chosen, youPlay, "analysis");
     void focusBoard();
   }
 
@@ -434,84 +488,107 @@
       previewer.enabled = on;
     }}
     oncomputer={againstComputer}
+    onanalysis={analyseAgainstComputer}
     onhost={() => {
       void host();
     }}
   />
 {:else}
-  <main>
+  <main class={{ analysing: analysis !== undefined }}>
     <h1 class="visually-hidden">Chain Reaction</h1>
-    <header class="bar">
-      <Scoreboard players={match.frame.players} {current} {skipped} {out} {winner} {seats} />
-      <Toolbar
-        {leaves}
-        invitation={lobby ? undefined : invitation}
-        {stoppable}
-        canReplay={match.last !== undefined && !animating}
+    <div class="play">
+      <header class="bar">
+        <Scoreboard players={match.frame.players} {current} {skipped} {out} {winner} {seats} />
+        <Toolbar
+          {leaves}
+          invitation={lobby ? undefined : invitation}
+          {stoppable}
+          canReplay={match.last !== undefined && !animating}
+          rule={match.setup.endRule}
+          onhome={home}
+          onnewgame={again}
+          onreplay={() => {
+            previewer.act({ kind: "cancel" });
+            match.replay();
+          }}
+          onskip={skip}
+        />
+      </header>
+      <OnlineStatus
+        {mode}
+        ondismiss={(id: number) => {
+          play.online?.dismiss(id);
+        }}
+      />
+      {#if fault !== undefined}
+        <!-- An alert is announced when it is added. -->
+        <p class="fault" role="alert"><Icon name="warning" />{faultText(fault)}</p>
+      {/if}
+      {#if lobby && invitation !== undefined}
+        <section class="lobby" aria-label="Invite">
+          <Invite bind:this={invite} link={invitation.link} seats={invitation.seats} />
+        </section>
+      {/if}
+      {#if phase.kind === "over"}
+        <GameOver
+          end={phase.end}
+          moves={match.view.moves}
+          onnewgame={() => {
+            newGame();
+            void focusBoard();
+          }}
+          onreplay={() => {
+            match.replay();
+            void focusBoard();
+          }}
+        />
+      {/if}
+      <div class="stage">
+        <BoardView
+          bind:this={board}
+          rows={match.view.rows}
+          cols={match.view.cols}
+          tiling={match.view.tiling}
+          cells={match.view.cells}
+          {frame}
+          {spoken}
+          {playable}
+          current={framing}
+          faded={preview !== undefined}
+          floating={preview === undefined
+            ? undefined
+            : { anchor: preview.report.vertex, controls: previewControls }}
+          onpick={(vertex: Vertex) => {
+            previewer.act({ kind: "pick", vertex });
+          }}
+          onclick={running
+            ? () => {
+                match.skip();
+              }
+            : undefined}
+          hinted={live ? hinted : undefined}
+        />
+      </div>
+    </div>
+    {#if analysis !== undefined}
+      <AnalysisPanel
+        tree={analyst.tree}
+        failure={analyst.failure}
+        {live}
+        you={analysis.you}
         rule={match.setup.endRule}
-        onhome={home}
-        onnewgame={again}
-        onreplay={() => {
-          previewer.act({ kind: "cancel" });
-          match.replay();
-        }}
-        onskip={skip}
-      />
-    </header>
-    <OnlineStatus
-      {mode}
-      ondismiss={(id: number) => {
-        play.online?.dismiss(id);
-      }}
-    />
-    {#if fault !== undefined}
-      <!-- An alert is announced when it is added. -->
-      <p class="fault" role="alert"><Icon name="warning" />{faultText(fault)}</p>
-    {/if}
-    {#if lobby && invitation !== undefined}
-      <section class="lobby" aria-label="Invite">
-        <Invite bind:this={invite} link={invitation.link} seats={invitation.seats} />
-      </section>
-    {/if}
-    {#if phase.kind === "over"}
-      <GameOver
-        end={phase.end}
-        moves={match.view.moves}
-        onnewgame={() => {
-          newGame();
-          void focusBoard();
-        }}
-        onreplay={() => {
-          match.replay();
-          void focusBoard();
-        }}
-      />
-    {/if}
-    <div class="stage">
-      <BoardView
-        bind:this={board}
         rows={match.view.rows}
         cols={match.view.cols}
         tiling={match.view.tiling}
         cells={match.view.cells}
-        {frame}
-        {spoken}
-        {playable}
-        current={framing}
-        faded={preview !== undefined}
-        floating={preview === undefined
-          ? undefined
-          : { anchor: preview.report.vertex, controls: previewControls }}
-        onpick={(vertex: Vertex) => {
-          previewer.act({ kind: "pick", vertex });
+        onact={(command: Command) => {
+          analyst.act(command);
         }}
-        onclick={running
-          ? () => {
-              match.skip();
-            }
-          : undefined}
+        onhint={(vertex: Vertex | undefined) => {
+          hinted = vertex;
+        }}
       />
-    </div>
+    {/if}
     <p class="visually-hidden" role="status" aria-live="polite">{announcement}</p>
   </main>
 {/if}
@@ -519,14 +596,55 @@
 <style>
   /* One screen: the bar and the banner take what they need, and the board the rest. */
   main {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
     box-sizing: border-box;
     height: 100dvh;
     max-width: 60rem;
     margin: 0 auto;
     padding: 12px 16px 16px;
+  }
+
+  .play {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    height: 100%;
+    min-height: 0;
+  }
+
+  /* With the analysis panel: below the board on a narrow screen, at most under half of it. */
+  .analysing {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .analysing .play {
+    flex: 1 1 0;
+    height: auto;
+  }
+
+  .analysing :global(.analysis) {
+    flex: 0 1 auto;
+    max-height: 45dvh;
+  }
+
+  /* On a wide screen, a column beside the board, about a third of the width: the game stays the
+     larger part. */
+  @media (min-width: 48rem) {
+    .analysing {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+      gap: 16px;
+      max-width: 96rem;
+    }
+
+    .analysing .play {
+      height: 100%;
+    }
+
+    .analysing :global(.analysis) {
+      max-height: none;
+    }
   }
 
   .bar {

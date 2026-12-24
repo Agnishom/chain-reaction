@@ -12,7 +12,8 @@
   Space picks the cell.
 
   A board may show a frame faded (a move previewed, not made), whose names then say so (see
-  cell-label.ts), and float controls over itself, anchored to a cell and kept inside its edges
+  cell-label.ts), outline a cell pointed at from outside it (by the analysis panel), and float
+  controls over itself, anchored to a cell and kept inside its edges
   (see `floatOver`): outside the grid, which holds only rows.
 -->
 <script lang="ts">
@@ -20,7 +21,7 @@
   import type { CellView, Content, Player, Tiling, Vertex } from "../engine";
   import type { Frame } from "../frame";
   import { cellLabel } from "../cell-label";
-  import { type Box, type Point, floatOver, outline } from "../layout";
+  import { type Box, type Point, floatOver, gridArea, outline } from "../layout";
   import { type Position, layoutOf, navigate, navigationOf, settle } from "../navigation";
   import { playerColour } from "../players";
   import CellFace from "./CellFace.svelte";
@@ -41,6 +42,7 @@
     onclick,
     faded = false,
     floating,
+    hinted,
   }: {
     rows: number;
     cols: number;
@@ -69,6 +71,11 @@
     faded?: boolean;
     /** Controls floating over the board, anchored to the cell of a vertex, if any. */
     floating?: { readonly anchor: Vertex; readonly controls: Snippet } | undefined;
+    /**
+     * A cell pointed at from outside the board, if any: the cell of a move hovered or focused in
+     * the analysis panel, outlined.
+     */
+    hinted?: Vertex | undefined;
   } = $props();
 
   const hex = $derived(tiling.kind === "hexagonal");
@@ -114,7 +121,7 @@
       place,
       content,
       playable: playable.has(place.vertex),
-      area: area(place),
+      area: gridArea(place, tiling.kind),
       label: cellLabel(place, said, faded),
     };
     switch (content.kind) {
@@ -141,16 +148,6 @@
       all.filter(({ place }) => place.row === row),
     ).filter((line) => line.length > 0);
   });
-
-  /** Where a cell sits on the grid's tracks. */
-  function area({ row, col }: Place): { row: string; col: string } {
-    return hex
-      ? {
-          row: `${String(3 * row + 1)} / span 4`,
-          col: `${String(2 * col + 1 + (row % 2))} / span 2`,
-        }
-      : { row: String(row + 1), col: String(col + 1) };
-  }
 
   /** A hexagon's outline in its own box (86.6 × 100), and smaller ones for its marks. */
   const HEXAGON = outline({ row: 0, col: 0 }, "hexagonal", 0.92);
@@ -279,6 +276,9 @@
                   {#if frame.placed === cell.place.vertex}
                     <path class="placed" d={HEXAGON_PLACED} />
                   {/if}
+                  {#if hinted === cell.place.vertex}
+                    <path class="hint" d={HEXAGON} />
+                  {/if}
                   {#key frame}
                     {#if frame.fired.has(cell.place.vertex)}
                       <path class="fired" d={HEXAGON} />
@@ -297,6 +297,9 @@
               {#if !hex}
                 {#if frame.placed === cell.place.vertex}
                   <span class="mark placed"></span>
+                {/if}
+                {#if hinted === cell.place.vertex}
+                  <span class="mark hint"></span>
                 {/if}
                 <!-- Keyed by the frame, so that a mark shown in two frames in a row plays again. -->
                 {#key frame}
@@ -509,6 +512,12 @@
     stroke-dasharray: 2 3;
   }
 
+  .tile .hint {
+    fill: color-mix(in srgb, var(--fg) 14%, transparent);
+    stroke: var(--fg);
+    stroke-width: 3px;
+  }
+
   .tile .fired {
     fill: transparent;
     animation: hex-fire 320ms ease-out both;
@@ -531,6 +540,14 @@
     inset: 3px;
     border: 2px dotted var(--placed-ring);
     border-radius: 4px;
+  }
+
+  /* A cell pointed at from the analysis panel. */
+  .mark.hint {
+    inset: 1px;
+    border: 3px solid var(--fg);
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--fg) 14%, transparent);
   }
 
   .mark.fired {

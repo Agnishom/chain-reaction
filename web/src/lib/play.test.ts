@@ -20,6 +20,7 @@ import type { Hosted, Joined, Network } from "./network";
 import type { Session, SessionEvent } from "./online.svelte";
 import {
   type ComputerPlayer,
+  type Display,
   type Mode,
   type Screen,
   computerSeats,
@@ -208,7 +209,12 @@ function flush(): Promise<void> {
 /** What the player does: a choice of mode, or the network answering a call or sending a state. */
 type Step =
   | { readonly kind: "playHere"; readonly setup: Setup }
-  | { readonly kind: "computer"; readonly setup: Setup; readonly youPlay: YouPlay }
+  | {
+      readonly kind: "computer";
+      readonly setup: Setup;
+      readonly youPlay: YouPlay;
+      readonly display: Display;
+    }
   | { readonly kind: "home" }
   | {
       readonly kind: "host";
@@ -236,6 +242,7 @@ const arbitraryStep: fc.Arbitrary<Step> = fc.oneof(
     kind: fc.constant("computer" as const),
     setup: arbitrarySize.map(setupOf),
     youPlay: arbitraryYouPlay,
+    display: fc.constantFrom<Display>("game", "analysis"),
   }),
   fc.constant<Step>({ kind: "home" }),
   fc.record({
@@ -326,7 +333,7 @@ describe("play", () => {
                 expect(play.mode.kind).toBe("hotSeat");
                 break;
               case "computer":
-                play.againstComputer(step.setup, step.youPlay);
+                play.againstComputer(step.setup, step.youPlay, step.display);
                 expect(play.mode.kind).toBe("computer");
                 break;
               case "home":
@@ -408,7 +415,7 @@ describe("play", () => {
 
   it(
     "against the computer, seats you in the seat you chose and the computer in every other, " +
-      "with a fresh seed for each game, until home",
+      "with a fresh seed for each game, shown with the analysis panel or not as chosen, until home",
     async () => {
       const net = controlledNetwork();
       const { play, restarts, local } = playOver(net.network);
@@ -422,9 +429,11 @@ describe("play", () => {
       let game = 0;
       for (const setup of [SETUP, HOSTS_GAME.setup, SETUP]) {
         for (const you of youPlayChoices(setup.players).filter((choice) => choice !== "random")) {
-          play.againstComputer(setup, you);
+          // Shown with the analysis panel or not, which changes nothing else.
+          const display: Display = game % 2 === 0 ? "game" : "analysis";
+          play.againstComputer(setup, you, display);
           game += 1;
-          expect(play.mode).toEqual({ kind: "computer", seed: game, you });
+          expect(play.mode).toEqual({ kind: "computer", seed: game, you, display });
           expect(screenOf(play.mode)).toBe("game");
           expect(play.fragment).toBe("");
           expect(restarts.at(-1)).toEqual([setup, []]);
@@ -451,7 +460,12 @@ describe("play", () => {
     for (let game = 0; game < 6; game += 1) {
       play.againstComputer(SETUP, "random");
       const seed = 2 * game + 1;
-      expect(play.mode).toEqual({ kind: "computer", seed, you: (seed + 1) % SETUP.players });
+      expect(play.mode).toEqual({
+        kind: "computer",
+        seed,
+        you: (seed + 1) % SETUP.players,
+        display: "game",
+      });
     }
     await fc.assert(
       fc.property(fc.nat(), fc.integer({ min: 2, max: 6 }), (drawn, players) => {
@@ -751,7 +765,7 @@ describe("play", () => {
                   play.playHere(step.setup);
                   break;
                 case "computer":
-                  play.againstComputer(step.setup, step.youPlay);
+                  play.againstComputer(step.setup, step.youPlay, step.display);
                   break;
                 case "home":
                   play.home();

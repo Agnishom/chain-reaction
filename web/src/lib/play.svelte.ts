@@ -1,9 +1,9 @@
-// How this device plays: not yet (the start screen), hot-seat, against the computer, or online as
-// the host or a guest of a game, one player per device. It decides where each seat's moves come
-// from (the board, the computer, or the session), and starts the match's games: a fresh one when
-// hot-seat play or a game against the computer begins or a game is opened, and the host's game,
-// replayed without animation, when a guest joins. See docs/design/online.md and
-// docs/design/play-vs-computer.md.
+// How this device plays: not yet (the start screen), hot-seat, against the computer (with or
+// without the analysis panel), or online as the host or a guest of a game, one player per device.
+// It decides where each seat's moves come from (the board, the computer, or the session), and
+// starts the match's games: a fresh one when hot-seat play or a game against the computer begins
+// or a game is opened, and the host's game, replayed without animation, when a guest joins. See
+// docs/design/online.md, docs/design/play-vs-computer.md and docs/design/analysis-mode.md.
 
 import type { JoinError, OpenError, Player, SeatChoice, Setup, Vertex } from "./engine";
 import { joinFragment } from "./link";
@@ -11,6 +11,12 @@ import type { LocalSeat, MoveSource } from "./moves.svelte";
 import type { Hosted, Joined, Network } from "./network";
 import { type Online, type Seat, createOnline, messageOf } from "./online.svelte";
 import { type YouPlay, seatOf } from "./you-play";
+
+/**
+ * How a game against the computer is shown: the game alone, or with the analysis panel beside it,
+ * the game tree of the position the player is to move in.
+ */
+export type Display = "game" | "analysis";
 
 /** What this device is doing. */
 export type Mode =
@@ -20,9 +26,15 @@ export type Mode =
   | { readonly kind: "hotSeat" }
   /**
    * The player `you` is at this device, and the computer plays every other, with the seeds of
-   * its moves derived from the game's `seed`.
+   * its moves derived from the game's `seed`; with `display` "analysis", the game tree is shown
+   * beside the board (docs/design/analysis-mode.md).
    */
-  | { readonly kind: "computer"; readonly seed: number; readonly you: Player }
+  | {
+      readonly kind: "computer";
+      readonly seed: number;
+      readonly you: Player;
+      readonly display: Display;
+    }
   /** A game is being opened for guests. */
   | { readonly kind: "opening" }
   /** This device hosts a game, which guests join with `link`. */
@@ -272,13 +284,14 @@ export function createPlay(options: PlayOptions) {
 
     /**
      * Starts a game of `setup` against the computer, with a fresh seed and the player in the seat
-     * `youPlay` chooses (a random one is drawn afresh, after the seed, from `drawSeed`), leaving
-     * the game in progress (online or not) or the attempt, if any. Also how a game against the
-     * computer is played again.
+     * `youPlay` chooses (a random one is drawn afresh, after the seed, from `drawSeed`), shown as
+     * `display` says (the game alone by default), leaving the game in progress (online or not) or
+     * the attempt, if any. Also how a game against the computer is played again.
      */
-    againstComputer(setup: Setup, youPlay: YouPlay): void {
+    againstComputer(setup: Setup, youPlay: YouPlay, display: Display = "game"): void {
       const seed = drawSeed();
-      attempt({ kind: "computer", seed, you: seatOf(youPlay, setup.players, drawSeed) });
+      const you = seatOf(youPlay, setup.players, drawSeed);
+      attempt({ kind: "computer", seed, you, display });
       restart(setup, []);
     },
 

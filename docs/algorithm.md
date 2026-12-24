@@ -18,7 +18,9 @@ The crate depends on the engine alone, plus `rand` and `rand_chacha` for its see
 is pure and deterministic, like the engine: no I/O, no clock of its own, no randomness that is not
 passed in. The bindings in `crates/wasm` depend on it: `computerMove` plays `Search` under a time
 budget, in a Web Worker of the web app, which is how one plays
-[against the computer](design/play-vs-computer.md) (see [In the browser](#in-the-browser)). The
+[against the computer](design/play-vs-computer.md) (see [In the browser](#in-the-browser)), and
+`analyse` ranks every move of a position under a node budget, in a second worker, for the
+[analysis mode](design/analysis-mode.md). The
 library builds for `wasm32-unknown-unknown`; only `SystemClock`, which needs the operating system's
 clock, is left out there.
 
@@ -31,10 +33,11 @@ Misère; see [end-rules.md](design/end-rules.md)) without knowing which one it i
 | Module                                           | Responsibility                                                              |
 | ------------------------------------------------ | --------------------------------------------------------------------------- |
 | [agent.rs](../crates/ai/src/agent.rs)            | `Agent` and its law; `Turn`; `SeededRng` and `seeded`                       |
-| [nonempty.rs](../crates/ai/src/nonempty.rs)      | `NonEmpty`: nonempty sequences, a stable sort, uniform choices              |
+| [nonempty.rs](../crates/ai/src/nonempty.rs)      | `NonEmpty`: nonempty sequences, `map` and `try_map`, a stable sort, uniform choices |
 | [evaluation.rs](../crates/ai/src/evaluation.rs)  | `Score`, `exact`, `score` (exact or estimated) and `evaluate` with its weights |
 | [random.rs](../crates/ai/src/random.rs), [greedy.rs](../crates/ai/src/greedy.rs) | the baselines `Random` and `Greedy`        |
 | [search.rs](../crates/ai/src/search.rs)          | `Search`: alpha-beta with iterative deepening; `Value`, `Analysis`, `alpha_beta` |
+| [search/ranking.rs](../crates/ai/src/search/ranking.rs) | `rank`: the value of every move of a position for any player; `Ranking`, `Ranked` |
 | [budget.rs](../crates/ai/src/budget.rs)          | `Budget` (nodes or time), `Clock`, `Unclocked`, `SystemClock`               |
 | [roster.rs](../crates/ai/src/roster.rs)          | every agent by name: `roster`, `by_name`, `SEARCH_NODES`                    |
 | [arena.rs](../crates/ai/src/arena.rs)            | `play` (one game), `Tournament`, `Matchup`, `Tally`                         |
@@ -203,6 +206,37 @@ it can only count nodes. `SystemClock` is the operating system's monotonic clock
 the workspace uses yet; it does not exist on `wasm32-unknown-unknown`, where the browser supplies
 its own clock, `BrowserClock` of the bindings (below).
 
+## Ranking the moves
+
+[search/ranking.rs](../crates/ai/src/search/ranking.rs), a child module of search.rs that uses its
+machinery, serves the [analysis mode](design/analysis-mode.md): `rank(turn, viewer, nodes, rng)`
+returns a `Ranking { moves, depth, certainty, nodes }`, every legal move of the turn once with its
+`Value` for `viewer`, who need not be the player to move.
+
+- **Values** are the search's, with `viewer` as the root player: positions where the viewer is to
+  move are max nodes, all others min nodes (the paranoid reduction), and plies are counted from
+  the position ranked, so a move that wins at once is `Won { ply: 1 }`.
+- **At depth `d`** each move's value is the depth-`(d − 1)` minimax value of the game after it,
+  computed exactly: every move is searched in the full window, where `Search` searches every move
+  after the first in `(best so far, +∞)`, which only bounds the moves it cannot choose. A ranking
+  therefore costs more nodes than a search to the same depth.
+- **The order** is best first for the player to move: the greatest value for the viewer if the
+  viewer is to move, the least otherwise; ties keep the root's search order (by leaf value, best
+  first for the player to move, then the keys drawn from the generator). So, for the player to
+  move, the first move of a ranking to depth `d` is the move `alpha_beta` chooses at depth `d`
+  with the same seed, with the root's value. For this, the root's search order (`root_children`)
+  takes the root player, which `Search` gives as the player to move; the generator is drawn as
+  before.
+- **Iterative deepening** as in `Search`: depth 1 values each move as a leaf and plays no nodes;
+  then depth 2, 3, …, each a full ranking, until the next does not fit in the budget (it is
+  discarded, and its nodes counted) or the ranking is final: exact (every line reached a decided
+  position) or every value decisive.
+
+Under a node budget a ranking is a function of the turn, the viewer, the seed and the budget. It
+need not agree with `Search` under the same budget: spending more nodes per depth, it may reach a
+shallower depth, and so another best move. The browser ranks with 20,000 nodes and the seed 0
+(below); at the start of a game that reaches depth 3 on 5 × 5 and depth 2 on 9 × 6.
+
 ## In the browser
 
 The web app plays the algorithm through `computerMove` in
@@ -234,6 +268,14 @@ own instance of the WebAssembly module, so that the search never blocks the page
   reported, and plays it through that engine, like any move. An answer that is not legal is shown
   as the computer's fault (`illegal`) rather than asked again: the same request, with the same
   seed, would get the same answer.
+- **The analysis:** the analysis mode calls `analyse` in
+  [crates/wasm/src/analysis.rs](../crates/wasm/src/analysis.rs), in a worker of its own beside the
+  computer's (a ranking cannot be interrupted once it runs, so sharing the computer's worker would
+  delay its move). It is sent the setup, the history, the viewer and a budget of nodes, 20,000
+  (`ANALYSIS_NODES` in [analyst.svelte.ts](../web/src/lib/analyst.svelte.ts)), and ranks with the
+  fixed seed 0 (`ANALYSIS_SEED`), so the scores shown are the same on every machine and at every
+  visit. It answers every move with its score for the viewer (a win or a loss in so many plies, or
+  the estimate), the board after it and who moves next. The page asks for one position at a time.
 
 ## The arena
 
@@ -335,6 +377,13 @@ come from [support.rs](../crates/ai/tests/properties/support.rs), which draws ev
   in a row, which a search assuming the next seat always moves gets wrong. Under Elimination, a
   3 × 2 position with three players where some moves let the next player put the mover out, which
   the search to depth 2 avoids under every seed tried.
+- [ranking.rs](../crates/ai/tests/properties/ranking.rs), on the same small setups and against the
+  same minimax: for any viewer, a ranking lists every legal move once, each with the depth-`(d − 1)`
+  minimax value of the game after it for the viewer, best first for the player to move, within its
+  budget, and the same for the same seed and budget; a final ranking has the same values one depth
+  deeper; for the player to move, its first move and value are alpha-beta's at the depth it
+  reached; a greater budget reaches no shallower depth. By hand: on the 2 × 3 position, the only
+  winning move comes first for either viewer, won or lost in one move.
 - [arena.rs](../crates/ai/tests/properties/arena.rs): under every end rule, a game is a function of
   its seed and replays through the engine to its recorded outcome, and fails exactly when the
   engine refuses its setup; a tournament leaves out exactly the boards and numbers of players the
@@ -349,7 +398,11 @@ The engine's own tests check `End::outcome` against the final board under every 
 `nix flake check`, runs all of them. The binding `computerMove` has its own property tests in
 `mod tests` of [computer.rs](../crates/wasm/src/computer.rs), on a clock that ticks a millisecond
 per reading: its move is legal and a function of the request, and a finished game, an illegal
-history and a rejected setup are reported. The crate is built for WebAssembly as a dependency of
+history and a rejected setup are reported. The binding `analyse` has its own in `mod tests` of
+[analysis.rs](../crates/wasm/src/analysis.rs): every legal move is ranked once, with the board the
+engine's preview gives for it, and a move that ends the game is scored as won or lost in one move
+for the viewer; a finished game, a viewer who is not a player and a rejected setup are reported.
+The crate is built for WebAssembly as a dependency of
 the bindings (`scripts/build-wasm`, and so the flake's web build); no test runs it there.
 
 ## Limits
@@ -370,3 +423,6 @@ the bindings (`scripts/build-wasm`, and so the flake's web build); no test runs 
   itself runs only in the browser, and has been checked there by hand, not by a test. How deep
   500 ms reaches in the browser has not been measured.
 - **One strength.** The browser offers one budget; choosing a strength is a later item.
+- **Shallow analysis.** The analysis's 20,000 nodes reach depth 2 or 3 on the boards of the start
+  screen, so its scores are estimates at a short horizon for most of a game, and the move it ranks
+  first need not be the move the computer, searching under its own time budget, plays.

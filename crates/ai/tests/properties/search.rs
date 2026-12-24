@@ -24,7 +24,7 @@ use crate::support::{choices, grids, position, random_game, setups, setups_of};
 
 /// Setups on grids of at most 3×3, with two or three players, under every end rule: small enough
 /// for plain minimax.
-fn small_setups() -> impl Strategy<Value = Setup<Grid>> {
+pub(crate) fn small_setups() -> impl Strategy<Value = Setup<Grid>> {
     setups_of(
         grids(3),
         (2u8..=3).prop_map(|count| Players::new(count).unwrap()),
@@ -50,7 +50,7 @@ fn is_out(game: &Game<Grid>, player: Player) -> bool {
 /// The paranoid minimax value of `game` for `root` searched to `depth`, `ply` moves from the
 /// root: straight from the definition, with no pruning. A position is a leaf when the game is
 /// over, when `root` is out, or at the horizon.
-fn minimax(game: &Game<Grid>, root: Player, depth: u32, ply: Ply) -> Value {
+pub(crate) fn minimax(game: &Game<Grid>, root: Player, depth: u32, ply: Ply) -> Value {
     let leaf = Value::of(score(game, root), ply);
     match Turn::of(game) {
         None => leaf,
@@ -271,7 +271,7 @@ proptest! {
 }
 
 /// The game reached by playing `moves`, as (row, column), on the 2×3 grid with two players.
-fn on_two_by_three(moves: &[(usize, usize)]) -> (Grid, Game<Grid>) {
+pub(crate) fn on_two_by_three(moves: &[(usize, usize)]) -> (Grid, Game<Grid>) {
     let grid = Grid::new(2, 3);
     let setup = most_chips(grid, 2);
     let moves = moves.iter().map(|&(r, c)| grid.cell(r, c).unwrap());

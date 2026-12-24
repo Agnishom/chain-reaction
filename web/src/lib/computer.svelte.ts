@@ -17,19 +17,30 @@ export const BUDGET_MS = 500;
 /** The least time the computer takes over a move, in milliseconds, so that it can be seen. */
 export const MINIMUM_MS = 300;
 
-/** What the page hears from the worker: one of its messages, or that it failed. */
-export type Heard = FromComputer | { readonly kind: "crashed"; readonly message: string };
+/** That a worker failed, outside any answer of its own. */
+export interface Crashed {
+  readonly kind: "crashed";
+  readonly message: string;
+}
 
-/** A channel to a worker: what the computer uses of it. */
-export interface Channel {
+/** What the page hears from the computer's worker: one of its messages, or that it failed. */
+export type Heard = FromComputer | Crashed;
+
+/** A channel to a worker that is sent messages of type `To`: what the page uses of it. */
+export interface Channel<To = ToComputer> {
   /** Sends the worker a request. */
-  send(message: ToComputer): void;
+  send(message: To): void;
   /** Stops the worker: nothing more is heard from it. */
   close(): void;
 }
 
-/** Starts a worker, whose messages and failures go to `hear`, and opens a channel to it. */
-export type Connect = (hear: (heard: Heard) => void) => Channel;
+/**
+ * Starts a worker, whose messages (of type `From`) and failures go to `hear`, and opens a channel
+ * to it. The computer's by default; the analysis mode's worker has its own messages.
+ */
+export type Connect<To = ToComputer, From = FromComputer> = (
+  hear: (heard: From | Crashed) => void,
+) => Channel<To>;
 
 /** Why the computer did not move. */
 export type ComputerFault =
@@ -276,12 +287,17 @@ export function createComputer(options: ComputerOptions) {
 /** The computer. */
 export type Computer = ReturnType<typeof createComputer>;
 
-/** Starts workers made by `create`, and hears their messages and failures. */
-export function workerConnect(create: () => Worker): Connect {
+/**
+ * Starts workers made by `create`, and hears their messages and failures: the computer's, or the
+ * analysis mode's, whose messages are of the types `To` and `From`.
+ */
+export function workerConnect<To = ToComputer, From = FromComputer>(
+  create: () => Worker,
+): Connect<To, From> {
   return (hear) => {
     const worker = create();
-    // The worker is built with the page, from computer-protocol.ts: its messages have its types.
-    worker.addEventListener("message", (event: MessageEvent<FromComputer>) => {
+    // The worker is built with the page, from its protocol module: its messages have its types.
+    worker.addEventListener("message", (event: MessageEvent<From>) => {
       hear(event.data);
     });
     worker.addEventListener("error", (event) => {

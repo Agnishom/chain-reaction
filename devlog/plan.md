@@ -8,7 +8,7 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 
 In the owner's order of priority, from `queue.toml`.
 
-1. [Analysis mode: play the computer with the game tree beside the board](#analysis-mode) (feature, open)
+1. [Analysis mode: play the computer with the game tree beside the board](#analysis-mode) (feature, active)
 2. [Which end rule is most natural?](#compare-end-rules) (question, open)
 
 ## Waiting for the owner
@@ -21,7 +21,7 @@ In the owner's order of priority, from `queue.toml`.
 ```mermaid
 flowchart LR
   algorithm_baselines["Random and greedy players, and a match runner"]:::done
-  analysis_mode["Analysis mode: play the computer with the game tree beside the board"]:::open
+  analysis_mode["Analysis mode: play the computer with the game tree beside the board"]:::active
   board_ui["Board view in the web UI"]:::done
   ci["Continuous integration?"]:::open
   cite_literature["Cite the literature in the theory"]:::open
@@ -126,11 +126,10 @@ flowchart LR
 
 ## Active
 
-None.
+- [Analysis mode: play the computer with the game tree beside the board](#analysis-mode) (feature)
 
 ## Ready to start
 
-- [Analysis mode: play the computer with the game tree beside the board](#analysis-mode) (feature)
 - [Continuous integration?](#ci) (question)
 - [Cite the literature in the theory](#cite-literature) (task)
 - [Which end rule is most natural?](#compare-end-rules) (question)
@@ -169,7 +168,7 @@ None.
 
 **Analysis mode: play the computer with the game tree beside the board**
 
-- feature · open · [note](items/analysis-mode.md)
+- feature · active · [note](items/analysis-mode.md)
 - Depends on: [Play against the algorithm](#play-vs-algorithm), [An endless reaction keeps going on screen](#endless-animation)
 - Log: [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
 

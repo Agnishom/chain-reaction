@@ -4,6 +4,7 @@
 
 import initWasm, {
   Game,
+  analyse,
   computerMove,
   NetGuest,
   NetHost,
@@ -15,6 +16,8 @@ import initWasm, {
   setupLimits,
 } from "./wasm/chain_reaction_wasm.js";
 import type {
+  AnalysisRequest,
+  AnalysisResult,
   ComputerRequest,
   ComputerResult,
   QrMatrix,
@@ -24,6 +27,9 @@ import { IDENTITIES } from "./players";
 import { type BoardOracle, parseSetup } from "./setup";
 
 export type {
+  AnalysisError,
+  AnalysisRequest,
+  AnalysisResult,
   Board,
   Bounds,
   CellView,
@@ -49,6 +55,7 @@ export type {
   Loss,
   MoveError,
   MoveReport,
+  Next,
   OpenError,
   Outcome,
   Peer,
@@ -56,9 +63,11 @@ export type {
   Player,
   PlayerView,
   ProposeError,
+  RankedMove,
   RecordError,
   Rejection,
   RestartResult,
+  Score,
   SeatChoice,
   SeatView,
   SeatsError,
@@ -166,4 +175,17 @@ export type ComputerMove = (request: ComputerRequest) => ComputerResult;
 export async function loadComputer(): Promise<ComputerMove> {
   await initWasm();
   return computerMove;
+}
+
+/** Every move of the position a request describes, ranked and scored for its viewer. */
+export type Analyse = (request: AnalysisRequest) => AnalysisResult;
+
+/**
+ * Loads an instance of the engine for the analysis mode, in the Web Worker that ranks the moves
+ * of positions (analysis.worker.ts), off the page's thread. The module is fetched from next to the
+ * bindings.
+ */
+export async function loadAnalysis(): Promise<Analyse> {
+  await initWasm();
+  return analyse;
 }

@@ -1,6 +1,8 @@
 import { mount } from "svelte";
 import App from "./App.svelte";
 import "./app.css";
+import type { FromAnalyst, ToAnalyst } from "./lib/analysis-protocol";
+import { createAnalyst } from "./lib/analyst.svelte";
 import { createComputer, drawGameSeed, workerConnect } from "./lib/computer.svelte";
 import { type Setup, loadEngine } from "./lib/engine";
 import {
@@ -37,6 +39,14 @@ const local = localSeat();
 const computer = createComputer({
   connect: workerConnect(
     () => new Worker(new URL("./lib/computer.worker.ts", import.meta.url), { type: "module" }),
+  ),
+});
+// The analysis mode ranks positions in a Web Worker of its own, beside the computer's, so that
+// an analysis never delays the computer's move; started at the first position analysed, and
+// stopped when the mode is left.
+const analyst = createAnalyst({
+  connect: workerConnect<ToAnalyst, FromAnalyst>(
+    () => new Worker(new URL("./lib/analysis.worker.ts", import.meta.url), { type: "module" }),
   ),
 });
 const play = createPlay({
@@ -85,6 +95,7 @@ mount(App, {
     boards,
     play,
     computer,
+    analyst,
     previewer,
     youPlay: parseYouPlay(keptYouPlayText(storage)),
     keep: (setup: Setup, youPlay: YouPlay, previews: boolean) => {

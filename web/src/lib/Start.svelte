@@ -1,10 +1,9 @@
 <!--
   The start screen, where the mode is chosen: the setup of the game (the board, previewed as it
   will be played, its size, the players and, under Advanced, the end rule and whether reactions
-  are previewed), at the defaults or as
-  last chosen in this browser, and one button per way to play: here, against the computer, or
-  online. While a game is being opened online, it stays here, and so does why it could not be
-  opened.
+  are previewed), at the defaults or as last chosen in this browser, and one button per way to
+  play: here, against the computer (with the analysis panel, or not), or online. While a game is
+  being opened online, it stays here, and so does why it could not be opened.
 -->
 <script lang="ts">
   import type { Board, EndRule, Setup, SetupLimits } from "./engine";
@@ -38,6 +37,7 @@
     onsetup,
     onplayhere,
     oncomputer,
+    onanalysis,
     onhost,
   }: {
     setup: Setup;
@@ -58,6 +58,8 @@
     onplayhere: () => void;
     /** Starts a game of the setup shown against the computer. */
     oncomputer: () => void;
+    /** Starts a game of the setup shown against the computer, with the analysis panel. */
+    onanalysis: () => void;
     /** Opens a game of the setup shown, for guests to join. */
     onhost: () => void;
   } = $props();
@@ -312,7 +314,10 @@
       <Icon name="here" />
       Play here
     </button>
-    <label class="seat" title="The seat you take against the computer, or when hosting online">
+    <label
+      class="seat"
+      title="The seat you take against the computer (with or without analysis), or when hosting online"
+    >
       <span>You play</span>
       <select
         value={String(seat)}
@@ -329,6 +334,10 @@
     <button type="button" class="choice" onclick={oncomputer}>
       <Icon name="computer" />
       Against the computer
+    </button>
+    <button type="button" class="choice" onclick={onanalysis}>
+      <Icon name="tree" />
+      Analyse against the computer
     </button>
     <!-- Not disabled while the game is being opened, which would drop the focus it holds. -->
     <button
@@ -655,8 +664,8 @@
     width: 100%;
   }
 
-  /* The seat taken against the computer and online, above the two ways to play that use it: set
-     apart from Play here, so that it reads as theirs. */
+  /* The seat taken against the computer and online, above the three ways to play that use it:
+     set apart from Play here, so that it reads as theirs. */
   .seat {
     margin-top: 14px;
     display: flex;

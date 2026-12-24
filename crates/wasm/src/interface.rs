@@ -16,9 +16,10 @@
 //! The conversions from the engine's types are total and list every variant, so that a new
 //! variant in the engine fails to compile here until the interface says what it becomes.
 //!
-//! The types of online play are in [`online`], and those of playing against the computer in
-//! [`computer`].
+//! The types of online play are in [`online`], those of playing against the computer in
+//! [`computer`], and those of the analysis of a position in [`analysis`].
 
+pub mod analysis;
 pub mod computer;
 pub mod online;
 
@@ -71,7 +72,7 @@ impl From<Vertex> for grid::Vertex {
 }
 
 /// A player, numbered from 0 in turn order.
-#[derive(Tsify, Serialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Tsify, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Player(pub u32);
 
 impl From<player::Player> for Player {

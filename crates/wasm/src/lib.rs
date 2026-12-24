@@ -13,6 +13,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod analysis;
 pub mod computer;
 pub mod interface;
 pub mod online;
@@ -140,7 +141,8 @@ struct Place {
 }
 
 /// The cells of a board and its players: how the engine's boards and waves read in the
-/// interface's terms. A [`Game`] and each [`Reaction`] hold one.
+/// interface's terms. A [`Game`] and each [`Reaction`] hold one; [`analysis`] makes one for each
+/// position it ranks.
 #[derive(Clone)]
 struct Cells {
     /// The cells in row-major order: the position of a cell in this list is its [`Vertex`].
@@ -149,6 +151,26 @@ struct Cells {
 }
 
 impl Cells {
+    /// The cells and players of a game of `rules`.
+    fn of(rules: &grid::Rules) -> Self {
+        let graph = rules.engine().graph();
+        Self {
+            places: rules
+                .cells()
+                .iter()
+                .zip(0..)
+                .map(|(&cell, index)| Place {
+                    cell,
+                    vertex: Vertex(index),
+                    row: number(cell.row()),
+                    col: number(cell.col()),
+                    threshold: number(graph.degree(cell)),
+                })
+                .collect(),
+            players: rules.engine().players(),
+        }
+    }
+
     /// The cell of a vertex, if there is one.
     fn cell(&self, vertex: Vertex) -> Option<Cell> {
         usize::try_from(vertex.0)
@@ -213,26 +235,10 @@ impl Game {
     /// Parses a setup and starts a game with it.
     fn start(setup: Setup) -> Result<Self, SetupError> {
         let rules = grid::Rules::new(setup.clone().into())?;
-        let graph = rules.engine().graph();
-        let places = rules
-            .cells()
-            .iter()
-            .zip(0..)
-            .map(|(&cell, index)| Place {
-                cell,
-                vertex: Vertex(index),
-                row: number(cell.row()),
-                col: number(cell.col()),
-                threshold: number(graph.degree(cell)),
-            })
-            .collect();
         Ok(Self {
             setup,
-            tiling: graph.graph().tiling().into(),
-            cells: Cells {
-                places,
-                players: rules.engine().players(),
-            },
+            tiling: rules.engine().graph().graph().tiling().into(),
+            cells: Cells::of(&rules),
             engine: rules.start(),
         })
     }

@@ -8,6 +8,8 @@ mod agents;
 #[cfg(test)]
 mod arena;
 #[cfg(test)]
+mod ranking;
+#[cfg(test)]
 mod search;
 #[cfg(test)]
 mod support;

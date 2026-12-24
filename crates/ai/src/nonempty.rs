@@ -49,6 +49,22 @@ impl<T> NonEmpty<T> {
         }
     }
 
+    /// The elements, each mapped by `f`, in order; or the first error `f` returns, after which
+    /// `f` is not called again.
+    ///
+    /// # Errors
+    ///
+    /// The first error of `f`.
+    pub fn try_map<'a, U, E>(
+        &'a self,
+        mut f: impl FnMut(&'a T) -> Result<U, E>,
+    ) -> Result<NonEmpty<U>, E> {
+        Ok(NonEmpty {
+            first: f(&self.first)?,
+            rest: self.rest.iter().map(f).collect::<Result<_, _>>()?,
+        })
+    }
+
     /// The elements sorted by `compare`; the sort is stable, so equal elements keep their order.
     #[must_use]
     pub fn sorted_by(self, mut compare: impl FnMut(&T, &T) -> Ordering) -> Self {

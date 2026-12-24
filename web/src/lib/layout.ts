@@ -110,6 +110,27 @@ export function outline(position: Position, tiling: TilingKind, scale: number): 
   return `M${points.join("L")}Z`;
 }
 
+/**
+ * Where the cell at `position` sits on the tracks of a board drawn as a CSS grid (BoardView, and
+ * the analysis panel's pictures): squares take one track each way; hexagons take two column tracks
+ * of half a cell and four row tracks of a quarter, so that a row overlaps the next by a quarter
+ * and odd rows are shifted right by half a cell.
+ */
+export function gridArea(
+  { row, col }: Position,
+  tiling: TilingKind,
+): { readonly row: string; readonly col: string } {
+  switch (tiling) {
+    case "square":
+      return { row: String(row + 1), col: String(col + 1) };
+    case "hexagonal":
+      return {
+        row: `${String(3 * row + 1)} / span 4`,
+        col: `${String(2 * col + 1 + (row % 2))} / span 2`,
+      };
+  }
+}
+
 /** A rectangle on the page: its top-left corner and its size, in pixels. */
 export interface Box {
   readonly left: number;

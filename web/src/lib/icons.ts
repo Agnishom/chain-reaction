@@ -26,7 +26,10 @@ export type IconName =
   | "out"
   | "shuffle"
   | "info"
-  | "explode";
+  | "explode"
+  | "tree"
+  | "zoom"
+  | "chevron";
 
 /** The outline of an icon, as an SVG path in a 24 × 24 box. */
 export function iconPath(name: IconName): string {
@@ -81,5 +84,11 @@ export function iconPath(name: IconName): string {
       return "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 11v6M12 7.5v.5";
     case "explode":
       return "M12 2l1.9 5.4 5.2-2.5-2.5 5.2L22 12l-5.4 1.9 2.5 5.2-5.2-2.5L12 22l-1.9-5.4-5.2 2.5 2.5-5.2L2 12l5.4-1.9-2.5-5.2 5.2 2.5z";
+    case "tree":
+      return "M9.5 3h5v4h-5zM12 7v4M5.5 11h13M5.5 11v3M18.5 11v3M3 14h5v4H3zM16 14h5v4h-5zM12 11v6M10 17h4v4h-4z";
+    case "zoom":
+      return "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13M15.5 15.5L20 20M10.5 8v5M8 10.5h5";
+    case "chevron":
+      return "M9 6l6 6-6 6";
   }
 }
