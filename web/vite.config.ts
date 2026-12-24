@@ -3,6 +3,9 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [svelte()],
+  // Relative asset URLs, so the built site works at a subpath (a GitHub Pages project site,
+  // https://<user>.github.io/chain-reaction/) as well as at a domain root.
+  base: "./",
   // The tests import the engine's module inline (`?inline`, layout.test.ts); the build fetches it
   // by URL, as an asset either way.
   assetsInclude: ["**/*.wasm"],

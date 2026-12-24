@@ -291,9 +291,10 @@
             # Every [ref:…] points at an existing [tag:…]; see https://github.com/stepchowfun/tagref
             tagref = checkRepo "tagref" [ pkgs.tagref ] "tagref check";
 
-            # Local links and anchors in Markdown files resolve. Offline: no network access.
+            # Local links and anchors in Markdown files resolve. Offline: no network access. old/ is
+            # the archived Python game, kept as it was.
             markdown-links = checkRepo "markdown-links" [ pkgs.lychee ] ''
-              lychee --offline --no-progress --include-fragments --root-dir "$PWD" './**/*.md'
+              lychee --offline --no-progress --include-fragments --root-dir "$PWD" --exclude-path old './**/*.md'
             '';
 
             devlog-index = checkRepo "devlog-index" [ devlog-index ] "devlog-index --check devlog";

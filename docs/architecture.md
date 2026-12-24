@@ -1057,7 +1057,9 @@ previewer.test.ts import the module) until `npm run wasm` or `npm run dev` has r
 **The flake.** [flake.nix](../flake.nix) is defined for `aarch64-darwin` and `x86_64-linux`.
 
 - Packages: `engine-wasm` (runs build-wasm), `web` (the default: copies `engine-wasm` into
-  `src/lib/wasm` and runs `vite build`), `devlog-index`, and `lean-packages`, a fixed-output
+  `src/lib/wasm` and runs `vite build`; its asset URLs are relative, `base: "./"` in
+  vite.config.ts, so the site can be served from any path, such as a GitHub Pages project site
+  from the `gh-pages` branch), `devlog-index`, and `lean-packages`, a fixed-output
   derivation of Mathlib and its dependencies, whose `outputHash` must be updated when
   `theory/lake-manifest.json` or the toolchain changes. Apps: `default` (`nix run` serves the web
   build on 127.0.0.1:8080) and `devlog-index`.
