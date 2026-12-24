@@ -52,3 +52,23 @@ What the build decided within the calls above ([entry](../../devlog/entries/2026
   trying again works once a page that was offline is back. The page does not reload by itself:
   a file missing from the deploy itself would make it reload forever, and a player choosing a
   game should not lose the page under them.
+
+## A progress bar for the network's module (2026-12-24)
+
+- **The owner:** show a loading bar while *Host online* (or a join link) downloads the network's
+  module, the large part of the download (about 4.8 MB raw, ~1.6 MB as GitHub Pages sends it).
+- **The lead's calls:**
+  - The page fetches the network's `.wasm` itself, counting bytes as they arrive, and hands the
+    bytes to the module's init (`initNet({ module_or_path })`).
+  - The total comes from the build, not from `Content-Length`: a compressed response's header
+    gives the compressed size while the stream yields uncompressed bytes. The build records the
+    file's raw size where the page can read it; a mismatch (or no total) falls back to an
+    indeterminate bar, never a wrong percentage.
+  - A slim bar under "Opening the game…" or "Joining…", with its value for screen readers
+    (`role="progressbar"`) and a "slow connection" note if no bytes arrive for a while. A module
+    already loaded or cached shows no bar, so nothing flashes.
+  - A head start: the download begins when the pointer rests on, or focus reaches, *Host online*
+    (owner said "queue it" without choosing; easy to drop). A hot-seat visit that never goes near
+    the button still downloads nothing.
+  - A failed or aborted download stays the existing `notLoaded` failure, and the next attempt
+    starts over.

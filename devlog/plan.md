@@ -9,11 +9,12 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 In the owner's order of priority, from `queue.toml`.
 
 1. [Analyse a finished game](#game-review) (feature, active)
-2. [Installable and offline: manifest, icons, service worker](#pwa-shell) (feature, open)
-3. [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
-4. [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature, waiting for [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials))
-5. [Online play on phones: surviving the background](#online-mobile) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
-6. [Which end rule is most natural?](#compare-end-rules) (question, open)
+2. [A progress bar while the network's module downloads](#net-load-progress) (feature, open)
+3. [Installable and offline: manifest, icons, service worker](#pwa-shell) (feature, open)
+4. [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
+5. [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature, waiting for [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials))
+6. [Online play on phones: surviving the background](#online-mobile) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
+7. [Which end rule is most natural?](#compare-end-rules) (question, open)
 
 ## Waiting for the owner
 
@@ -54,6 +55,7 @@ flowchart LR
   lean_rules["Define the rules in Lean"]:::done
   literature_survey["What theory is known about the game?"]:::done
   mathlib["Package Mathlib for the Nix build"]:::done
+  net_load_progress["A progress bar while the network's module downloads"]:::open
   network_protocol["Design the network protocol"]:::done
   online_host_resume["Resume a hosted game after a reload"]:::open
   online_mobile["Online play on phones: surviving the background"]:::open
@@ -105,6 +107,7 @@ flowchart LR
   lean_rules --> lean_end_rules
   mathlib --> lean_graphs
   lean_graphs --> lean_rules
+  wasm_split --> net_load_progress
   engine_rules --> network_protocol
   play_online --> online_host_resume
   pwa_shell --> online_mobile
@@ -158,6 +161,7 @@ flowchart LR
 - [How many firings before a stabilization ends?](#firing-bound) (question)
 - [Does hot-seat play look and feel right?](#hotseat-review) (question)
 - [The end rules in Lean](#lean-end-rules) (task)
+- [A progress bar while the network's module downloads](#net-load-progress) (feature)
 - [Resume a hosted game after a reload](#online-host-resume) (task)
 - [Does online play look and feel right?](#online-review) (question)
 - [Let the host free a seat](#online-seat-control) (question)
@@ -421,6 +425,14 @@ flowchart LR
 - Needed by: [Base the theory's graphs on Mathlib](#lean-graphs)
 - Log: [The plan as a dependency graph](entries/2026-12-23-plan-graph.md), [Mathlib, and the standard terminology](entries/2026-12-23-mathlib-and-terminology.md)
 
+### net-load-progress
+
+**A progress bar while the network's module downloads**
+
+- feature · open · [note](items/net-load-progress.md)
+- Depends on: [Split the WebAssembly: load networking only for online play](#wasm-split)
+- Log: [Decided: a progress bar while online play downloads](entries/2026-12-24-net-load-progress.md)
+
 ### network-protocol
 
 **Design the network protocol**
@@ -657,7 +669,7 @@ flowchart LR
 
 - task · done · [note](items/wasm-split.md)
 - Depends on: [Analysis mode: play the computer with the game tree beside the board](#analysis-mode)
-- Needed by: [Installable and offline: manifest, icons, service worker](#pwa-shell)
+- Needed by: [A progress bar while the network's module downloads](#net-load-progress), [Installable and offline: manifest, icons, service worker](#pwa-shell)
 - Log: [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md), [The WebAssembly split in two: online play loaded on demand](entries/2026-12-24-wasm-split-built.md)
 
 ### winner-complexity
