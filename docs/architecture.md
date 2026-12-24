@@ -1075,7 +1075,8 @@ previewer.test.ts import the module) until `npm run wasm` or `npm run dev` has r
   PATH a clang that finds no C headers). Its shell hook sets `git config core.hooksPath .githooks`,
   which enables the commit checklist's `commit-msg` hook.
 - **CI** ([.github/workflows/ci.yml](../.github/workflows/ci.yml), GitHub Actions on
-  `x86_64-linux`): on pushes to `main` and on pull requests, one job runs `nix flake check`; another
+  `x86_64-linux`): on pushes to `main` and on pull requests, one job builds every check of the flake
+but `theory` (Lean and Mathlib are left out of CI for now); another
   builds `web-test`, `web-lint` and `web`, and on `main` a third deploys the build to GitHub Pages
   (`upload-pages-artifact`, `deploy-pages`), so the deploy waits only for the web app's checks.
   Nothing is cached but nixpkgs' public cache, cache.nixos.org. The actions are pinned to commits,

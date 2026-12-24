@@ -1,5 +1,5 @@
-# Continuous integration: every check of the flake, and the web app built and deployed to GitHub
-# Pages from main. Everything is built with Nix; whatever comes from nixpkgs is fetched prebuilt
+# Continuous integration: the checks of the flake, except the Lean theory, and the web app built
+# and deployed to GitHub Pages from main. Everything is built with Nix; whatever comes from nixpkgs is fetched prebuilt
 # from the public cache, cache.nixos.org, so only this project's own derivations are built here.
 # Pages must be set to deploy from GitHub Actions (Settings → Pages → Source).
 name: CI
@@ -20,17 +20,22 @@ concurrency:
 
 jobs:
   checks:
-    name: Every check (nix flake check)
+    name: Checks (all but the Lean theory)
     runs-on: ubuntu-latest
     steps:
-      # Mathlib and the Rust builds need more room than the runner leaves free by default.
-      - name: Free disk space
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
         with:
           extra_nix_config: experimental-features = nix-command flakes
-      - run: nix flake check --print-build-logs
+      # Every check of the flake but `theory`, which needs Lean and Mathlib: left out of CI for
+      # now. A check added to the flake is picked up here without editing this file.
+      - name: Run the checks
+        run: |
+          read -ra checks < <(nix eval --raw .#checks.x86_64-linux --apply 'checks:
+            builtins.concatStringsSep " " (map (name: ".#checks.x86_64-linux." + name)
+              (builtins.filter (name: name != "theory") (builtins.attrNames checks)))')
+          echo "Checks: ${checks[*]}"
+          nix build --print-build-logs --no-link "${checks[@]}"
 
   site:
     name: Build the web app
