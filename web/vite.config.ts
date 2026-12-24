@@ -6,8 +6,10 @@ export default defineConfig({
   // Relative asset URLs, so the built site works at a subpath (a GitHub Pages project site,
   // https://<user>.github.io/chain-reaction/) as well as at a domain root.
   base: "./",
-  // The tests import the engine's module inline (`?inline`, layout.test.ts); the build fetches it
-  // by URL, as an asset either way.
+  // The tests import the WebAssembly modules inline (`?inline`, layout.test.ts, qr.test.ts); the
+  // build fetches them by URL, as assets either way. The module of online play, and its bindings,
+  // are imported dynamically (network.ts), so they are a chunk of their own, fetched only to play
+  // online (docs/design/wasm-split.md).
   assetsInclude: ["**/*.wasm"],
   // Top-level await is used to initialise the engine's WebAssembly module.
   build: { target: "es2022" },

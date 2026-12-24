@@ -4,16 +4,8 @@ import { arbitrarySize, gameView, setupOf } from "./arbitraries.test-support";
 import { createMatch } from "./match.svelte";
 import { type YouPlay, offered, seatOf, youPlayChoices } from "./you-play";
 import { type Connect, type Heard, createComputer } from "./computer.svelte";
-import type {
-  GameHandle,
-  GameView,
-  Lobby,
-  MoveReport,
-  Player,
-  Setup,
-  Snapshot,
-  Vertex,
-} from "./engine";
+import type { GameHandle, GameView, MoveReport, Player, Setup, Snapshot, Vertex } from "./engine";
+import type { Lobby, QrMatrix } from "./net";
 import { joinFragment } from "./link";
 import { type MoveRequest, type MoveSource, localSeat } from "./moves.svelte";
 import type { Hosted, Joined, Network } from "./network";
@@ -71,6 +63,11 @@ function guestSession(state: Promise<SessionEvent>) {
   return scriptedSession([{ kind: "connection", connection: { kind: "connected" } }, state]);
 }
 
+/** A fake QR code of `text`, which tells which text it is of by its width. */
+function fakeQr(text: string): QrMatrix {
+  return { width: text.length, modules: [] };
+}
+
 /** How the network answers a call: with a session, with the bindings' refusal, or by failing. */
 type Outcome = "ok" | "refused" | "fault";
 
@@ -102,7 +99,12 @@ function controlledNetwork() {
           case "ok": {
             const scripted = scriptedSession([]);
             sessions.push(scripted);
-            return Promise.resolve({ kind: "opened", session: scripted.session, ticket: "abc" });
+            return Promise.resolve({
+              kind: "opened",
+              session: scripted.session,
+              ticket: "abc",
+              qr: fakeQr,
+            });
           }
           case "refused":
             return Promise.resolve({ kind: "failed", error: { kind: "offline" } });
@@ -703,7 +705,8 @@ describe("play", () => {
     const opening = play.host(SETUP, 0);
     net.answer(0);
     await opening;
-    expect(play.mode).toMatchObject({ kind: "hosting", link: "https://example.org/#join=abc" });
+    const link = "https://example.org/#join=abc";
+    expect(play.mode).toMatchObject({ kind: "hosting", link, qr: fakeQr(link) });
     expect(play.fragment).toBe("");
     expect(restarts).toEqual([[SETUP, []]]);
   });
@@ -828,7 +831,7 @@ describe("play", () => {
       close: () => Promise.reject(new Error("could not close")),
     };
     const network: Network = {
-      host: () => Promise.resolve({ kind: "opened", session: failing, ticket: "abc" }),
+      host: () => Promise.resolve({ kind: "opened", session: failing, ticket: "abc", qr: fakeQr }),
       join: () => Promise.resolve({ kind: "failed", error: { kind: "badTicket" } }),
     };
     const { play } = playOver(network);

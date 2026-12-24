@@ -2,13 +2,14 @@
 
 import { render } from "svelte/server";
 import { describe, expect, it } from "vitest";
-import { loadEngine, qrMatrix } from "./engine";
 import Invite from "./Invite.svelte";
+import { loadNet } from "./net";
 import { QUIET_ZONE, drawQr } from "./qr";
-// The module, inlined as a `data:` URL, since the tests run outside a browser. [ref:wasm-output]
-import wasm from "./wasm/chain_reaction_wasm_bg.wasm?inline";
+// The module of online play, which computes the code, inlined as a `data:` URL, since the tests
+// run outside a browser. [ref:wasm-output]
+import wasm from "./wasm/chain_reaction_wasm_net_bg.wasm?inline";
 
-await loadEngine("", wasm);
+const { qrMatrix } = await loadNet(wasm);
 
 const LINK = "https://example.org/#join=abc";
 const SEATS = [{ kind: "here" }, { kind: "open" }] as const;
@@ -37,7 +38,7 @@ describe("drawQr", () => {
 
 describe("the invitation's QR code", () => {
   const html = (qrShown: boolean): string =>
-    render(Invite, { props: { link: LINK, seats: SEATS, qrShown } }).body;
+    render(Invite, { props: { link: LINK, qr: qrMatrix(LINK), seats: SEATS, qrShown } }).body;
 
   it("is hidden until its button is pressed", () => {
     const body = html(false);

@@ -25,3 +25,30 @@ mostly iroh and its TLS and relay code, which hot-seat and computer games never 
   - **Strip the debug names** (2026-12-24): the release WebAssembly carried a 1.7 MB "name"
     section that only debuggers use (6.45 → 4.74 MB raw, 1.25 → 1.13 MB brotli, measured). Both
     modules are built without it.
+
+## As built (2026-12-24)
+
+What the build decided within the calls above ([entry](../../devlog/entries/2026-12-24-wasm-split-built.md)):
+
+- **A third crate, without bindings.** The types the two modules share (setups, boards, views,
+  moves and their errors) are in `crates/wasm-interface`, which both compile in; the computer's
+  and the analysis's types stay in `crates/wasm`, online play's go to `crates/wasm-net`. Either
+  module depending on the other's crate would have linked its exported bindings, and so its code,
+  into both. The shared types are declared in both `.d.ts` files, which TypeScript, being
+  structural, takes as one.
+- **The QR code goes with the network.** Only a host shows it, and the `qrcode` crate was 6% of
+  the small module (32 KB raw, 15 KB gzip). The code is computed once when the game is opened, and
+  the hosting mode carries it.
+- **A join link fetches the network's module at once,** alongside the engine's, rather than after
+  it: the guest's page needs both before it can show the game.
+- **Built one by one.** `scripts/build-wasm` runs cargo once per module, so that the features
+  the network's dependencies turn on in shared crates do not reach the small module.
+- **The budget is on the raw size** of the engine's `.wasm`, 640,000 bytes against 508,030
+  measured (26% headroom, for the analysis work queued next), checked by the flake's
+  `wasm-budget`.
+- **A failed load asks for a reload.** The network's files are named by their hash, and a deploy
+  replaces the whole site, so a tab loaded before a deploy that changed them cannot fetch them.
+  The failure (`notLoaded`) says to check the connection or reload the page; it is not kept, so
+  trying again works once a page that was offline is back. The page does not reload by itself:
+  a file missing from the deploy itself would make it reload forever, and a player choosing a
+  game should not lose the page under them.

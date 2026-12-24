@@ -125,7 +125,8 @@
               // removeAttrs attrs [ "extraInputs" ]
             );
 
-          # The engine for the browser: WebAssembly plus generated TypeScript bindings.
+          # The browser's two WebAssembly modules, the engine's and online play's, with their
+          # generated TypeScript bindings.
           engine-wasm = cargoDerivation "chain-reaction-engine-wasm" {
             extraInputs = [
               pkgs.lld
@@ -323,6 +324,20 @@
                   exit 1
                 fi
               done
+            '';
+
+            # The engine's WebAssembly module, which every visit loads, stays within its budget, so
+            # that the split from online play's module cannot quietly erode
+            # (docs/design/wasm-split.md). It measured 508,030 bytes on 2026-12-24; raise the budget
+            # only on purpose.
+            wasm-budget = pkgs.runCommand "wasm-budget" { } ''
+              budget=640000
+              size=$(wc -c <${engine-wasm}/chain_reaction_wasm_bg.wasm)
+              if [ "$size" -gt "$budget" ]; then
+                echo "the engine's module is $size bytes, over its budget of $budget" >&2
+                exit 1
+              fi
+              touch $out
             '';
 
             # Generated files are build outputs, never committed. [ref:wasm-output]

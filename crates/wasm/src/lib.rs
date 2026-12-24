@@ -1,12 +1,14 @@
-//! WebAssembly bindings of the Chain Reaction engine and of online play, on a board of rows and
-//! columns: classic, with holes, or hexagonal.
+//! WebAssembly bindings of the Chain Reaction engine, the computer and the analysis, on a board of
+//! rows and columns: classic, with holes, or hexagonal. This is the module the page loads at
+//! start; online play is in a second module, `chain-reaction-wasm-net`, which the page loads only
+//! when it plays online (see `docs/design/wasm-split.md`).
 //!
-//! This crate only translates between JavaScript and the engine or the network; it holds no game
-//! logic. A [`Game`] handle holds the engine's game, which the UI plays every move on, whatever
-//! its source, and gives a [`Reaction`], a cursor on the waves that go on after a move that never
-//! ends; [`online`] wraps the sessions of online play. Everything they take and return is
-//! plain data, of the types in [`interface`], whose TypeScript declarations are generated. Untrusted input (a setup,
-//! a vertex) is parsed into the engine's types here, once (a setup by
+//! This crate only translates between JavaScript and the engine; it holds no game logic. A
+//! [`Game`] handle holds the engine's game, which the UI plays every move on, whatever its source,
+//! and gives a [`Reaction`], a cursor on the waves that go on after a move that never ends;
+//! [`computer`] and [`analysis`] search positions. Everything they take and return is plain data,
+//! of the types in [`interface`], whose TypeScript declarations are generated. Untrusted input (a
+//! setup, a vertex) is parsed into the engine's types here, once (a setup by
 //! [`chain_reaction_protocol::grid::Rules`], as for a game over the network); a semantic error (a
 //! setup out of the limits, an illegal move) comes back as a value of a union, never as an
 //! exception.
@@ -16,8 +18,6 @@
 pub mod analysis;
 pub mod computer;
 pub mod interface;
-pub mod online;
-pub mod qr;
 
 use std::collections::BTreeSet;
 
@@ -46,8 +46,7 @@ pub const DEFAULT_SETUP: Setup = Setup {
     end_rule: EndRule::Elimination,
 };
 
-/// The setups the game offers: those of [`grid::LIMITS`].
-pub const SETUP_LIMITS: SetupLimits = SetupLimits::of(grid::LIMITS);
+pub use interface::SETUP_LIMITS;
 
 /// The setup a new page starts with.
 ///
@@ -508,6 +507,8 @@ mod tests {
 
     use proptest::prelude::*;
     use proptest::sample::Index;
+
+    pub(crate) use chain_reaction_wasm_interface::arbitrary::any_setups;
 
     use super::{DEFAULT_SETUP, Game, Reaction, SETUP_LIMITS, horizon_limits, random_board};
     use crate::interface::{
@@ -1026,53 +1027,6 @@ mod tests {
                 "{setup:?}"
             );
         }
-    }
-
-    /// Every end rule, with horizons from 0 to past the longest game on the largest board.
-    fn end_rules() -> impl Strategy<Value = EndRule> {
-        prop_oneof![
-            Just(EndRule::Elimination),
-            Just(EndRule::MostChips),
-            Just(EndRule::OneOwner),
-            Just(EndRule::Misere),
-            prop_oneof![0u32..=24, 0u32..=700].prop_map(|moves| EndRule::FixedHorizon { moves }),
-        ]
-    }
-
-    /// Any setup, within the limits or not: any board (classic, hexagonal, a random board, or
-    /// holes anywhere, in order or not), any number of players, and any end rule and horizon.
-    pub(crate) fn any_setups() -> impl Strategy<Value = Setup> {
-        let holes = (proptest::collection::vec(0u32..64, 0..8), any::<bool>()).prop_map(
-            |(mut cells, sorted)| {
-                if sorted {
-                    cells.sort_unstable();
-                }
-                Board::Holes {
-                    cells: cells.into_iter().map(Hole).collect(),
-                }
-            },
-        );
-        let size = (0u32..16, 0u32..16);
-        (size, prop_oneof![0u32..9, 2u32..=4], end_rules()).prop_flat_map(
-            move |((rows, cols), players, end_rule)| {
-                let board = prop_oneof![
-                    Just(Board::Classic),
-                    Just(Board::Hexagon),
-                    any::<u32>().prop_map(move |seed| match random_board(rows, cols, seed) {
-                        BoardResult::Board { board } => board,
-                        BoardResult::Rejected { .. } => Board::Classic,
-                    }),
-                    holes.clone(),
-                ];
-                board.prop_map(move |board| Setup {
-                    rows,
-                    cols,
-                    players,
-                    board,
-                    end_rule,
-                })
-            },
-        )
     }
 
     /// Why the rules reject `setup`, as far as the interface's error says: each error holds only

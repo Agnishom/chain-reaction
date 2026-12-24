@@ -4,9 +4,14 @@
 // fresh key, so that each game has its own endpoint id and link: a guest still reconnecting to a
 // game that is gone (its host reloaded, or left) cannot take a seat in the host's next game.
 // Keys never leave the page, and are never shown or logged.
+//
+// The bindings are in the module of online play (net.ts), which is imported here, dynamically,
+// the first time a game is hosted or joined, so that a page that never plays online never fetches
+// it (docs/design/wasm-split.md). Meanwhile the page shows that it is opening or joining the game.
 
-import { type Lobby, NetGuest, NetHost, PeerKey, type Vertex } from "./engine";
+import type { Vertex } from "./engine";
 import { type KeyCodec, keptKey } from "./kept-key";
+import type { Lobby, Net, NetGuest, NetHost, PeerKey, QrMatrix } from "./net";
 import { type Session, type SessionEvent, guestEvent, hostEvent } from "./online.svelte";
 import type { JoinFailure, OpenFailure } from "./play.svelte";
 
@@ -14,16 +19,41 @@ import type { JoinFailure, OpenFailure } from "./play.svelte";
 const KEY_ITEM = "chain-reaction/peer-key";
 
 /** The bindings' keys. */
-const PEER_KEYS: KeyCodec<PeerKey> = {
-  generate: () => PeerKey.generate(),
-  fromText: (text) => PeerKey.fromText(text),
-  toText: (key) => key.toText(),
-};
+function peerKeys({ PeerKey }: Net): KeyCodec<PeerKey> {
+  return {
+    generate: () => PeerKey.generate(),
+    fromText: (text) => PeerKey.fromText(text),
+    toText: (key) => key.toText(),
+  };
+}
 
 /** This tab's key as a guest: the one it keeps, or a fresh one, which it then keeps. */
-function tabKey(): PeerKey {
-  return keptKey(() => window.sessionStorage, KEY_ITEM, PEER_KEYS);
+function tabKey(net: Net): PeerKey {
+  return keptKey(() => window.sessionStorage, KEY_ITEM, peerKeys(net));
 }
+
+/**
+ * `load`, called the first time it is needed, and its value kept. A failure is not kept, so that
+ * the next call tries again.
+ */
+export function loadOnce<T>(load: () => Promise<T>): () => Promise<T> {
+  let loading: Promise<T> | undefined;
+  return () => {
+    loading ??= load().catch((error: unknown) => {
+      loading = undefined;
+      throw error;
+    });
+    return loading;
+  };
+}
+
+/**
+ * The module of online play, loaded the first time it is needed. A failure to load is not kept:
+ * if the page was offline, the next game opened or joined tries again. Its files are named by
+ * their hash, so after the site is deployed again a page loaded before can no longer fetch them
+ * (if they changed), and only a reload helps; the failure says so (`notLoaded`).
+ */
+const loadNet = loadOnce(() => import("./net").then((module) => module.loadNet()));
 
 /** The session of a game hosted from this tab. */
 function hostSession(host: NetHost): Session {
@@ -78,9 +108,17 @@ function guestSession(guest: NetGuest): Session {
   };
 }
 
-/** A hosted game, or why it could not be opened. */
+/**
+ * A hosted game, with the QR code of a text (its join link, once made) if the text fits in one;
+ * or why it could not be opened.
+ */
 export type Hosted =
-  | { readonly kind: "opened"; readonly session: Session; readonly ticket: string }
+  | {
+      readonly kind: "opened";
+      readonly session: Session;
+      readonly ticket: string;
+      readonly qr: (text: string) => QrMatrix | undefined;
+    }
   | { readonly kind: "failed"; readonly error: OpenFailure };
 
 /** A joined game, or why it could not be joined. */
@@ -94,18 +132,59 @@ export interface Network {
   join(ticket: string): Promise<Joined>;
 }
 
-/** Online play from this tab, over iroh's public relays, with the tab's key. */
-export const browserNetwork: Network = {
-  async host(lobby) {
-    const opened = await NetHost.open(lobby, PeerKey.generate());
-    return opened instanceof NetHost
-      ? { kind: "opened", session: hostSession(opened), ticket: opened.ticket() }
-      : { kind: "failed", error: opened };
-  },
-  async join(ticket) {
-    const joined = await NetGuest.join(ticket, tabKey());
-    return joined instanceof NetGuest
-      ? { kind: "joined", session: guestSession(joined) }
-      : { kind: "failed", error: joined };
-  },
-};
+/**
+ * Starts loading the module of online play before it is needed: on a page opened on a join link,
+ * alongside the engine's module. A failure is reported by the join, which tries again.
+ */
+export function preloadNet(): void {
+  loadNet().catch(() => undefined);
+}
+
+/** The QR code of `text`, if it fits in one. */
+function qrOf({ qrMatrix }: Net, text: string): QrMatrix | undefined {
+  try {
+    return qrMatrix(text);
+  } catch {
+    return undefined; // a link too long for any code: the link itself remains
+  }
+}
+
+/** What a host or join gives when the module of online play could not be loaded. */
+const notLoaded = { kind: "failed", error: { kind: "notLoaded" } } as const;
+
+/**
+ * Online play with the module of online play from `load`, over iroh's public relays, with the
+ * tab's key as a guest; a failure to load the module is reported as `notLoaded`.
+ */
+export function netNetwork(load: () => Promise<Net>): Network {
+  return {
+    async host(lobby) {
+      const net = await load().catch(() => undefined);
+      if (net === undefined) {
+        return notLoaded;
+      }
+      const opened = await net.NetHost.open(lobby, net.PeerKey.generate());
+      return opened instanceof net.NetHost
+        ? {
+            kind: "opened",
+            session: hostSession(opened),
+            ticket: opened.ticket(),
+            qr: (text) => qrOf(net, text),
+          }
+        : { kind: "failed", error: opened };
+    },
+    async join(ticket) {
+      const net = await load().catch(() => undefined);
+      if (net === undefined) {
+        return notLoaded;
+      }
+      const joined = await net.NetGuest.join(ticket, tabKey(net));
+      return joined instanceof net.NetGuest
+        ? { kind: "joined", session: guestSession(joined) }
+        : { kind: "failed", error: joined };
+    },
+  };
+}
+
+/** Online play from this tab; the module of online play is loaded at the first call. */
+export const browserNetwork: Network = netNetwork(loadNet);

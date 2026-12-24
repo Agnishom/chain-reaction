@@ -321,8 +321,34 @@ version = "0.1.0"
 dependencies = [
  "chain-reaction-ai",
  "chain-reaction-engine",
+ "chain-reaction-protocol",
+ "chain-reaction-wasm-interface",
+ "proptest",
+ "serde",
+ "tsify",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "chain-reaction-wasm-interface"
+version = "0.1.0"
+dependencies = [
+ "chain-reaction-engine",
+ "chain-reaction-protocol",
+ "proptest",
+ "serde",
+ "tsify",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "chain-reaction-wasm-net"
+version = "0.1.0"
+dependencies = [
  "chain-reaction-net",
  "chain-reaction-protocol",
+ "chain-reaction-wasm",
+ "chain-reaction-wasm-interface",
  "getrandom 0.3.4",
  "iroh",
  "iroh-tickets",

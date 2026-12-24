@@ -1,6 +1,7 @@
-// A QR code as a picture: the module matrix from the engine (`qrMatrix`), drawn as one SVG path.
+// A QR code as a picture: the module matrix from the network's module (`qrMatrix`, called by
+// network.ts when a game is hosted), drawn as one SVG path.
 
-import type { QrMatrix } from "./engine";
+import type { QrMatrix } from "./net";
 
 /** The quiet zone, in modules, that the specification asks for around a code. */
 export const QUIET_ZONE = 4;

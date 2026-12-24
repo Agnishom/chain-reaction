@@ -1,6 +1,6 @@
 [package]
 name = "chain-reaction-wasm"
-description = "WebAssembly bindings of the Chain Reaction engine, for the web UI"
+description = "WebAssembly bindings of the Chain Reaction engine, the computer and the analysis, for the web UI"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,21 +15,12 @@ workspace = true
 [dependencies]
 chain-reaction-ai.workspace = true
 chain-reaction-engine.workspace = true
-chain-reaction-net.workspace = true
 chain-reaction-protocol.workspace = true
-iroh.workspace = true
-iroh-tickets.workspace = true
-js-sys.workspace = true
-n0-future.workspace = true
-qrcode.workspace = true
+chain-reaction-wasm-interface.workspace = true
 wasm-bindgen.workspace = true
-wasm-bindgen-futures.workspace = true
 serde.workspace = true
 tsify.workspace = true
 
-# iroh's randomness in the browser. [ref:getrandom-wasm]
-[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
-getrandom = { workspace = true, features = ["wasm_js"] }
-
 [dev-dependencies]
+chain-reaction-wasm-interface = { workspace = true, features = ["arbitrary"] }
 proptest.workspace = true

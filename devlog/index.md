@@ -7,6 +7,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 ## Entries
 
 - 2026-12-24 [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md) · [decision](#decision) [web](#web) [build](#build)
+- 2026-12-24 [The WebAssembly split in two: online play loaded on demand](entries/2026-12-24-wasm-split-built.md) · [web](#web) [build](#build)
 - 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md) · [decision](#decision) [web](#web)
 - 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md) · [decision](#decision) [web](#web)
 - 2026-12-24 [Reaction preview: built](entries/2026-12-24-reaction-preview-built.md) · [web](#web)
@@ -53,6 +54,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 ### build
 
 - 2026-12-24 [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md)
+- 2026-12-24 [The WebAssembly split in two: online play loaded on demand](entries/2026-12-24-wasm-split-built.md)
 - 2026-12-24 [GitHub Pages, and the remote's older history in old/](entries/2026-12-24-github-pages.md)
 - 2026-12-24 [CI with Nix, deployed to GitHub Pages](entries/2026-12-24-ci.md)
 
@@ -160,6 +162,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 ### web
 
 - 2026-12-24 [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md)
+- 2026-12-24 [The WebAssembly split in two: online play loaded on demand](entries/2026-12-24-wasm-split-built.md)
 - 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md)
 - 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md)
 - 2026-12-24 [Reaction preview: built](entries/2026-12-24-reaction-preview-built.md)

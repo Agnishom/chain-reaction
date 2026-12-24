@@ -1,11 +1,11 @@
 // What the UI says about online play: the connection, and every problem, in words. Each function
 // lists every case, so that a new case in the interface is a compile error here.
 
+import type { MoveError } from "./engine";
 import type {
   Divergence,
   GuestProblem,
   Loss,
-  MoveError,
   ProposeError,
   RecordError,
   Rejection,
@@ -13,7 +13,7 @@ import type {
   SessionEnd,
   StateProblem,
   Violation,
-} from "./engine";
+} from "./net";
 import type { Connection, Problem } from "./online.svelte";
 import type { JoinFailure, OpenFailure } from "./play.svelte";
 import { playerName } from "./players";
@@ -221,6 +221,12 @@ export function problemText(problem: Problem): string {
   }
 }
 
+/**
+ * The module of online play could not be loaded. Trying again helps once the page is back online;
+ * after the site was deployed again, only a reload, which fetches the new page, does.
+ */
+const NOT_LOADED = "Online play could not be loaded: check the connection, or reload the page";
+
 /** Why a game could not be opened. */
 export function openErrorText(error: OpenFailure): string {
   switch (error.kind) {
@@ -232,6 +238,8 @@ export function openErrorText(error: OpenFailure): string {
       return `Networking is unavailable: ${error.detail}`;
     case "offline":
       return "No relay could be reached, so guests could not join";
+    case "notLoaded":
+      return NOT_LOADED;
     case "fault":
       return `The game could not be opened: ${error.message}`;
   }
@@ -244,6 +252,8 @@ export function joinErrorText(error: JoinFailure): string {
       return "This link is not a link to a game";
     case "unavailable":
       return `Networking is unavailable: ${error.detail}`;
+    case "notLoaded":
+      return NOT_LOADED;
     case "fault":
       return `The game could not be joined: ${error.message}`;
   }

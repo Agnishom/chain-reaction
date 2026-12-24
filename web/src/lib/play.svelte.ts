@@ -5,9 +5,10 @@
 // or a game is opened, and the host's game, replayed without animation, when a guest joins. See
 // docs/design/online.md, docs/design/play-vs-computer.md and docs/design/analysis-mode.md.
 
-import type { JoinError, OpenError, Player, SeatChoice, Setup, Vertex } from "./engine";
+import type { Player, Setup, Vertex } from "./engine";
 import { joinFragment } from "./link";
 import type { LocalSeat, MoveSource } from "./moves.svelte";
+import type { JoinError, OpenError, QrMatrix, SeatChoice } from "./net";
 import type { Hosted, Joined, Network } from "./network";
 import { type Online, type Seat, createOnline, messageOf } from "./online.svelte";
 import { type YouPlay, seatOf } from "./you-play";
@@ -37,8 +38,16 @@ export type Mode =
     }
   /** A game is being opened for guests. */
   | { readonly kind: "opening" }
-  /** This device hosts a game, which guests join with `link`. */
-  | { readonly kind: "hosting"; readonly online: Online; readonly link: string }
+  /**
+   * This device hosts a game, which guests join with `link`, also shown as the QR code `qr` if it
+   * fits in one.
+   */
+  | {
+      readonly kind: "hosting";
+      readonly online: Online;
+      readonly link: string;
+      readonly qr: QrMatrix | undefined;
+    }
   /** A game is being joined with `ticket`. */
   | { readonly kind: "joining"; readonly ticket: string }
   /** This device is a guest of the game of `ticket`. */
@@ -52,11 +61,19 @@ export interface Fault {
   readonly message: string;
 }
 
-/** Why a game could not be opened: the reason the bindings gave, or their fault. */
-export type OpenFailure = OpenError | Fault;
+/**
+ * The module of online play could not be loaded: the page is offline, or the site was deployed
+ * again since the page was loaded, and the file it names is gone (see network.ts).
+ */
+export interface NotLoaded {
+  readonly kind: "notLoaded";
+}
 
-/** Why a game could not be joined: the reason the bindings gave, or their fault. */
-export type JoinFailure = JoinError | Fault;
+/** Why a game could not be opened: the module was not loaded, the bindings' reason, or their fault. */
+export type OpenFailure = OpenError | Fault | NotLoaded;
+
+/** Why a game could not be joined: the module was not loaded, the bindings' reason, or their fault. */
+export type JoinFailure = JoinError | Fault | NotLoaded;
 
 /** Why a game could not be opened or joined. */
 export type Failure =
@@ -315,7 +332,8 @@ export function createPlay(options: PlayOptions) {
       switch (hosted.kind) {
         case "opened": {
           const game = createOnline(hosted.session, local, { kind: "hosting" });
-          mode = { kind: "hosting", online: game, link: link(hosted.ticket) };
+          const shown = link(hosted.ticket);
+          mode = { kind: "hosting", online: game, link: shown, qr: hosted.qr(shown) };
           restart(lobby.setup, []);
           break;
         }

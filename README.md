@@ -8,18 +8,20 @@ terminology.
 
 ## Layout
 
-| Path              | What                                                         |
-| ----------------- | ------------------------------------------------------------ |
-| `crates/engine`   | The rules: a pure, deterministic Rust engine                 |
-| `crates/ai`       | The algorithm: agents, search, and the arena                 |
-| `crates/protocol` | Games on a grid and the peer-to-peer protocol: pure, sans-IO |
-| `crates/net`      | The protocol over iroh: host and guest sessions              |
-| `crates/wasm`     | WebAssembly bindings of the engine for the browser           |
-| `web/`            | The web UI (Svelte, TypeScript, Vite)                        |
-| `theory/`         | The Lean theory of the game                                  |
-| `tools/devlog`    | Generates `devlog/index.md` from the entries                 |
-| `scripts/`        | Shared build scripts                                         |
-| `devlog/`         | Decisions and progress, and the plan as a dependency graph   |
+| Path                    | What                                                              |
+| ----------------------- | ----------------------------------------------------------------- |
+| `crates/engine`         | The rules: a pure, deterministic Rust engine                      |
+| `crates/ai`             | The algorithm: agents, search, and the arena                      |
+| `crates/protocol`       | Games on a grid and the peer-to-peer protocol: pure, sans-IO      |
+| `crates/net`            | The protocol over iroh: host and guest sessions                   |
+| `crates/wasm`           | WebAssembly bindings of the engine, the computer and the analysis |
+| `crates/wasm-net`       | WebAssembly bindings of online play, loaded only to play online   |
+| `crates/wasm-interface` | The data types the two WebAssembly modules share                  |
+| `web/`                  | The web UI (Svelte, TypeScript, Vite)                             |
+| `theory/`               | The Lean theory of the game                                       |
+| `tools/devlog`          | Generates `devlog/index.md` from the entries                      |
+| `scripts/`              | Shared build scripts                                              |
+| `devlog/`               | Decisions and progress, and the plan as a dependency graph        |
 
 ## Commands
 

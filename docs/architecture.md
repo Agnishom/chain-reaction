@@ -27,16 +27,22 @@ the [README](../README.md).
         │
   crates/net               iroh transport: frames, handshake, sessions, reconnection
         │
-  crates/wasm              WebAssembly bindings: Game handle, computerMove, Study, NetHost, NetGuest, generated types
+  crates/wasm-interface    the interface's data types, shared by the two modules; no bindings
+        │
+        ├── crates/wasm      module loaded at start: Game handle, computerMove, Study
+        └── crates/wasm-net  module loaded to play online: NetHost, NetGuest, PeerKey, qrMatrix
         │
   web/                     Svelte UI: modes of play, match loop, board, animation
 ```
 
 Each layer depends only on the layers above it. `crates/ai` depends on the engine alone.
-`crates/wasm` depends on the engine, the algorithm, the protocol and net; the web UI reaches all of
-them only through the bindings. The
+`crates/wasm-interface` depends on the engine and the protocol; `crates/wasm` on them, the
+algorithm and the interface; `crates/wasm-net` on the protocol, net and the interface (and, in its
+tests only, on `crates/wasm`). The two are built into two WebAssembly modules, which share no Rust
+values ([design](design/wasm-split.md)); the web UI reaches the crates only through their
+bindings. The
 workspace ([Cargo.toml](../Cargo.toml), `[workspace.lints]`) forbids `unsafe_code` in every member
-(the five library crates under `crates/` also say `#![forbid(unsafe_code)]`; the devlog tool in
+(the seven library crates under `crates/` also say `#![forbid(unsafe_code)]`; the devlog tool in
 `tools/devlog` relies on the workspace lint alone), and denies warnings, `missing_docs`, Clippy's pedantic group,
 `wildcard_enum_match_arm`, `unwrap_used`, `expect_used`, `panic` and `indexing_slicing`.
 [clippy.toml](../clippy.toml) allows unwrapping, `expect`, `panic` and indexing in tests, where
@@ -405,26 +411,46 @@ calls of `next` are served one after another.
 
 ## WebAssembly bindings
 
-[crates/wasm](../crates/wasm/src/lib.rs) (`chain-reaction-wasm`) holds no game logic; it converts
-between JavaScript values and Rust types. The hot-seat operations exist twice: a plain Rust
-function, used by the tests (`Game::new`, `restart`, `setup`, `view`, `play`, `preview`,
-`random_board`, `horizon_limits`), and a `#[wasm_bindgen]` wrapper (`play_js`, exported as
+The browser has two WebAssembly modules, each built by wasm-bindgen from a crate of its own, with
+its own generated bindings ([design](design/wasm-split.md)):
+[crates/wasm](../crates/wasm/src/lib.rs) (`chain-reaction-wasm`: the game, the computer and the
+analysis), which the page loads at start, and [crates/wasm-net](../crates/wasm-net/src/lib.rs)
+(`chain-reaction-wasm-net`: online play and the QR code of the join link), about nine times larger
+for iroh and its TLS and relay code, which the page loads only to play online (see
+[Web UI](#web-ui)). They share no Rust values: the data they take and return is that of
+[crates/wasm-interface](../crates/wasm-interface/src/lib.rs) (`chain-reaction-wasm-interface`),
+which each compiles in, so a value passes from one to the other only as the page's plain data,
+which the receiving module parses as it parses any input (a lobby's setup by `Rules::new`, with
+the network module's own copy of the engine).
+
+Neither holds game logic; they convert between JavaScript values and Rust types. The hot-seat
+operations exist twice: a plain Rust function, used by the tests (`Game::new`, `restart`, `setup`,
+`view`, `play`, `preview`, `random_board`, `horizon_limits`), and a `#[wasm_bindgen]` wrapper (`play_js`, exported as
 `play`) that takes and returns `tsify::Ts<T>`. `defaultSetup` and `setupLimits` only wrap the
 constants `DEFAULT_SETUP` and `SETUP_LIMITS`. Online play keeps only its parsing testable natively
 (`lobby_host`, `parse_ticket`, `PeerKey::text`, `PeerKey::parse`); its asynchronous methods exist
 only as bindings, which return a `js_sys::Promise`.
 
-The bindings' tests run natively, not in WebAssembly: `cargo test --workspace` compiles the crate
-for the host, which works because its [Cargo.toml](../crates/wasm/Cargo.toml) declares
-`crate-type = ["cdylib", "rlib"]`. This is why the plain twins exist: the wrappers cannot be called
-natively. Nothing runs the WebAssembly build under a Rust test harness; the only tests of the real
-module are [layout.test.ts](../web/src/lib/layout.test.ts) and
-[previewer.test.ts](../web/src/lib/previewer.test.ts), under Vitest.
+The bindings' tests run natively, not in WebAssembly: `cargo test --workspace` compiles the crates
+for the host, which works because their Cargo.toml ([wasm](../crates/wasm/Cargo.toml),
+[wasm-net](../crates/wasm-net/Cargo.toml)) declare `crate-type = ["cdylib", "rlib"]`. This is why
+the plain twins exist: the wrappers cannot be called natively. Nothing runs the WebAssembly build
+under a Rust test harness; the only tests of the real modules are
+[layout.test.ts](../web/src/lib/layout.test.ts) and
+[previewer.test.ts](../web/src/lib/previewer.test.ts) (the engine's) and
+[qr.test.ts](../web/src/lib/qr.test.ts) (the network's), under Vitest.
 
-- [interface.rs](../crates/wasm/src/interface.rs) and
-  [interface/online.rs](../crates/wasm/src/interface/online.rs) define the data types of the
-  interface [`wasm-interface-types` tag](../crates/wasm/src/interface.rs). tsify generates their
-  TypeScript declarations into the `.d.ts` that wasm-bindgen writes. Rules: sum types are unions
+- [wasm-interface](../crates/wasm-interface/src/lib.rs) defines the data types the two modules
+  share (setups, boards, views, moves and their errors, `SETUP_LIMITS`), and each module adds its
+  own on them: [interface/computer.rs](../crates/wasm/src/interface/computer.rs) and
+  [interface/analysis.rs](../crates/wasm/src/interface/analysis.rs) in the engine's (whose
+  `interface` module re-exports the shared types), and
+  [interface.rs](../crates/wasm-net/src/interface.rs), online play's, in the network's
+  [`wasm-interface-types` tag](../crates/wasm-interface/src/lib.rs). tsify generates their
+  TypeScript declarations into the `.d.ts` that wasm-bindgen writes for each module, so the shared
+  types are declared in both (structurally the same type to TypeScript). With its `arbitrary`
+  feature, which only the modules' dev-dependencies turn on, the crate also gives the tests' setups
+  (`arbitrary::any_setups`). Rules: sum types are unions
   tagged by `kind` in camelCase; no `Option` fields and no maps; numbers are `u32` (a `u64` would be
   a `BigInt`). Conversions from upstream types are exhaustive `match`es, so a new variant upstream
   fails to compile until the interface maps it. A pitfall: `#[serde(tag = "kind", rename_all =
@@ -500,12 +526,12 @@ module are [layout.test.ts](../web/src/lib/layout.test.ts) and
   The plain twins `Study::new`, `next_depth(limit, clock)` and `expand(path, limit, clock)` take
   any `Clock`; a cell the study names that is not on the board (`Misstudied`, which cannot happen)
   is thrown.
-- [qr.rs](../crates/wasm/src/qr.rs): `qrMatrix(text)` returns a `QrMatrix { width, modules }` (the
-  code of the `qrcode` crate, error correction level M, `width * width` modules row by row, `true`
-  for dark, no quiet zone), and throws if the text fits in no code. The plain twin `qr_matrix`
-  returns an `Option`.
-- [online.rs](../crates/wasm/src/online.rs): browser endpoints use iroh's `presets::N0` (public
-  relays and address lookup).
+- [qr.rs](../crates/wasm-net/src/qr.rs), in the network's module: `qrMatrix(text)` returns a
+  `QrMatrix { width, modules }` (the code of the `qrcode` crate, error correction level M,
+  `width * width` modules row by row, `true` for dark, no quiet zone), and throws if the text fits
+  in no code. The plain twin `qr_matrix` returns an `Option`.
+- [wasm-net](../crates/wasm-net/src/lib.rs), the network's module: browser endpoints use iroh's
+  `presets::N0` (public relays and address lookup).
   - `PeerKey`, an iroh secret key with no `Debug` and no `toString`: `PeerKey.generate()` (browser
     randomness, through getrandom's `wasm_js` backend), `PeerKey.fromText(text)` (`undefined` on
     bad text) and `key.toText()` (64 lowercase hex digits).
@@ -548,15 +574,32 @@ measured strength. The app uses `Search`, under a time budget, through the bindi
 whose turn, the legal vertices and the end come from the engine's `GameView`, and every picture of
 a game in progress comes from engine snapshots. (The start screen's preview is computed in
 TypeScript from the setup alone, by `layout.ts`; `layout.test.ts` checks it against the engine.)
-Only [engine.ts](../web/src/lib/engine.ts) imports the generated JavaScript bindings; the rest
-import the types it re-exports, and the computer's worker and the analysis worker load their own
-instances through `loadComputer` and `loadAnalysis`. The exceptions are `layout.test.ts` and `previewer.test.ts`, which import the
-generated module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsInclude` in
-[vite.config.ts](../web/vite.config.ts)) and passes it to `loadEngine` as a `data:` URL.
+Only [engine.ts](../web/src/lib/engine.ts) imports the generated JavaScript bindings of the
+engine's module, and only [net.ts](../web/src/lib/net.ts) those of the network's; the rest import
+the types they re-export, and the computer's worker and the analysis worker load their own
+instances of the engine's module through `loadComputer` and `loadAnalysis`. The page imports the
+engine's module at start, and net.ts only dynamically: [network.ts](../web/src/lib/network.ts)
+`import()`s it the first time a game is hosted or joined (memoised by `loadOnce`; a failed load
+is forgotten, so that the next attempt tries again), and main.ts starts that load at once (`preloadNet`), alongside
+the engine's, when the page opens on a join link. Every other import of net.ts is `import type`,
+which leaves no import in the built code, so Vite emits net.ts, its bindings and the network's
+`.wasm` as a chunk of their own: a page that never plays online fetches `index.html`, the page's
+script and stylesheet and the engine's `.wasm` (and a worker's script for a game against the
+computer or the analysis), never the network's. While the module loads, the page is in the
+`opening` or `joining` mode, and shows "Opening the game…" or "Joining…" (a guest's "Connecting to
+the host…" comes after, once `NetGuest.join` has resolved). A module that could not be loaded is the
+failure `notLoaded` of the open or the join, which asks the player to check the connection or
+reload the page: the chunk's files are named by their hash, so a page loaded before the site was
+deployed again cannot fetch them once they changed, and trying again helps only when the page was
+offline. The
+exceptions are the tests: `layout.test.ts` and `previewer.test.ts` import the engine's generated
+module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsInclude` in
+[vite.config.ts](../web/vite.config.ts)) and pass it to `loadEngine` as a `data:` URL, and
+`qr.test.ts` passes the network's (`chain_reaction_wasm_net_bg.wasm?inline`) to `loadNet`.
 
 | Module                                                                              | Responsibility                                                                                                   |
 | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| [main.ts](../web/src/main.ts)                                                       | bootstrap: load the engine with the kept setup, create the play and the match, mount `App`                       |
+| [main.ts](../web/src/main.ts)                                                       | bootstrap: load the engine with the kept setup (and on a join link, the network's module alongside), create the play and the match, mount `App` |
 | [engine.ts](../web/src/lib/engine.ts)                                               | `loadEngine` (whose game is a `GameHandle` with `preview`), `GameHandle` (the part of `Game` the match uses) and `ReactionHandle` (of `Reaction`), the engine's implementation of `BoardOracle`; `loadComputer` and `loadAnalysis`, for the workers |
 | [play.svelte.ts](../web/src/lib/play.svelte.ts)                                     | the modes of play and the switching between them; `screenOf`, `hostChoices`, `computerSeats`                     |
 | [you-play.ts](../web/src/lib/you-play.ts)                                           | the seat you take against the computer or when hosting: `YouPlay`, `seatOf`, `offered`, `parseYouPlay`                           |
@@ -575,7 +618,8 @@ generated module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by
 | [mini-board.ts](../web/src/lib/mini-board.ts), [chips.ts](../web/src/lib/chips.ts) | a board in miniature as a few SVG paths (`miniBoard`, remembered per board by `rememberedBoard`); where a cell's chips sit (`slotsOf`, `chipRadius`), shared with `CellFace` |
 | [outcome-bar.ts](../web/src/lib/outcome-bar.ts) | the tug-of-war bar of a move: how far a score leans your way (`lean`, `scaleFor`) and the range of the replies (`barOf`) |
 | [online.svelte.ts](../web/src/lib/online.svelte.ts)                                 | adapts a host or guest session to move sources, seats, connection and notices                                    |
-| [network.ts](../web/src/lib/network.ts)                                             | `Session`s over `NetHost` and `NetGuest`; peer keys                                                              |
+| [net.ts](../web/src/lib/net.ts)                                                     | the network's module: `loadNet` (the bindings `NetHost`, `NetGuest`, `PeerKey` and `qrMatrix`, once loaded) and the types of online play; its values imported only by network.ts, dynamically (and by the tests) |
+| [network.ts](../web/src/lib/network.ts)                                             | `Session`s over `NetHost` and `NetGuest`; peer keys; `netNetwork`, online play over a loader of the network's module, which reports a failed load as `notLoaded`; that module loaded at the first host or join (`loadOnce`; `preloadNet` to start sooner); the join link's QR code (`Hosted.qr`) |
 | [setup.ts](../web/src/lib/setup.ts)                                                 | start-screen setups: `choose`, `adjust`, `ruleOfKind`, `unavailability`, `parseSetup`, `setupText`; `BoardOracle` |
 | [kept-setup.ts](../web/src/lib/kept-setup.ts), [kept-key.ts](../web/src/lib/kept-key.ts) | the setup, the seat and the preview option kept in `localStorage`; a key kept in storage, with a `KeyCodec`  |
 | [link.ts](../web/src/lib/link.ts)                                                   | join links: `joinFragment`, `joinLink`, `joinTicket`                                                             |
@@ -592,7 +636,8 @@ The other components are [Start](../web/src/lib/Start.svelte), [Toolbar](../web/
 [Scoreboard](../web/src/lib/Scoreboard.svelte), [GameOver](../web/src/lib/GameOver.svelte),
 [Invite](../web/src/lib/Invite.svelte) (the link in a narrow field, a copy button, a QR button that toggles the code of
 the same link, shown by default, and the seats, your own marked "You" with a person icon, as in
-the Scoreboard; [QrCode](../web/src/lib/QrCode.svelte) draws the matrix of `qrMatrix`
+the Scoreboard; the code is the hosting mode's `qr`, computed once by `qrMatrix` when the game
+is opened, or none if the link fits in no code; [QrCode](../web/src/lib/QrCode.svelte) draws it
 as one SVG path with [qr.ts](../web/src/lib/qr.ts): dark modules on white with a 4-module quiet
 zone in both themes, named "QR code of the join link"), [OnlineStatus](../web/src/lib/OnlineStatus.svelte),
 [Glyph](../web/src/lib/Glyph.svelte) and [Icon](../web/src/lib/Icon.svelte) (with
@@ -934,7 +979,7 @@ fresh key, so that each game has its own link; a guest keeps its tab's key in `s
 ## Modes and the start screen
 
 `Mode` ([play.svelte.ts](../web/src/lib/play.svelte.ts)) is `start`, `hotSeat`, `computer { seed, you, display }`,
-`opening`, `hosting { online, link }`, `joining { ticket }`, `guest { online, ticket }` or
+`opening`, `hosting { online, link, qr }`, `joining { ticket }`, `guest { online, ticket }` or
 `failed { failure }`.
 `screenOf(mode)` shows the start screen for `start`, `opening` and a failed open, and the game
 screen for everything else, a failed join included. `hostChoices(players, you)` gives the lobby's seats.
@@ -960,8 +1005,8 @@ screen for everything else, a failed join included. `hostChoices(players, you)` 
 - **Analyse against the computer**: `play.againstComputer(setup, youPlay, "analysis")`, the same
   game with `display: "analysis"`, which App.svelte shows with the analysis panel (see
   [the analysis panel](#web-ui)). New game keeps the display.
-- **Host online**: `play.host(setup, youPlay)` enters `opening` while `NetHost.open` runs with a
-  fresh `PeerKey`, with the seat `seatOf(youPlay, players, drawSeed)` `here` and the others `open`
+- **Host online**: `play.host(setup, youPlay)` enters `opening` while the network's module loads
+  (the first time) and `NetHost.open` runs with a fresh `PeerKey`, with the seat `seatOf(youPlay, players, drawSeed)` `here` and the others `open`
   (`hostChoices`); a random seat is drawn when the game is opened, from the same `drawSeed` (no
   seed is drawn: online, the host's record fixes the game). `Host` seats a joining guest in the
   lowest open seat, so with the host second the first guest moves first, and the online seat
@@ -969,7 +1014,8 @@ screen for everything else, a failed join included. `hostChoices(players, you)` 
   until the game starts, when the focus moves to the board; from then on, the invitation stays
   available, as the toolbar's Invite button and popover, for as long as this device hosts.
 - **Join**: a link `#join=<ticket>` ([link.ts](../web/src/lib/link.ts)) calls `play.join` before the
-  page mounts: `joining`, then `guest` once `NetGuest.join` resolves, and the match starts from the
+  page mounts: `joining` (the network's module, fetched from the start of the page, still loading,
+  or its endpoint binding), then `guest` once `NetGuest.join` resolves, and the match starts from the
   host's first record. The fragment is untrusted input, read once by `joinTicket`; `joinLink` drops
   the page's query and fragment. A guest's key is kept per tab in `sessionStorage`, so a reload
   retakes its seat.
@@ -1026,13 +1072,16 @@ carry the holes, not the seed. Decisions and reasons are in [boards.md](design/b
 
 ## Build and gates
 
-- [scripts/build-wasm](../scripts/build-wasm) builds `chain-reaction-wasm` with
+- [scripts/build-wasm](../scripts/build-wasm) builds `chain-reaction-wasm` and then
+  `chain-reaction-wasm-net`, each in a cargo run of its own (so that the engine's module gets none
+  of the features the network's dependencies turn on in the crates they share), with
   `--release --locked` for `wasm32-unknown-unknown` (the release profile of Cargo.toml: `opt-level
-  = 3`, `lto = true`; `CARGO_TARGET_DIR` is honoured) and runs `wasm-bindgen --target web` into
-  `web/src/lib/wasm` (or a given directory), which then holds `chain_reaction_wasm.js`,
-  `chain_reaction_wasm.d.ts` and `chain_reaction_wasm_bg.wasm`
-  [`build-wasm` tag](../scripts/build-wasm). It needs the dev shell: the C compilers for ring and
-  blake3, and a wasm-bindgen-cli of the pinned version.
+  = 3`, `lto = true`; `CARGO_TARGET_DIR` is honoured), and runs `wasm-bindgen --target web
+  --remove-name-section` on each (dropping the debuggers' names of functions, about a quarter of
+  the release build) into `web/src/lib/wasm` (or a given directory), which then holds
+  `chain_reaction_wasm.js`, `chain_reaction_wasm.d.ts` and `chain_reaction_wasm_bg.wasm`, and the
+  same three files of `chain_reaction_wasm_net` [`build-wasm` tag](../scripts/build-wasm). It needs
+  the dev shell: the C compilers for ring and blake3, and a wasm-bindgen-cli of the pinned version.
 - The output is generated and never committed [`wasm-output` tag](../scripts/build-wasm): git,
   Prettier and ESLint ignore it, and a check fails if it, `web/dist`, `target` or `theory/.lake` is
   in the source.
@@ -1040,7 +1089,7 @@ carry the holes, not the seed. Decisions and reasons are in [boards.md](design/b
   `wasm-bindgen-version` (the wasm-bindgen crate, `=0.2.130` in [Cargo.toml](../Cargo.toml), and
   `wasm-bindgen-cli` in [flake.nix](../flake.nix) must be the same version); `getrandom-wasm`
   (browser randomness for iroh's keys needs the cfg in [.cargo/config.toml](../.cargo/config.toml)
-  and the `getrandom` feature `wasm_js`, which [crates/wasm/Cargo.toml](../crates/wasm/Cargo.toml)
+  and the `getrandom` feature `wasm_js`, which [crates/wasm-net/Cargo.toml](../crates/wasm-net/Cargo.toml)
   declares only for `cfg(all(target_family = "wasm", target_os = "unknown"))`); `ring-wasm-cc`
   (the flake's `wasmCc`, the unwrapped clang and llvm-ar that compile the C code of ring and blake3
   for wasm, behind iroh's `tls-ring` feature); `wasm-output` (build-wasm, .gitignore,
@@ -1052,12 +1101,12 @@ The web UI's scripts ([web/package.json](../web/package.json)), run from `web/`:
 `dev`, `build`, `preview`, `check` (`svelte-check --fail-on-warnings`), `lint`
 (`eslint --max-warnings 0`), `format` and `format:check` (Prettier), and `test` (`vitest run`).
 `npm run build`, `npm run check` and `npm test` do not build the engine. They use whatever is in
-`web/src/lib/wasm`, and `check` and `test` fail outright on a fresh checkout (layout.test.ts and
-previewer.test.ts import the module) until `npm run wasm` or `npm run dev` has run.
+`web/src/lib/wasm`, and `check` and `test` fail outright on a fresh checkout (layout.test.ts,
+previewer.test.ts and qr.test.ts import the modules) until `npm run wasm` or `npm run dev` has run.
 
 **The flake.** [flake.nix](../flake.nix) is defined for `aarch64-darwin` and `x86_64-linux`.
 
-- Packages: `engine-wasm` (runs build-wasm), `web` (the default: copies `engine-wasm` into
+- Packages: `engine-wasm` (runs build-wasm: both modules), `web` (the default: copies `engine-wasm` into
   `src/lib/wasm` and runs `vite build`; its asset URLs are relative, `base: "./"` in
   vite.config.ts, so the site can be served from any path, such as a GitHub Pages project site),
   `devlog-index`, and `lean-packages`, a fixed-output
@@ -1088,14 +1137,18 @@ builds it. `crates/ai` is built for WebAssembly as a dependency of `crates/wasm`
 
 The computer's worker is bundled by Vite from `new Worker(new URL("./lib/computer.worker.ts",
 import.meta.url), { type: "module" })` in main.ts, as an ES module (`worker.format: "es"` in
-[vite.config.ts](../web/vite.config.ts)); it fetches the same `.wasm` asset as the page. The
-analysis worker (`./lib/analysis.worker.ts`) is bundled the same way.
+[vite.config.ts](../web/vite.config.ts)); it fetches the same `.wasm` asset as the page, the
+engine's module (it imports engine.ts, never net.ts). The analysis worker
+(`./lib/analysis.worker.ts`) is bundled the same way.
 
 `nix flake check` is the single gate. Its checks: `web` (the build), `rust-tests`
 (`cargo test --workspace`, the algorithm's tests included), `clippy`, `rustfmt`, `web-lint` (exactly
 `npm run check && npm run lint && npm run format:check`), `web-test` (`npm test`), `theory`
 (`lake build --wfail`), `tagref`, `markdown-links` (lychee, offline, anchors included),
-`devlog-index`, `nixfmt`, `shellcheck`, `commit-checklist` and `no-generated-files`. The generated
+`devlog-index`, `nixfmt`, `shellcheck`, `commit-checklist`, `no-generated-files` and
+`wasm-budget`, which fails if the engine's module (`chain_reaction_wasm_bg.wasm` of `engine-wasm`)
+is larger than its budget, 640,000 bytes (it measured 508,030 when the budget was set), so that
+the split cannot quietly erode. The generated
 TypeScript types are never stale in a check, because `web-lint` and `web-test` type-check and test
 the UI against a fresh `engine-wasm`.
 
@@ -1150,8 +1203,10 @@ Each layer is tested through its public interface, with property tests first.
   retries, version mismatches, malformed, oversized, truncated and silent peers, backlog, and every
   way a session ends. These use Classic boards only.
 - **Bindings** (`mod tests` in [lib.rs](../crates/wasm/src/lib.rs),
-  [online.rs](../crates/wasm/src/online.rs), [computer.rs](../crates/wasm/src/computer.rs) and
-  [analysis.rs](../crates/wasm/src/analysis.rs), run natively): the rules re-derived from the interface data alone, without the engine, over random
+  [computer.rs](../crates/wasm/src/computer.rs) and [analysis.rs](../crates/wasm/src/analysis.rs)
+  of the engine's module, and in [lib.rs](../crates/wasm-net/src/lib.rs) and
+  [qr.rs](../crates/wasm-net/src/qr.rs) of the network's, run natively; the lobby's test compares
+  the network's answer with the engine module's `Game`, so that the two agree on setups): the rules re-derived from the interface data alone, without the engine, over random
   games of every board and rule, so that a wrong conversion shows (the reaction included:
   `check_reaction`, which also checks that it gives `3n` waves without ending); a preview returns
   what playing the same vertex returns in the game replayed from its setup and moves, and changes
@@ -1188,6 +1243,10 @@ or the game's abandonment; `workerConnect` against a fake `Worker`; `moveSeed` i
 each argument;
   [online.test.ts](../web/src/lib/online.test.ts) pushes events from a fake session, in a fixed
   order, over random games, seats and refusals.
+  [network.test.ts](../web/src/lib/network.test.ts) checks `loadOnce` over random sequences of
+  failed loads (each failure forgotten, the first value kept, a load in progress shared), and that
+  a network whose module cannot be loaded opens and joins nothing, reports `notLoaded`, whose words
+  ask for a reload, and tries again each time.
   [analysis-tree.test.ts](../web/src/lib/analysis-tree.test.ts) runs random commands and answers
   through the tree against a made-up ranking: what it asks for is exactly the expanded, open nodes
   drawn that are not known, each once per step; an answer about another position is ignored; each

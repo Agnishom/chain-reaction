@@ -8,6 +8,7 @@
 // This module holds no game logic and uses no bindings: a session is anything with the shape of
 // `Session`, the browser's (network.ts) or a fake one in tests.
 
+import type { Player, Vertex } from "./engine";
 import type {
   ConnectionStatus,
   GameRecord,
@@ -16,13 +17,11 @@ import type {
   HostSeat,
   HostUpdate,
   Peer,
-  Player,
   ProposeError,
   Rejection,
   SeatView,
-  Vertex,
   Violation,
-} from "./engine";
+} from "./net";
 import type { LocalSeat, MoveRequest, MoveSource } from "./moves.svelte";
 
 /** A seat of the game, as this device sees it. */

@@ -1,0 +1,37 @@
+[package]
+name = "chain-reaction-wasm-net"
+description = "WebAssembly bindings of online play (iroh, the protocol's host and guest), for the web UI; loaded only for online play"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+chain-reaction-net.workspace = true
+chain-reaction-protocol.workspace = true
+chain-reaction-wasm-interface.workspace = true
+iroh.workspace = true
+iroh-tickets.workspace = true
+js-sys.workspace = true
+n0-future.workspace = true
+qrcode.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+serde.workspace = true
+tsify.workspace = true
+
+# iroh's randomness in the browser. [ref:getrandom-wasm]
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
+getrandom = { workspace = true, features = ["wasm_js"] }
+
+# The engine's module, in the tests only: both modules must agree on which setups are games.
+[dev-dependencies]
+chain-reaction-wasm = { path = "../wasm" }
+chain-reaction-wasm-interface = { workspace = true, features = ["arbitrary"] }
+proptest.workspace = true

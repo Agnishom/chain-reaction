@@ -3,7 +3,7 @@
   zone, in both themes: an inverted code scans badly on many phones.
 -->
 <script lang="ts">
-  import type { QrMatrix } from "./engine";
+  import type { QrMatrix } from "./net";
   import { drawQr } from "./qr";
 
   let { matrix, label }: { matrix: QrMatrix; label: string } = $props();

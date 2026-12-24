@@ -1,5 +1,5 @@
 //! The data types of the analysis of a position: what the binding of [`crate::analysis`] takes
-//! and reports. They follow the rules of the [parent module](super) [ref:wasm-interface-types].
+//! and reports. They follow the rules of the interface [ref:wasm-interface-types].
 
 use chain_reaction_ai::search;
 use chain_reaction_ai::search::study;

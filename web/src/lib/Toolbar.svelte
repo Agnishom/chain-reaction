@@ -9,6 +9,7 @@
   import type { EndRule } from "./engine";
   import Icon from "./Icon.svelte";
   import Invite from "./Invite.svelte";
+  import type { QrMatrix } from "./net";
   import type { Seat } from "./online.svelte";
   import { ruleName, ruleSummary } from "./rules-text";
 
@@ -26,7 +27,13 @@
     /** Whether going home leaves an online game, or the attempt to join one. */
     leaves: boolean;
     /** The invitation to the game hosted here, if this device hosts one. */
-    invitation: { readonly link: string; readonly seats: readonly Seat[] } | undefined;
+    invitation:
+      | {
+          readonly link: string;
+          readonly qr: QrMatrix | undefined;
+          readonly seats: readonly Seat[];
+        }
+      | undefined;
     /** Whether an animation, or the reaction of a move that never ends, can be stopped. */
     stoppable: boolean;
     canReplay: boolean;
@@ -137,7 +144,12 @@
     }}
   >
     {#if inviting}
-      <Invite bind:this={invite} link={invitation.link} seats={invitation.seats} />
+      <Invite
+        bind:this={invite}
+        link={invitation.link}
+        qr={invitation.qr}
+        seats={invitation.seats}
+      />
     {/if}
   </div>
 {/if}

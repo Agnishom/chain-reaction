@@ -79,7 +79,9 @@
 
   /** The invitation to the game hosted here, if this device hosts one. */
   const invitation = $derived(
-    mode.kind === "hosting" ? { link: mode.link, seats: mode.online.seats } : undefined,
+    mode.kind === "hosting"
+      ? { link: mode.link, qr: mode.qr, seats: mode.online.seats }
+      : undefined,
   );
 
   /** Why the computer did not move, in a game against it. */
@@ -634,7 +636,12 @@
       {/if}
       {#if lobby && invitation !== undefined}
         <section class="lobby" aria-label="Invite">
-          <Invite bind:this={invite} link={invitation.link} seats={invitation.seats} />
+          <Invite
+            bind:this={invite}
+            link={invitation.link}
+            qr={invitation.qr}
+            seats={invitation.seats}
+          />
         </section>
       {/if}
       {#if phase.kind === "over"}

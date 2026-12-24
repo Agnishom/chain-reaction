@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
-# Builds the engine for the browser: the WebAssembly module and its generated TypeScript
-# bindings, written to OUT_DIR (default: web/src/lib/wasm). Used by the web UI's `npm run wasm`
-# and by the flake's `engine-wasm` package. [tag:build-wasm]
+# Builds the web UI's two WebAssembly modules and their generated TypeScript bindings, written to
+# OUT_DIR (default: web/src/lib/wasm): the engine's (chain_reaction_wasm: the game, the computer,
+# the analysis), which the page loads at start, and the network's (chain_reaction_wasm_net: online
+# play), which it loads only to play online. See docs/design/wasm-split.md. Used by the web UI's
+# `npm run wasm` and by the flake's `engine-wasm` package. [tag:build-wasm]
+#
+# Each module is built on its own, so that the engine's module gets none of the features that
+# the network's dependencies turn on in the crates they share; and without the "name" section,
+# the debuggers' names of functions, which the release build would otherwise carry (about a
+# quarter of its size).
 #
 # The output is generated, never committed: it is ignored by git, Prettier and ESLint, and the
 # flake checks that it is not in the repository. [tag:wasm-output]
@@ -11,7 +18,9 @@ out_dir=${1:-web/src/lib/wasm}
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 target_dir=${CARGO_TARGET_DIR:-$root/target}
 
-cargo build --manifest-path "$root/Cargo.toml" --release --locked \
-  --target wasm32-unknown-unknown -p chain-reaction-wasm
-wasm-bindgen --target web --out-dir "$out_dir" \
-  "$target_dir/wasm32-unknown-unknown/release/chain_reaction_wasm.wasm"
+for crate in chain-reaction-wasm chain-reaction-wasm-net; do
+  cargo build --manifest-path "$root/Cargo.toml" --release --locked \
+    --target wasm32-unknown-unknown -p "$crate"
+  wasm-bindgen --target web --remove-name-section --out-dir "$out_dir" \
+    "$target_dir/wasm32-unknown-unknown/release/${crate//-/_}.wasm"
+done

@@ -1,7 +1,8 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { gameView, setupOf } from "./arbitraries.test-support";
-import type { GameRecord, GuestUpdate, HostUpdate, Player, Setup, Vertex } from "./engine";
+import type { Player, Setup, Vertex } from "./engine";
+import type { GameRecord, GuestUpdate, HostUpdate } from "./net";
 import { type MoveRequest, localSeat } from "./moves.svelte";
 import {
   type Connection,

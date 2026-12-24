@@ -1,0 +1,22 @@
+[package]
+name = "chain-reaction-wasm-interface"
+description = "The data types of the web UI's interface, shared by its two WebAssembly modules"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Strategies of proptest for the interface's values, for the modules' tests.
+arbitrary = ["dep:proptest"]
+
+[dependencies]
+chain-reaction-engine.workspace = true
+chain-reaction-protocol.workspace = true
+proptest = { workspace = true, optional = true }
+serde.workspace = true
+tsify.workspace = true
+wasm-bindgen.workspace = true

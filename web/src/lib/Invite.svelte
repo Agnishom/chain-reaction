@@ -6,17 +6,24 @@
   import { onDestroy } from "svelte";
   import Glyph from "./Glyph.svelte";
   import Icon from "./Icon.svelte";
-  import { type QrMatrix, qrMatrix } from "./engine";
   import type { IconName } from "./icons";
+  import type { QrMatrix } from "./net";
   import type { Seat } from "./online.svelte";
   import { playerColour, playerTitle } from "./players";
   import QrCode from "./QrCode.svelte";
 
   let {
     link,
+    qr,
     seats,
     qrShown = $bindable(true),
-  }: { link: string; seats: readonly Seat[]; qrShown?: boolean } = $props();
+  }: {
+    link: string;
+    /** The QR code of the link, if it fits in one: otherwise the link itself remains. */
+    qr: QrMatrix | undefined;
+    seats: readonly Seat[];
+    qrShown?: boolean;
+  } = $props();
 
   /** How long the copy button shows that the link was copied. */
   const COPIED_MS = 2000;
@@ -27,16 +34,6 @@
   let uncopy: ReturnType<typeof setTimeout> | undefined;
   let linkField = $state<HTMLInputElement>();
   let copyButton = $state<HTMLButtonElement>();
-
-  /** The QR code of the link, while it is shown. */
-  const qr = $derived.by((): QrMatrix | undefined => {
-    if (!qrShown) return undefined;
-    try {
-      return qrMatrix(link);
-    } catch {
-      return undefined; // a link too long for any code: the link itself remains
-    }
-  });
 
   onDestroy(() => {
     clearTimeout(uncopy);
@@ -113,7 +110,7 @@
       <Icon name="qr" />
     </button>
   </div>
-  {#if qr}
+  {#if qrShown && qr !== undefined}
     <QrCode matrix={qr} label="QR code of the join link" />
   {/if}
   <ul class="seats" aria-label="Seats">

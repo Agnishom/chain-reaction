@@ -1,5 +1,6 @@
-//! The data types of online play: what the bindings of [`crate::online`] take and report. They
-//! follow the rules of the [parent module](super) [ref:wasm-interface-types], and each mirrors a
+//! The data types of online play: what the bindings of this module take and report, and the types
+//! it shares with the engine's module, from `chain-reaction-wasm-interface`. They follow the rules
+//! of the interface [ref:wasm-interface-types], and each mirrors a
 //! type of `chain-reaction-protocol` or `chain-reaction-net` by a total conversion that lists
 //! every variant, so that a new variant there fails to compile here until the interface says what
 //! it becomes.
@@ -10,7 +11,7 @@ use iroh::EndpointId;
 use serde::{Deserialize, Serialize};
 use tsify::Tsify;
 
-use super::{MoveError, Player, Setup, SetupError, Vertex, number};
+pub use chain_reaction_wasm_interface::*;
 
 /// How the host sets up a seat in its lobby.
 #[derive(Tsify, Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,18 +127,6 @@ impl From<message::SeatView> for SeatView {
             message::SeatView::You => Self::You,
             message::SeatView::Guest { connected } => Self::Guest { connected },
             message::SeatView::Open => Self::Open,
-        }
-    }
-}
-
-impl From<record::IllegalMove> for MoveError {
-    fn from(error: record::IllegalMove) -> Self {
-        match error {
-            record::IllegalMove::GameOver => Self::GameOver,
-            record::IllegalMove::NotAVertex => Self::NotAVertex,
-            record::IllegalMove::OccupiedByOther { owner } => Self::OccupiedByOther {
-                owner: Player(owner),
-            },
         }
     }
 }

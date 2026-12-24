@@ -1,5 +1,5 @@
 //! The data types of playing against the computer: what the binding of [`crate::computer`] takes
-//! and reports. They follow the rules of the [parent module](super) [ref:wasm-interface-types].
+//! and reports. They follow the rules of the interface [ref:wasm-interface-types].
 
 use chain_reaction_protocol::record;
 use serde::{Deserialize, Serialize};

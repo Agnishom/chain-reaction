@@ -1,6 +1,11 @@
-//! The bindings of online play: [`NetHost`] and [`NetGuest`] wrap the sessions of
-//! `chain-reaction-net`, and [`PeerKey`] is the secret key of a tab's endpoint. See
-//! `docs/design/online.md`.
+//! WebAssembly bindings of online play, the module that the page loads only when it plays online
+//! (see `docs/design/wasm-split.md`): [`NetHost`] and [`NetGuest`] wrap the sessions of
+//! `chain-reaction-net`, [`PeerKey`] is the secret key of a tab's endpoint, and [`qr`] draws the
+//! join link that the host shows. See `docs/design/online.md`.
+//!
+//! The module shares no Rust values with the engine's module (`chain-reaction-wasm`): what it
+//! takes and reports is the plain data of [`interface`], serialized, which it validates itself
+//! (a lobby's setup by the protocol's rules, with its own copy of the engine).
 //!
 //! In the browser, endpoints use iroh's public relays and address lookup ([`presets::N0`]), as
 //! the owner decided ([entry](../../devlog/entries/2026-12-23-iroh-relays.md)).
@@ -13,6 +18,11 @@
 //! The asynchronous methods take `&self` and return a promise. The promise owns a shared handle
 //! to the session (an [`Rc`]: the browser has one thread), so that a pending `next()` neither
 //! blocks a `play` nor keeps the bindings' object borrowed.
+
+#![forbid(unsafe_code)]
+
+pub mod interface;
+pub mod qr;
 
 use std::rc::Rc;
 use std::str::FromStr;
@@ -32,9 +42,8 @@ use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::{JsError, JsValue};
 use wasm_bindgen_futures::future_to_promise;
 
-use crate::interface::Vertex;
-use crate::interface::online::{
-    GuestPlayResult, GuestUpdate, HostPlayResult, HostUpdate, JoinError, Lobby, OpenError,
+use crate::interface::{
+    GuestPlayResult, GuestUpdate, HostPlayResult, HostUpdate, JoinError, Lobby, OpenError, Vertex,
 };
 
 /// How long a host waits for its endpoint to reach a relay before it gives up: without one, no
@@ -305,11 +314,11 @@ mod tests {
     use iroh_tickets::endpoint::EndpointTicket;
     use proptest::prelude::*;
 
+    use chain_reaction_wasm::Game;
+    use chain_reaction_wasm_interface::arbitrary::any_setups;
+
     use super::{PeerKey, lobby_host, parse_ticket};
-    use crate::Game;
-    use crate::interface::RestartResult;
-    use crate::interface::online::{JoinError, Lobby, OpenError, SeatChoice};
-    use crate::tests::any_setups;
+    use crate::interface::{JoinError, Lobby, OpenError, RestartResult, SeatChoice};
 
     proptest! {
         /// A key's text has 64 lowercase hexadecimal digits and reads back as the same key.
@@ -352,9 +361,10 @@ mod tests {
             prop_assert_ne!(parse_ticket(short), Ok(addr));
         }
 
-        /// A lobby opens exactly when the hot-seat game accepts its setup and it has one seat
-        /// choice per player; otherwise the error says which: the setup's error, the same as the
-        /// hot-seat game's, or the count of seat choices.
+        /// A lobby opens exactly when the hot-seat game (of the engine's module, which shares no
+        /// values with this one) accepts its setup and it has one seat choice per player;
+        /// otherwise the error says which: the setup's error, the same as the hot-seat game's,
+        /// or the count of seat choices.
         #[test]
         fn a_lobby_opens_with_an_accepted_setup_and_a_seat_per_player(
             setup in any_setups(),

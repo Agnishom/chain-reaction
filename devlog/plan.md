@@ -8,10 +8,9 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 
 In the owner's order of priority, from `queue.toml`.
 
-1. [Split the WebAssembly: load networking only for online play](#wasm-split) (task, active)
-2. [Undo in analysis mode](#analysis-undo) (feature, active)
-3. [Analyse a finished game](#game-review) (feature, active)
-4. [Which end rule is most natural?](#compare-end-rules) (question, open)
+1. [Undo in analysis mode](#analysis-undo) (feature, active)
+2. [Analyse a finished game](#game-review) (feature, active)
+3. [Which end rule is most natural?](#compare-end-rules) (question, open)
 
 ## Waiting for the owner
 
@@ -74,7 +73,7 @@ flowchart LR
   thm_turn_bound["A never-ending stabilization comes within 2m − n + 1 turns"]:::done
   thm_waves["Waves are a legal order, and the engine's test terminates"]:::done
   typescript_guidelines["A TypeScript section in the preamble?"]:::open
-  wasm_split["Split the WebAssembly: load networking only for online play"]:::active
+  wasm_split["Split the WebAssembly: load networking only for online play"]:::done
   winner_complexity["How hard is it to decide who wins?"]:::open
   engine_rules --> algorithm_baselines
   play_vs_algorithm --> analysis_mode
@@ -137,7 +136,6 @@ flowchart LR
 - [Undo in analysis mode](#analysis-undo) (feature)
 - [Continuous integration](#ci) (task)
 - [Analyse a finished game](#game-review) (feature)
-- [Split the WebAssembly: load networking only for online play](#wasm-split) (task)
 
 ## Ready to start
 
@@ -609,9 +607,9 @@ flowchart LR
 
 **Split the WebAssembly: load networking only for online play**
 
-- task · active · [note](items/wasm-split.md)
+- task · done · [note](items/wasm-split.md)
 - Depends on: [Analysis mode: play the computer with the game tree beside the board](#analysis-mode)
-- Log: [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md)
+- Log: [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md), [The WebAssembly split in two: online play loaded on demand](entries/2026-12-24-wasm-split-built.md)
 
 ### winner-complexity
 

@@ -1,17 +1,14 @@
-// The engine, for the UI: the only module that imports the generated WebAssembly bindings
-// [ref:wasm-output], whose types are generated from the interface's Rust types
-// [ref:wasm-interface-types]. The rest of the UI imports the types from here.
+// The engine, for the UI: the only module that imports the generated bindings of the engine's
+// WebAssembly module [ref:wasm-output], whose types are generated from the interface's Rust types
+// [ref:wasm-interface-types]. The rest of the UI imports the types from here, but those of online
+// play, whose module is loaded only to play online, from net.ts (docs/design/wasm-split.md).
 
 import initWasm, {
   Game,
   Study,
   computerMove,
-  NetGuest,
-  NetHost,
-  PeerKey,
   defaultSetup,
   horizonLimits,
-  qrMatrix,
   randomBoard,
   setupLimits,
 } from "./wasm/chain_reaction_wasm.js";
@@ -19,7 +16,6 @@ import type {
   ComputerRequest,
   ComputerResult,
   MoveReport,
-  QrMatrix,
   Reaction,
   Setup,
   StudyRequest,
@@ -36,55 +32,33 @@ export type {
   ComputerError,
   ComputerRequest,
   ComputerResult,
-  ConnectionStatus,
   Content,
   DepthResult,
-  Divergence,
   Effect,
   End,
   EndRule,
   ExpandRequest,
   ExpandResult,
-  GameRecord,
   GameView,
-  GuestPlayResult,
-  GuestProblem,
-  GuestUpdate,
   Hole,
-  HostPlayResult,
-  HostSeat,
-  HostUpdate,
-  JoinError,
-  Lobby,
-  Loss,
   MoveError,
   MoveReport,
   Next,
-  OpenError,
   Outcome,
-  Peer,
   PlayResult,
   Player,
   PlayerView,
-  ProposeError,
   Ranking,
   Reach,
-  RecordError,
   Refusal,
-  Rejection,
   RestartResult,
   Score,
-  SeatChoice,
-  SeatView,
-  SeatsError,
-  SessionEnd,
   Settling,
   Setup,
   SetupError,
   SetupLimits,
   Snapshot,
   Spread,
-  StateProblem,
   Status,
   StudiedMove,
   StudyRequest,
@@ -92,16 +66,8 @@ export type {
   Tiling,
   TreePosition,
   Vertex,
-  Violation,
   Wave,
 } from "./wasm/chain_reaction_wasm.js";
-
-/** The bindings of online play, for network.ts. */
-export { NetGuest, NetHost, PeerKey };
-
-/** The QR code of a text, as a matrix of modules (it throws if the text is too long). */
-export { qrMatrix };
-export type { QrMatrix };
 
 /**
  * What the UI uses of a reaction, the waves after a move that never ends: the engine's cursor,

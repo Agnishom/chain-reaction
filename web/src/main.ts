@@ -16,7 +16,7 @@ import {
 import { joinLink, joinTicket } from "./lib/link";
 import { createMatch } from "./lib/match.svelte";
 import { localSeat } from "./lib/moves.svelte";
-import { browserNetwork } from "./lib/network";
+import { browserNetwork, preloadNet } from "./lib/network";
 import { createPlay } from "./lib/play.svelte";
 import { parsePreview } from "./lib/preview";
 import { createPreviewer } from "./lib/previewer.svelte";
@@ -26,6 +26,13 @@ import { type YouPlay, parseYouPlay } from "./lib/you-play";
 const target = document.getElementById("app");
 if (target === null) {
   throw new Error("index.html has no #app element");
+}
+
+// A page opened on a join link fetches the module of online play at once, alongside the engine's;
+// any other page fetches it only if it hosts a game (docs/design/wasm-split.md).
+const ticket = joinTicket(window.location.hash);
+if (ticket !== undefined) {
+  preloadNet();
 }
 
 // The start screen's last choices in this browser, if any; the URL carries no setup.
@@ -81,7 +88,6 @@ const previewer = createPreviewer({
 // reports it. Otherwise the page opens on the start screen, and its choice starts the match. The
 // join begins before the page is shown, which is then never the start screen, whose address
 // has no join link.
-const ticket = joinTicket(window.location.hash);
 if (ticket !== undefined) {
   void play.join(ticket);
 }

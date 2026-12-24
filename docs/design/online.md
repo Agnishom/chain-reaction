@@ -62,7 +62,9 @@ The crates follow the preamble's split: pure code, then effects at the edges.
   runs both natively (tests, with tokio) and in the browser (`wasm-bindgen-futures`). It spawns
   tasks with `n0_future::task::spawn`, uses tokio's `sync` channels, and sleeps with
   `n0_future::time`.
-- **`chain-reaction-wasm`** wraps the sessions for the web UI.
+- **`chain-reaction-wasm`** wraps the sessions for the web UI. (Since 2026-12-24 that is
+  `chain-reaction-wasm-net`, a WebAssembly module of its own, loaded only to play online: see
+  [wasm-split](wasm-split.md).)
 
 ## The protocol
 
