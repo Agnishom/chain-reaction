@@ -10,8 +10,9 @@ are in the [preamble](../preamble.md); the terms (chip, configuration, threshold
 stabilization, odometer, owner, capture, move) are those of the [glossary](glossary.md). A few more
 terms of the engine (wave, endless, settling, skipped, out) are defined
 [below](#terms-of-the-engine). Decisions and their reasons are in the design notes
-([links below](#further-reading)), not here. The everyday commands (install, test, build, serve)
-are in the [README](../README.md).
+([links below](#further-reading)), not here. The algorithm that plays the game has its own
+document, [algorithm.md](algorithm.md). The everyday commands (install, test, build, serve) are in
+the [README](../README.md).
 
 ## Layers
 
@@ -19,6 +20,8 @@ are in the [README](../README.md).
           theory/ (Lean 4 + Mathlib)        justifies, in doc comments
                        ┆
   crates/engine ───────┘   pure rules: graphs, players, boards, stabilization, games
+        │
+        ├── crates/ai      pure agents (Random, Greedy, Search) and the arena; not yet in the app
         │
   crates/protocol          pure wire data: setups, boards, records, messages, host and guest machines
         │
@@ -29,11 +32,13 @@ are in the [README](../README.md).
   web/                     Svelte UI: modes of play, match loop, board, animation
 ```
 
-Each layer depends only on the layers above it. `crates/wasm` depends on the engine, the protocol
-and net; the web UI reaches all of them only through the bindings. The workspace
-([Cargo.toml](../Cargo.toml), `[workspace.lints]`) forbids `unsafe_code` in every member (the four
-crates under `crates/` also say `#![forbid(unsafe_code)]`; the devlog tool in `tools/devlog` relies
-on the workspace lint alone), and denies warnings, `missing_docs`, Clippy's pedantic group,
+Each layer depends only on the layers above it. `crates/ai` depends on the engine alone, and
+nothing depends on it yet: the bindings do not expose it, so the app cannot play against it (the
+first slice of [play against the computer](design/play-vs-computer.md) will). `crates/wasm` depends
+on the engine, the protocol and net; the web UI reaches all of them only through the bindings. The
+workspace ([Cargo.toml](../Cargo.toml), `[workspace.lints]`) forbids `unsafe_code` in every member
+(the five library crates under `crates/` also say `#![forbid(unsafe_code)]`; the devlog tool in
+`tools/devlog` relies on the workspace lint alone), and denies warnings, `missing_docs`, Clippy's pedantic group,
 `wildcard_enum_match_arm`, `unwrap_used`, `expect_used`, `panic` and `indexing_slicing`.
 [clippy.toml](../clippy.toml) allows unwrapping, `expect`, `panic` and indexing in tests, where
 they are assertions.
@@ -181,7 +186,8 @@ what its history leads to. It is read through `setup()`, `history()`, `status()`
 `ToMove { player, position: Stable }` or `Over { end, board }`, where `board` is the final board,
 which is not stable after an endless move.
 
-`End` says why the game ended and who won. `Outcome` is `Won(player)` or `Drawn`.
+`End` says why the game ended and who won. `Outcome` is `Won(player)` or `Drawn`, and
+`End::outcome()` reads it from any end; the algorithm and its arena read results only through it.
 
 | End                               | When                                                         | Result                           |
 | --------------------------------- | ------------------------------------------------------------ | -------------------------------- |
@@ -262,7 +268,7 @@ between the Lean definitions and the engine yet
 [crates/protocol](../crates/protocol/src/lib.rs) (`chain-reaction-protocol`) is pure and sans-IO:
 plain wire data, the one path by which it becomes trusted, and the host and guest state machines,
 which take events and return messages to send. It depends on the engine, serde, postcard, rand and
-rand_pcg.
+rand_chacha.
 
 | Module                                          | Responsibility                                                                                                   |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -453,6 +459,16 @@ rejects if `HostSession::close` fails (a task of the router's shutdown failed). 
 types of the online methods are written by hand (`unchecked_return_type`) and are not checked
 against the Rust code.
 
+## Algorithm
+
+[crates/ai](../crates/ai/src/lib.rs) (`chain-reaction-ai`) plays the game: the `Agent` trait and
+its law, the agents `Random`, `Greedy` and `Search` (alpha-beta with iterative deepening under a
+node or time budget, over an explicit evaluation), and the arena that measures them on fixed seeds
+under any end rule. It is pure and deterministic given a seed (`ChaCha8Rng`, passed in), sees the
+game only through the engine's public interface, and reads every end from `End::outcome()`.
+[algorithm.md](algorithm.md) describes it; [algorithm-results.md](algorithm-results.md) holds the
+measured strength.
+
 ## Web UI
 
 [web/](../web/src/main.ts) is TypeScript and Svelte 5, built with Vite. It holds no game rules:
@@ -496,7 +512,7 @@ focus.
 `restart` callback calls `match.newGame`, and `createMatch`'s `seat` calls `play.source(player)`,
 which is `online.source(player)` in an online mode and `local.source` otherwise. That is how a mode
 picks the move source. A new mode (such as "Against the computer", which the start screen and
-moves.svelte.ts name for when the algorithm exists) is a new `MoveSource` and a new `Mode` case;
+moves.svelte.ts name for when the algorithm is in the app) is a new `MoveSource` and a new `Mode` case;
 the match loop does not change.
 
 `loadEngine` (engine.ts) awaits the module's initialisation (top-level await, hence
@@ -627,7 +643,8 @@ A random board is a square grid with holes, symmetric under the half-turn about 
 _fair_: connected, every cell with at least 2 neighbours (`MIN_DEGREE`). Between 15 % (rounded up,
 on grids with both sides at least 3, `DENSE_FROM`) and 30 % (rounded down) of the cells are holes
 (`REMOVED_PERCENT`, `hole_bounds`). Narrower grids may hold fewer, or none: 2 × 2, 2 × 3 and 2 × 4
-hold none. It is a pure function of (rows, cols, seed), computed by a seeded `Pcg64`: it draws a
+hold none. It is a pure function of (rows, cols, seed), computed by a seeded `ChaCha8Rng` (the
+project's one seeded generator, shared with the algorithm): it draws a
 target number of holes from least to most, then makes up to 8 (`ATTEMPTS`) greedy carvings of
 shuffled `orbits`, each stopping at the target, and falls back on a depth-first `search`. Messages
 carry the holes, not the seed. Decisions and reasons are in [boards.md](design/boards.md) and
@@ -682,8 +699,12 @@ the module) until `npm run wasm` or `npm run dev` has run.
   PATH a clang that finds no C headers). Its shell hook sets `git config core.hooksPath .githooks`,
   which enables the commit checklist's `commit-msg` hook.
 
+The algorithm's match runner is a binary of the workspace: `cargo run --release -p chain-reaction-ai
+--bin arena -- --suite quick` (see [algorithm.md](algorithm.md#the-arena)). No package of the flake
+builds it, and nothing builds `crates/ai` for WebAssembly, since the bindings do not use it yet.
+
 `nix flake check` is the single gate. Its checks: `web` (the build), `rust-tests`
-(`cargo test --workspace`), `clippy`, `rustfmt`, `web-lint` (exactly
+(`cargo test --workspace`, the algorithm's tests included), `clippy`, `rustfmt`, `web-lint` (exactly
 `npm run check && npm run lint && npm run format:check`), `web-test` (`npm test`), `theory`
 (`lake build --wfail`), `tagref`, `markdown-links` (lychee, offline, anchors included),
 `devlog-index`, `nixfmt`, `shellcheck`, `commit-checklist` and `no-generated-files`. The generated
@@ -710,7 +731,8 @@ Each layer is tested through its public interface, with property tests first.
     waves against a literal reference implementation of firing in random order (chips conserved,
     only the mover's vertices fire, captures exactly the owner changes); the same board and
     odometer as random sequential orders; the endless test against brute-force cycle detection
-    (`small`); the turn bound; legal moves and skips; and replay. Its
+    (`small`); the turn bound; legal moves and skips; the outcome of every end against the final
+    board (`the_outcome_agrees_with_the_final_board`); and replay. Its
     `most_chips_games_end_within_the_turn_bound` runs under Most chips only. Each property of
     end_rules.rs runs under its own rule (Elimination, Misère against Most chips for two, One owner,
     Fixed horizon), and end_rules.rs also checks which setups each rule allows and two fixed games
@@ -728,6 +750,10 @@ Each layer is tested through its public interface, with property tests first.
   change only their peer's seat: a join seats the peer in its own seat or the first open one, or
   refuses it; a leave opens the seat before the start and only marks the peer disconnected after
   it; once started, every seat keeps its holder.
+- **Algorithm** ([tests/properties](../crates/ai/tests/properties/main.rs), proptest): the law of
+  agents for every agent under every end rule on grids, hexagonal grids and grids with holes;
+  alpha-beta against a plain minimax, iterative deepening and its budgets, and the arena's
+  accounting, also under every end rule. [algorithm.md](algorithm.md#tests) lists them.
 - **Net** ([tests/sessions](../crates/net/tests/sessions/main.rs), tokio): real iroh endpoints on
   127.0.0.1 with relays disabled. A game to its end, a full game, reloads, replaced connections,
   retries, version mismatches, malformed, oversized, truncated and silent peers, backlog, and every
@@ -754,6 +780,9 @@ Each layer is tested through its public interface, with property tests first.
 
 - [README](../README.md): the everyday commands.
 - [Glossary](glossary.md): the terms used here.
+- [The algorithm](algorithm.md), its [measured strength](algorithm-results.md), its
+  [design](design/algorithm.md), and the design of
+  [play against the computer](design/play-vs-computer.md).
 - [Online play](design/online.md): the protocol, the state machines, connections and failures.
 - [Boards](design/boards.md): hexagonal boards and random boards.
 - [End rules](design/end-rules.md): the five end rules and their constraints.

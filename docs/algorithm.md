@@ -1,0 +1,328 @@
+# The algorithm
+
+_Kept current with the code: a commit that changes anything described here updates this document
+in the same commit._
+
+This document describes the algorithm that plays Chain Reaction, as built in
+[crates/ai](../crates/ai/src/lib.rs) (`chain-reaction-ai`), for an engineer new to the project: the
+agents, the evaluation, the search, the match runner that measures them, how fast and how strong
+they are, how they are tested, and what they do not do. The decisions and their reasons are in
+the design note [design/algorithm.md](design/algorithm.md); the measured results are in
+[algorithm-results.md](algorithm-results.md). The terms of the game (chip, vertex, threshold,
+stabilization, move, owner) are those of the [glossary](glossary.md), and those of the engine
+(endless, skipped, out) are defined in [architecture.md](architecture.md#terms-of-the-engine).
+
+## Place in the architecture
+
+The crate depends on the engine alone, plus `rand` and `rand_chacha` for its seeded generator. It
+is pure and deterministic, like the engine: no I/O, no clock of its own, no randomness that is not
+passed in. Nothing in the workspace depends on it yet. The bindings in `crates/wasm` do not expose
+it, so the web app cannot play against it; that is the first slice of
+[play against the computer](design/play-vs-computer.md), still to be built. The library builds for
+`wasm32-unknown-unknown`; only `SystemClock`, which needs the operating system's clock, is left out
+there.
+
+An agent sees the game only through the engine's public interface: `Game::status()`,
+`Game::legal_moves()`, `Game::play()`, `Game::setup()` (for the graph and the players) and
+`End::outcome()`. It never decides itself whether a game
+is over or who won, so it plays every end rule (Elimination, Most chips, One owner, Fixed horizon,
+Misère; see [end-rules.md](design/end-rules.md)) without knowing which one it is playing.
+
+| Module                                           | Responsibility                                                              |
+| ------------------------------------------------ | --------------------------------------------------------------------------- |
+| [agent.rs](../crates/ai/src/agent.rs)            | `Agent` and its law; `Turn`; `SeededRng` and `seeded`                       |
+| [nonempty.rs](../crates/ai/src/nonempty.rs)      | `NonEmpty`: nonempty sequences, a stable sort, uniform choices              |
+| [evaluation.rs](../crates/ai/src/evaluation.rs)  | `Score`, `score` (exact or estimated) and `evaluate` with its weights        |
+| [random.rs](../crates/ai/src/random.rs), [greedy.rs](../crates/ai/src/greedy.rs) | the baselines `Random` and `Greedy`        |
+| [search.rs](../crates/ai/src/search.rs)          | `Search`: alpha-beta with iterative deepening; `Value`, `Analysis`, `alpha_beta` |
+| [budget.rs](../crates/ai/src/budget.rs)          | `Budget` (nodes or time), `Clock`, `Unclocked`, `SystemClock`               |
+| [roster.rs](../crates/ai/src/roster.rs)          | every agent by name: `roster`, `by_name`, `SEARCH_NODES`                    |
+| [arena.rs](../crates/ai/src/arena.rs)            | `play` (one game), `Tournament`, `Matchup`, `Tally`                         |
+| [bin/arena.rs](../crates/ai/src/bin/arena.rs)    | the `arena` command: suites, end rules, threads, table, CSV and Markdown output |
+| [examples/search_speed.rs](../crates/ai/examples/search_speed.rs) | the node rate and depth of the search on sampled positions |
+
+## Agents and their law
+
+A `Turn<'g, G>` is a game in which someone is to move, with every legal move and the game after
+it. Only `Turn::of(game)` makes one; it returns `None` when the game is over, and otherwise plays
+each of the engine's legal moves, in the engine's order, through `Game::play`. Its moves are a
+`NonEmpty`: a game that is not over always has a legal move, because the engine passes over the
+players who have none and ends the game when nobody has. So no agent handles an empty list.
+
+```rust
+pub trait Agent<G: Graph> {
+    fn choose(&self, turn: &Turn<'_, G>, rng: &mut SeededRng) -> G::Vertex;
+}
+```
+
+**The law** (on the trait, and checked for every agent of the roster by a property test):
+
+- _legality:_ the vertex returned is one of the turn's moves, which are the engine's legal moves;
+- _determinism:_ the vertex depends only on the turn and the state of the generator, so the same
+  seed gives the same choice.
+
+An agent keeps no state between calls and sees only the game. So a game between agents is a
+function of its setup, its seats and its seed, and replays from them.
+
+**The generator.** `SeededRng` is `rand_chacha::ChaCha8Rng`, and `seeded(seed: u64)` builds one
+with `SeedableRng::seed_from_u64`. Its stream for a seed is fixed by the algorithm, not by the
+platform, so a game played in the browser would replay natively. It is the one seeded generator of
+the project: the protocol's random boards ([random.rs](../crates/protocol/src/random.rs)) use it
+too.
+
+**The agents**, simplest first:
+
+- **`Random`** chooses a legal move uniformly at random.
+- **`Greedy`** plays every legal move and keeps one whose resulting game has the best `score` for
+  the mover, ties broken uniformly at random. A move after which the engine reports the mover as
+  the winner scores best, so Greedy never misses a win in one move, under any end rule.
+- **`Search`** under a node budget (below). A search under a time budget is deliberately not an
+  `Agent`, since its choice depends on the machine.
+
+Uniform choices come from `NonEmpty::choose_max_by_key`: one pass of reservoir sampling, which
+keeps the `k`-th element seen with the greatest key with probability `1/k`, so each of the `n`
+elements with that key is chosen with probability `1/n`. The draws, and so the choice for a seed,
+depend only on the keys in order. `Random` is the case where every key is equal.
+
+The roster ([roster.rs](../crates/ai/src/roster.rs)) names `random`, `greedy` and `search` (a
+search with `SEARCH_NODES` = 10,000 nodes per move), and `by_name` also reads `search:N`, a search
+with `N` nodes.
+
+## The evaluation
+
+[evaluation.rs](../crates/ai/src/evaluation.rs) values a game for a player `p`:
+
+- `score(game, p)` is exact when the game is over: `Score::Won` if `End::outcome()` is a win for
+  `p`, `Score::Lost` if it is a win for someone else, and `Score::Estimate(0)` for a draw (which
+  the board-decided ends, a fixed horizon and nobody able to place, can give). Otherwise it is
+  `Score::Estimate(evaluate(graph, players, board, p))`. The derived order of `Score` is the
+  player's preference: a loss, then estimates from worse to better, then a win.
+- `evaluate` is a function of the board alone: not of whose turn it is, nor of the history, nor of
+  the end rule. Call a vertex _critical_ when it holds one chip fewer than its degree (its
+  threshold), so that one more chip makes it fire; an empty vertex is never critical. Then
+
+  `evaluate = CHIP · (chips of p − chips of the opponent with the most)`
+  `         + SAFE_CRITICAL · (critical vertices of p with no critical enemy neighbour)`
+  `         − VULNERABLE · (critical vertices of p with a critical enemy neighbour)`
+
+| Weight          | Value | Why                                                                                         |
+| --------------- | ----: | ------------------------------------------------------------------------------------------- |
+| `CHIP`          |     2 | The game is won on chips, so material is the main term; 2 lets the others be half a chip.   |
+| `SAFE_CRITICAL` |     1 | Half a chip: a chip there fires it and captures its neighbours, and no enemy can defuse it by firing into it first; but it is a threat, not yet chips. |
+| `VULNERABLE`    |     3 | A chip and a half: a critical enemy neighbour can fire into it and capture it, which costs at least its chips and gives the captor at least two more; whether the enemy does depends on the rest of the board. |
+
+The weights were reasoned, not tuned to the benchmarks (the preamble's Goodhart rule), and a
+property test checks that the evaluation does not depend on how the board is drawn: the same game
+on the transposed grid scores the same for every player at every move. The weights were reasoned
+for a game won on chips. They are the same under every end rule; see [Limits](#limits).
+
+## The search
+
+[search.rs](../crates/ai/src/search.rs) is depth-limited alpha-beta with iterative deepening under
+a budget. Its module documentation states each definition and invariant precisely; this section
+summarises them.
+
+**Values.** Every position is valued from the point of view of the _root player_, the player to
+move where the search starts, as a `Value`:
+
+- `Lost { ply }`, `Estimate(e)` or `Won { ply }`, where `ply` is the number of moves from the root
+  to a game that is over, and `Estimate` is the evaluation (or a draw, at 0);
+- ordered by the root player's preference: losses (sooner worse), then estimates, then wins
+  (sooner better). So the search prefers the quickest win and, when lost, the slowest loss.
+- `Lost { ply: 0 }` and `Won { ply: 0 }` (a game over before any move) are never returned by a
+  search, so they serve as −∞ and +∞.
+
+**The paranoid reduction.** With three or more players, every other player is assumed to play
+against the root player: positions where the root player is to move are _max_ nodes, all others
+_min_ nodes. With two players this is minimax. Who is to move is read from the engine's status at
+each position, so skipped players and players who are out are followed as the engine decides (a
+hand-made test checks a position where a skip makes the root player move twice in a row). A
+paranoid win is a forced win against any play of the others; a paranoid loss need not be one, since
+the others need not cooperate.
+
+**Minimax at depth `d`.** The depth-`d` value of a position is its exact value if the game is over,
+its estimate if `d = 0`, and otherwise the greatest (max node) or least (min node) depth-`(d − 1)`
+value of the positions after its legal moves.
+
+**Alpha-beta.** `alpha_beta(turn, depth, rng)` computes the depth-`d` value of the root exactly,
+and chooses the first move with that value in the search order. It is fail-soft: a position
+searched in the window `(α, β)` returns its value if that lies strictly inside, and otherwise a
+bound on the same side. At the root, each move after the first is searched in the window
+`(best so far, +∞)`, since only a strictly greater value changes the choice.
+
+**Move ordering.** Before a position's moves are searched, each child is valued as a leaf (exactly
+if the game is over, by the evaluation otherwise). A max node searches the best first, a min node
+the worst first (for the root player), by a stable sort. At the root, ties are broken by a key
+drawn from the generator for each move, once per choice, so that equal moves are chosen uniformly
+and the choice is a function of the seed. The order of the root's moves is the same at every depth.
+
+**Iterative deepening.** `Search::analyse` first takes the search to depth 1, which is the root's
+moves in that order (the first is a best one) and plays no nodes. Then it searches to depth 2, 3,
+…, each a full alpha-beta search, and stops when:
+
+1. the budget runs out: the search in progress is discarded, and the deepest completed one is
+   played;
+2. the maximum depth is reached (`max_depth`, unlimited for `Search::with_nodes`);
+3. the move is forced (one legal move);
+4. a completed search is _final_: deeper searches would give the same value and move. It is final
+   when it is
+   - _exact:_ no position was valued at the horizon, so a deeper search visits the same positions
+     with the same values; or
+   - _decisive:_ its value is `Won { ply: p }` or `Lost { ply: p }` with `p ≤ d`. A win means a
+     strategy that wins within `p` moves against every play of the others, every line of which
+     ends within the depth; a deeper search finds the same strategy and no faster one. A loss is
+     symmetric.
+
+The result is an `Analysis { best, value, depth, certainty, nodes }`, where `nodes` counts every
+node played, the discarded search's included.
+
+**Budgets.** [budget.rs](../crates/ai/src/budget.rs). A _node_ is one move the search plays through
+the engine. Expanding a position spends one node per legal move, all at once, before playing them
+(they are all needed to order them), and only if the budget allows them all; the root's own moves,
+played by `Turn::of`, are not counted.
+
+- `Budget::Nodes(n)`: never more than `n` nodes. Deterministic: the analysis, and so the move, is a
+  function of the turn, the seed and the budget. Only `Search` over a node budget (the type
+  `Search<Unclocked>`) implements `Agent`.
+- `Budget::Time { limit, clock }`: no expansion starts once `limit` has passed on `clock` since the
+  search began, so the search may overrun by one expansion. The move depends on the machine and its
+  load, so a game played under a time budget replays only from its recorded moves, not from its
+  seed. A timed search is used through `Search::analyse` alone.
+
+**Clocks.** The crate reads no clock of its own. A `Clock` gives the time elapsed since its origin,
+and its law says that time never decreases. `Unclocked` is a type with no values, so a budget over
+it can only count nodes. `SystemClock` is the operating system's monotonic clock, which nothing in
+the workspace uses yet; it does not exist on `wasm32-unknown-unknown`, where the browser is to
+supply its own clock (`performance.now()` in a Web Worker, by the design of
+[play against the computer](design/play-vs-computer.md)).
+
+## The arena
+
+[arena.rs](../crates/ai/src/arena.rs) plays and tallies games; [bin/arena.rs](../crates/ai/src/bin/arena.rs)
+is the command.
+
+- `play(graph, end_rule, seats, seed)` plays one game, one player per seat in seat order, every
+  agent drawing from one generator seeded with `seed`, in the order of the moves. It fails with
+  `PlayError::Setup` when the engine refuses the setup (Misère with more than two players, One
+  owner with two, a horizon beyond the longest game), and with `PlayError::Illegal` if an agent
+  breaks its law. Its `Record` holds the players, the history and the outcome.
+- A `Tournament` plays every board, every number of players, every _seat order_ of distinct agents
+  of the lineup (the first seated moves first) and every seed, under one end rule. A board and a
+  number of players that the rule does not allow play no game, and `Tournament::excluded` lists
+  them with the reason. Games are aggregated into one `Matchup` per board, number of players and
+  set of agents: each agent's wins, draws and losses, its results when it moved first, the first
+  player's wins, the moves, and the number of distinct games and distinct openings (the first 4
+  moves, `OPENING`). The tally does not depend on the order of the games, so they may be played in
+  parallel.
+
+The command:
+
+```text
+arena [--agents random,greedy,search] [--boards 3x3,5x5,9x6] [--players 2,3] [--seeds 16]
+      [--first-seed 0] [--rule elimination] [--threads N] [--format table|csv|markdown]
+arena --suite quick|full [--rule elimination] [--threads N] [--format table|csv|markdown]
+```
+
+`--rule` is `elimination` (the default, as in the game), `most-chips`, `one-owner`,
+`fixed-horizon:H` or `misere`; the boards and numbers of players it leaves out are reported on
+standard error, and a run with no game left fails. The two suites play `random`, `greedy`,
+`search:1000` and `search:10000` on the 3×3, 5×5 and 9×6 grids with 2 players and the 5×5 grid
+with 3 players, with seeds 0 to 3 (`quick`, 240 games) or 0 to 63 (`full`, 3,840 games). A suite
+fixes the agents, boards, players and seeds, but not the rule. The games are spread over
+`--threads` threads, each with its own agents, and the results do not depend on the number of
+threads. `--format markdown` prints the rule, a summary (for 2 players, a matrix of the games each
+agent won against each other; for more, each agent's share of the wins) and a table of every
+matchup with a 95% Wilson interval for each win rate.
+
+**Reading and regenerating the results.** [algorithm-results.md](algorithm-results.md) holds the
+generated tables and their discussion, and [algorithm-results/](algorithm-results/README.md) the
+CSV files and node rates, with the commands that regenerate them. The suite results depend only on
+the code, the seeds and the rule, so a changed CSV means the agents play differently. The full
+suite was measured under Most chips, before the end rules existed; the code reproduces those CSV
+files byte for byte with `--rule most-chips`. Under Elimination only the quick suite has been run.
+
+## Performance
+
+These figures were measured on the owner's laptop (aarch64-darwin, 10 threads), in a release build;
+they depend on the machine and its load. The sources are the tables of
+[algorithm-results.md](algorithm-results.md) and the files of
+[algorithm-results/search-speed/](algorithm-results/README.md).
+
+- **Node rate.** The `search_speed` example searches positions from games between Greedy players
+  under Most chips, on one thread. On 9×6 the rate falls from about 2.7M nodes/s after 2 moves to
+  about 0.2M after 80, because later boards hold more chips and take longer to stabilize; over all
+  positions it is 0.46M–1.01M nodes/s depending on the board and budget. A move of `search:10000`
+  on 9×6 takes 4 to 56 ms.
+- **Depth.** On 9×6, 1,000 nodes complete only depth 1 for most of the game, and 10,000 nodes
+  depth 2 early and mostly 3 later. On 3×3, 10,000 nodes reach depth 6 to 7 early in the game.
+- **Suites.** The quick suite takes about 17 s on 10 threads (17.0 s under Elimination, 17.9 s
+  under Most chips, at the merge of the end rules); the full suite under Most chips 253.5 s.
+- **Where the time goes.** An earlier profile found most of it in three places: allocating the
+  engine's board maps (each move played is a new game value), stabilization, and evaluating every
+  child to order the moves.
+
+## Strength
+
+Under Most chips (full suite, 128 games per pair), the agents are strictly ordered on every board
+with two players: `search:10000` > `search:1000` > `greedy` > `random`, the stronger agent of each
+pair winning 84–100% of the games. With three players on 5×5 the order holds but the margins are
+smaller. Under Elimination, the quick suite gave the same 2-player results as under Most chips, in
+shorter games. [algorithm-results.md](algorithm-results.md) has the tables, their caveats
+(repeated openings make the intervals too narrow; every opponent but Random shares the evaluation)
+and the discussion of where Search loses.
+
+## Tests
+
+The tests are property tests ([tests/properties](../crates/ai/tests/properties/main.rs), proptest)
+over random games, plus a few positions made by hand and unit tests of the command. Random setups
+come from [support.rs](../crates/ai/tests/properties/support.rs), which draws every end rule
+(a fixed horizon among those the board allows) and keeps the setups the engine accepts.
+
+- [agents.rs](../crates/ai/tests/properties/agents.rs): the law of agents for every agent of the
+  roster, under every end rule, on grids, hexagonal grids and grids with holes up to 4 × 4 with 2
+  to 4 players (`every_agent_obeys_the_law_on_grids`, `_on_hex_grids`, `_on_grids_with_holes`);
+  Greedy takes a win in one; uniform choices reach every tie and only ties; the sort is stable; the
+  evaluation is invariant under transposition.
+- [search.rs](../crates/ai/tests/properties/search.rs), on grids up to 3 × 3 with 2 or 3 players
+  under every end rule, against a plain minimax written from the definition: alpha-beta is minimax,
+  and a final value (exact or decisive) is the value one depth deeper, with the same move;
+  iterative deepening plays alpha-beta's move at the depth it reaches, within its budget, stops
+  early only when it must, and stops at the first final value; the same under a time budget, on a
+  deterministic ticking clock; the search is a function of seed and budget; it takes a win in one
+  under any budget and avoids a loss in two at depth 2 (these last three on grids up to 4 × 4 with
+  2 to 4 players). Positions made by hand, under Most chips (under Elimination some of their moves would
+  end the game): the only winning move on a 2 × 3 grid, the only safe move there (which Greedy
+  misses), and a 3 × 3 position with three players where a skipped player makes the root move twice
+  in a row, which a search assuming the next seat always moves gets wrong.
+- [arena.rs](../crates/ai/tests/properties/arena.rs): under every end rule, a game is a function of
+  its seed and replays through the engine to its recorded outcome, and fails exactly when the
+  engine refuses its setup; a tournament leaves out exactly the boards and numbers of players the
+  rule refuses, plays each other game once, and accounts for every game once, crediting each result
+  to the agent that played it; the tally does not depend on the order of the games.
+- `mod tests` of [bin/arena.rs](../crates/ai/src/bin/arena.rs): every suite parses; the 2-player
+  matrix accounts for every game of a pair; the number of threads does not change the results.
+
+The engine's own tests check `End::outcome` against the final board under every rule
+(`the_outcome_agrees_with_the_final_board` in
+[rules.rs](../crates/engine/tests/properties/rules.rs)). `cargo test --workspace`, and so
+`nix flake check`, runs all of them; no gate builds the crate for WebAssembly.
+
+## Limits
+
+- **One evaluation for every rule.** The evaluation scores chips and critical vertices, as for a
+  game won on chips, whatever the end rule. The search reads every end from the engine, so it never
+  misjudges a game that is over, but its estimates ignore the rule: under Misère a critical vertex
+  is also a way to lose, and under a fixed horizon the number of moves left matters.
+- **Out is not lost.** Under Elimination with three or more players, a position where the root
+  player is out but the game goes on is estimated by the evaluation, not scored as a loss, though
+  an out player can no longer win.
+- **Paranoia.** With three or more players the search assumes the others play against it. They do
+  not, so it plays too defensively; the measured margins with three players are smaller.
+- **Shallow on large boards.** On 9×6, 1,000 nodes buy depth 1 for most of a game, where Search
+  chooses as Greedy does up to tie-breaking. There is no transposition table, no ordering of the
+  root by the previous depth's best move, and no quiescence search at chain reactions.
+- **Measured against itself.** Greedy and both searches share the evaluation, so the suites measure
+  the value of depth under it, not its quality. Random is beaten in 92–100% of games and shows
+  nothing more.
+- **Not yet in the browser.** No binding exposes the agents, nothing supplies a browser clock, and
+  the time budget has only been tested on a simulated clock.

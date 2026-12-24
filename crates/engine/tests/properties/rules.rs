@@ -8,14 +8,17 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Debug;
 use std::hash::Hash;
 
-use chain_reaction_engine::game::{End, EndRule, Game, MoveError, Setup, Status, longest_game};
+use chain_reaction_engine::game::{
+    End, EndRule, Game, MoveError, Outcome, Setup, Status, longest_game,
+};
 use chain_reaction_engine::graph::Graph;
+use chain_reaction_engine::player::Player;
 use chain_reaction_engine::stabilization::{Settling, Wave};
 use proptest::prelude::*;
 use proptest::sample::Index;
 
 use crate::support::{
-    config, edges, fire, fire_all, on_random_games, permute, random_game, setups,
+    by_most_chips, config, edges, fire, fire_all, on_random_games, permute, random_game, setups,
     setups_under_every_rule, unstable,
 };
 
@@ -318,6 +321,54 @@ where
     Ok(())
 }
 
+/// The outcome of a finished game, read through `End::outcome` whatever the end, agrees with the
+/// final board: a game decided by its board (a horizon, or nobody able to place) goes to the
+/// player with the most chips, or is drawn; a game won by elimination or by owning every chip goes
+/// to the only owner of chips on the board; an endless last move wins for its mover, or under
+/// Misère for the other player. A winner is never out.
+fn the_outcome_agrees_with_the_final_board<G: Graph + Clone + Debug>(
+    setup: Setup<G>,
+    choices: &[Index],
+) -> Result<(), TestCaseError>
+where
+    G::Vertex: Vertex,
+{
+    let players = setup.players();
+    let rule = setup.end_rule();
+    let last = random_game(setup, choices).pop().unwrap();
+    let Status::Over { end, board } = last.after.status() else {
+        return Err(TestCaseError::fail("the game is not over"));
+    };
+    let outcome = end.outcome();
+    if let Outcome::Won(winner) = outcome {
+        prop_assert!(last.after.out().all(|p| p != winner), "{:?}", end);
+    }
+    let owners: BTreeSet<Player> = board.stacks().map(|(_, stack)| stack.owner).collect();
+    let mover = last.report.mover();
+    match end {
+        End::Horizon { .. } | End::NoOneCanPlace { .. } => {
+            prop_assert_eq!(outcome, by_most_chips(players, board));
+        }
+        End::Eliminated { .. } | End::OneOwner { .. } => {
+            let Outcome::Won(winner) = outcome else {
+                return Err(TestCaseError::fail("a game with one owner left is drawn"));
+            };
+            prop_assert_eq!(owners, BTreeSet::from([winner]));
+        }
+        End::Endless { .. } => {
+            let expected = match rule {
+                EndRule::Misere => players.next(mover),
+                EndRule::Elimination
+                | EndRule::MostChips
+                | EndRule::OneOwner
+                | EndRule::FixedHorizon { .. } => mover,
+            };
+            prop_assert_eq!(outcome, Outcome::Won(expected));
+        }
+    }
+    Ok(())
+}
+
 /// Replaying the history of a game from its setup gives the same game.
 fn replay_reproduces_the_game<G: Graph + Clone + Debug + PartialEq>(
     setup: Setup<G>,
@@ -343,6 +394,7 @@ on_random_games!(
     waves_agree_with_sequential_orders,
     every_rule_ends_a_game_within_the_turn_bound,
     legal_moves_and_skips,
+    the_outcome_agrees_with_the_final_board,
     replay_reproduces_the_game,
 );
 on_random_games!(setups_under_every_rule; small stopping_test_agrees_with_cycle_detection);

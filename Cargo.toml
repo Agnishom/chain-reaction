@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+  "crates/ai",
   "crates/engine",
   "crates/net",
   "crates/protocol",
@@ -15,6 +16,7 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+chain-reaction-ai = { path = "crates/ai" }
 chain-reaction-engine = { path = "crates/engine" }
 chain-reaction-net = { path = "crates/net" }
 chain-reaction-protocol = { path = "crates/protocol" }
@@ -24,9 +26,10 @@ wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 proptest = "1"
-# The seeded generator of random boards, and the shuffle; no randomness from the system.
+# Seeded randomness, reproducible across platforms: random boards and the algorithm's choices, so
+# that boards and games replay from their seeds. No randomness from the system.
 rand = { version = "0.10", default-features = false }
-rand_pcg = "0.10"
+rand_chacha = { version = "0.10", default-features = false }
 postcard = { version = "1", default-features = false, features = ["alloc"] }
 serde = { version = "1", features = ["derive"] }
 tsify = { version = "0.5", default-features = false, features = ["js"] }

@@ -195,6 +195,19 @@ pub enum End {
     },
 }
 
+impl End {
+    /// The result of the game, whatever the reason it ended.
+    #[must_use]
+    pub fn outcome(self) -> Outcome {
+        match self {
+            Self::Endless { winner, .. }
+            | Self::Eliminated { winner }
+            | Self::OneOwner { winner } => Outcome::Won(winner),
+            Self::NoOneCanPlace { outcome } | Self::Horizon { outcome } => outcome,
+        }
+    }
+}
+
 /// The status of a game.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status<V> {

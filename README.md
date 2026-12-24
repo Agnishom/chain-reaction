@@ -11,6 +11,7 @@ terminology.
 | Path              | What                                                         |
 | ----------------- | ------------------------------------------------------------ |
 | `crates/engine`   | The rules: a pure, deterministic Rust engine                 |
+| `crates/ai`       | The algorithm: agents, search, and the arena                 |
 | `crates/protocol` | Games on a grid and the peer-to-peer protocol: pure, sans-IO |
 | `crates/net`      | The protocol over iroh: host and guest sessions              |
 | `crates/wasm`     | WebAssembly bindings of the engine for the browser           |
@@ -30,6 +31,7 @@ nix run                      # serve the built web UI on http://localhost:8080
 nix run .#devlog-index       # regenerate devlog/index.md and plan.md after editing notes
 
 cargo test --workspace       # Rust tests
+cargo run --release -p chain-reaction-ai --bin arena -- --suite quick  # agents against each other
 (cd web && npm run wasm)     # build the engine for the browser
 (cd web && npm run dev)      # web UI with hot reload (builds the engine first)
 (cd web && npm test)         # web UI unit and property tests (vitest, fast-check)

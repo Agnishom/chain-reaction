@@ -1,9 +1,9 @@
 //! Random boards: a square grid with holes, generated from a seed (`docs/design/boards.md`).
 //!
 //! [`random_board`] is a pure function of the size and the seed: the randomness is a seeded
-//! generator (PCG), and the seed comes from the caller (the UI draws it), so the engine has no
-//! hidden randomness. Messages carry the board itself, not the seed, so a game never depends on
-//! the version of the generator.
+//! generator (`ChaCha8`, the one generator of the project), and the seed comes from the caller (the
+//! UI draws it), so the engine has no hidden randomness. Messages carry the board itself, not the
+//! seed, so a game never depends on the version of the generator.
 //!
 //! **Definitions.** The *half-turn* about the centre of a `rows × cols` grid maps the cell at
 //! `(r, c)` to the cell at `(rows − 1 − r, cols − 1 − c)`. Its *orbits* ([`orbits`]) are the pairs
@@ -41,7 +41,7 @@ use std::ops::ControlFlow;
 use chain_reaction_engine::graph::{Cell, ConnectedGraph, Graph, Grid, Induced};
 use rand::seq::SliceRandom;
 use rand::{RngExt, SeedableRng};
-use rand_pcg::Pcg64;
+use rand_chacha::ChaCha8Rng;
 
 #[cfg(doc)]
 use crate::grid::board_graph;
@@ -84,7 +84,7 @@ pub fn random_board(rows: u32, cols: u32, seed: u32) -> Result<Board, SetupError
         dimension(cols, LIMITS.cols, SetupError::ColsOutOfRange)?,
     );
     let (least, most) = hole_bounds(grid);
-    let mut rng = Pcg64::seed_from_u64(u64::from(seed));
+    let mut rng = ChaCha8Rng::seed_from_u64(u64::from(seed));
     let target = rng.random_range(least..=most.max(least));
     let orbits = orbits(grid);
     let found = iter::repeat_with(|| {

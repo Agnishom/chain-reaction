@@ -14,7 +14,7 @@ chain-reaction-engine.workspace = true
 serde.workspace = true
 postcard.workspace = true
 rand.workspace = true
-rand_pcg.workspace = true
+rand_chacha.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
