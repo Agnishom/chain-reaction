@@ -9,7 +9,11 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 In the owner's order of priority, from `queue.toml`.
 
 1. [Analyse a finished game](#game-review) (feature, active)
-2. [Which end rule is most natural?](#compare-end-rules) (question, open)
+2. [Installable and offline: manifest, icons, service worker](#pwa-shell) (feature, open)
+3. [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
+4. [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature, waiting for [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials))
+5. [Online play on phones: surviving the background](#online-mobile) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
+6. [Which end rule is most natural?](#compare-end-rules) (question, open)
 
 ## Waiting for the owner
 
@@ -52,11 +56,15 @@ flowchart LR
   mathlib["Package Mathlib for the Nix build"]:::done
   network_protocol["Design the network protocol"]:::done
   online_host_resume["Resume a hosted game after a reload"]:::open
+  online_mobile["Online play on phones: surviving the background"]:::open
   online_review["Does online play look and feel right?"]:::open
   online_seat_control["Let the host free a seat"]:::open
+  phone_essentials["Phone essentials: no lost games, tap targets, safe areas, Share"]:::open
+  phone_layouts["Layouts for phones: analysis in portrait, landscape"]:::open
   play_hotseat["Play with others on one computer"]:::done
   play_online["Play with others over the network"]:::done
   play_vs_algorithm["Play against the algorithm"]:::done
+  pwa_shell["Installable and offline: manifest, icons, service worker"]:::open
   random_boards["Play on random and hexagonal boards"]:::done
   reaction_preview["Preview a long reaction before making the move"]:::done
   seat_choice["Choose your seat against the computer"]:::done
@@ -99,8 +107,11 @@ flowchart LR
   lean_graphs --> lean_rules
   engine_rules --> network_protocol
   play_online --> online_host_resume
+  pwa_shell --> online_mobile
   play_online --> online_review
   play_online --> online_seat_control
+  pwa_shell --> phone_essentials
+  phone_essentials --> phone_layouts
   engine_rules --> play_hotseat
   board_ui --> play_hotseat
   play_hotseat --> play_online
@@ -108,6 +119,7 @@ flowchart LR
   iroh_relays --> play_online
   play_hotseat --> play_vs_algorithm
   algorithm_baselines --> play_vs_algorithm
+  wasm_split --> pwa_shell
   start_screen --> random_boards
   endless_animation --> reaction_preview
   play_vs_algorithm --> seat_choice
@@ -149,6 +161,7 @@ flowchart LR
 - [Resume a hosted game after a reload](#online-host-resume) (task)
 - [Does online play look and feel right?](#online-review) (question)
 - [Let the host free a seat](#online-seat-control) (question)
+- [Installable and offline: manifest, icons, service worker](#pwa-shell) (feature)
 - [How to test the Lean rules against the engine?](#theory-vs-engine) (question)
 - [Some player can always place](#thm-someone-can-place) (theorem)
 - [A TypeScript section in the preamble?](#typescript-guidelines) (question)
@@ -156,6 +169,9 @@ flowchart LR
 
 ## Blocked
 
+- [Online play on phones: surviving the background](#online-mobile) (feature), waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell)
+- [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials) (feature), waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell)
+- [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature), waiting for [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials)
 - [There are no draws](#thm-no-draws) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
 - [On a tree, every game lasts n − 1 moves](#thm-trees) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
 
@@ -422,6 +438,14 @@ flowchart LR
 - Depends on: [Play with others over the network](#play-online)
 - Log: [Online play: review findings fixed](entries/2026-12-23-online-review.md)
 
+### online-mobile
+
+**Online play on phones: surviving the background**
+
+- feature · open · [note](items/online-mobile.md)
+- Depends on: [Installable and offline: manifest, icons, service worker](#pwa-shell)
+- Log: [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
+
 ### online-review
 
 **Does online play look and feel right?**
@@ -437,6 +461,23 @@ flowchart LR
 - question · open · [note](items/online-seat-control.md)
 - Depends on: [Play with others over the network](#play-online)
 - Log: [Online play: review findings fixed](entries/2026-12-23-online-review.md)
+
+### phone-essentials
+
+**Phone essentials: no lost games, tap targets, safe areas, Share**
+
+- feature · open · [note](items/phone-essentials.md)
+- Depends on: [Installable and offline: manifest, icons, service worker](#pwa-shell)
+- Needed by: [Layouts for phones: analysis in portrait, landscape](#phone-layouts)
+- Log: [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
+
+### phone-layouts
+
+**Layouts for phones: analysis in portrait, landscape**
+
+- feature · open · [note](items/phone-layouts.md)
+- Depends on: [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials)
+- Log: [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
 
 ### play-hotseat
 
@@ -464,6 +505,15 @@ flowchart LR
 - Depends on: [Play with others on one computer](#play-hotseat), [Random and greedy players, and a match runner](#algorithm-baselines)
 - Needed by: [Analysis mode: play the computer with the game tree beside the board](#analysis-mode), [Choose your seat against the computer](#seat-choice)
 - Log: [Playing against the computer](entries/2026-12-24-computer-opponent.md)
+
+### pwa-shell
+
+**Installable and offline: manifest, icons, service worker**
+
+- feature · open · [note](items/pwa-shell.md)
+- Depends on: [Split the WebAssembly: load networking only for online play](#wasm-split)
+- Needed by: [Online play on phones: surviving the background](#online-mobile), [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials)
+- Log: [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
 
 ### random-boards
 
@@ -607,6 +657,7 @@ flowchart LR
 
 - task · done · [note](items/wasm-split.md)
 - Depends on: [Analysis mode: play the computer with the game tree beside the board](#analysis-mode)
+- Needed by: [Installable and offline: manifest, icons, service worker](#pwa-shell)
 - Log: [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md), [The WebAssembly split in two: online play loaded on demand](entries/2026-12-24-wasm-split-built.md)
 
 ### winner-complexity

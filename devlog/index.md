@@ -11,6 +11,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md) · [decision](#decision) [web](#web)
 - 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md) · [decision](#decision) [web](#web)
 - 2026-12-24 [Reaction preview: built](entries/2026-12-24-reaction-preview-built.md) · [web](#web)
+- 2026-12-24 [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md) · [web](#web) [mobile](#mobile) [research](#research)
 - 2026-12-24 [A QR code for the join link: decision](entries/2026-12-24-join-qr.md) · [decision](#decision) [network](#network) [web](#web)
 - 2026-12-24 [Start screen and invitation touch-ups: Hot-seat last, QR by default, a You mark](entries/2026-12-24-hot-seat-last.md) · [web](#web) [decision](#decision)
 - 2026-12-24 [GitHub Pages, and the remote's older history in old/](entries/2026-12-24-github-pages.md) · [decision](#decision) [web](#web) [build](#build)
@@ -109,6 +110,10 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 - 2026-12-23 [Literature survey: what is known about the game](entries/2026-12-23-literature-survey.md)
 
+### mobile
+
+- 2026-12-24 [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
+
 ### network
 
 - 2026-12-24 [A QR code for the join link: decision](entries/2026-12-24-join-qr.md)
@@ -133,6 +138,10 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-23 [The start screen is in](entries/2026-12-23-start-screen-built.md)
 - 2026-12-23 [Online play works in the browser](entries/2026-12-23-online-slice.md)
 - 2026-12-23 [Random and hexagonal boards, and end rules, are in](entries/2026-12-23-boards-and-end-rules.md)
+
+### research
+
+- 2026-12-24 [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
 
 ### review
 
@@ -168,6 +177,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md)
 - 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md)
 - 2026-12-24 [Reaction preview: built](entries/2026-12-24-reaction-preview-built.md)
+- 2026-12-24 [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
 - 2026-12-24 [A QR code for the join link: decision](entries/2026-12-24-join-qr.md)
 - 2026-12-24 [Start screen and invitation touch-ups: Hot-seat last, QR by default, a You mark](entries/2026-12-24-hot-seat-last.md)
 - 2026-12-24 [GitHub Pages, and the remote's older history in old/](entries/2026-12-24-github-pages.md)

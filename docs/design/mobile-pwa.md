@@ -1,0 +1,88 @@
+# The web app on phones, as a progressive web app: findings and plan
+
+Researched on 2026-12-24 at the owner's request ([entry](../../devlog/entries/2026-12-24-mobile-pwa.md)),
+by reading the committed code, emulating phones in a headless Chrome, measuring the built
+WebAssembly, and checking platform claims against sources (41 claims checked: 33 upheld, 2
+corrected, 6 unconfirmed). Nothing here is decided until the owner says so; the open decisions are
+listed at the end.
+
+## Where the app stands
+
+- No manifest, no icons, no service worker, no `theme-color`; `web/index.html` has only a charset,
+  a viewport and a title. GitHub Pages serves every file with `Cache-Control: max-age=600`, gzip
+  only, and no custom headers.
+- In its favour: content-hashed assets under `assets/`, relative URLs (`base: "./"`), the setup in
+  `localStorage` and no state in the URL but a guest's `#join=` fragment.
+- The search and the analysis stop on wall-clock deadlines, so a slow phone still answers on time
+  (analysis on 9×6 drops to 1 step). The search's linear memory stays under 2 MiB; each module
+  instance costs about 30 MB on V8, with up to three instances (page and two workers). Nothing runs
+  while idle.
+- Every keyboard shortcut has a touch equivalent, the board and buttons have
+  `touch-action: manipulation`, and the analysis tree pans and pinches by touch.
+
+## Plan, in four items
+
+1. **Installable and offline** (`pwa-shell`, M).
+   - A manifest in `web/public/`: `start_url` and `scope` `"./"` (they resolve against the
+     manifest's URL, so `/chain-reaction/`); `id` set explicitly to `/chain-reaction/`, since `id`
+     resolves against the origin, which `isomorphism.xyz` shares with other projects; `display`
+     `standalone`; icons 192 and 512 (`any` and `maskable`), an SVG, and an `apple-touch-icon`;
+     `theme-color`.
+   - Icons drawn from the game's own chips and colours, as an SVG, the PNGs generated in the flake.
+   - A hand-written service worker, with a small Vite plugin that writes the precache list and a
+     build hash. `vite-plugin-pwa` would add about 330 npm packages, and Workbox skips files over
+     2 MiB by default (the WebAssembly). Precache the page, both worker chunks (they load lazily,
+     so a cache filled at run time would fail offline) and the core module; cache the network
+     module on first use. Cache names prefixed, since the origin is shared.
+   - Updates never reload a game in progress: the waiting version takes over from the start
+     screen, or when the player chooses.
+   - It also fixes a deploy skew today: a page opened before a deploy that then starts a computer
+     game requests a worker chunk that no longer exists.
+2. **Phone essentials** (`phone-essentials`, M).
+   - Keep a game in progress (setup and history) and offer it back on reopening: pull-to-refresh,
+     the Android back gesture in a standalone window (the app only uses `replaceState`) and the OS
+     killing a backgrounded app all lose it today.
+   - `overscroll-behavior` against pull-to-refresh (partial in Safari, to check on a device).
+   - Tap targets of at least 44 px (toolbar and steppers are 40, card buttons about 22).
+   - What only tooltips say (exact scores and risk ranges on cards, icon names) shown another way;
+     the ghost chip and the board-to-panel link work only on hover.
+   - Safe areas (`viewport-fit=cover`, `env(safe-area-inset-*)`) once standalone; controls at
+     16 px or more, so iOS does not zoom in on the seat menu or the link field.
+   - A Share button for the join link (`navigator.share`), beside copy and the QR code.
+3. **Layouts** (`phone-layouts`, M). Analysis mode in portrait shrinks cells to 28 px at 390×844
+   and 17 px on an iPhone SE: the biggest problem found. Landscape is not designed for (9×6 cells
+   are 30 px with half the width empty).
+4. **Online play on phones** (`online-mobile`, L).
+   - iOS closes a backgrounded page's WebSockets after about 10 s; a guest drops after about 30 s
+     (QUIC idle timeout) and reclaims its seat on return, if the page lived. A backgrounded host
+     stalls everyone; a killed host loses the game, and guests retry every 8 s without end or
+     explanation.
+   - The host ends the session on `pagehide`, which iOS may fire on a mere app switch
+     (unconfirmed): it would end the game for everyone.
+   - Seat recovery relies on `sessionStorage` and the `#join=` fragment, which do not survive an
+     installed app being closed and reopened.
+   - The Screen Wake Lock API (in Home Screen apps since iOS 18.4) keeps the screen on during an
+     online game. WebKit bug 308073 (WebSockets hanging after resume) is a risk to watch.
+
+## Platform facts (checked)
+
+- **iOS:** no install prompt; Add to Home Screen from the Share menu, also in other browsers since
+  iOS 16.4; since iOS 26 every site added opens as a web app. A Home Screen app's storage is
+  separate from Safari's, so settings do not carry over; the 7-day deletion of script-writable
+  storage is not expected to hit an installed app's own data. Links tapped elsewhere (Messages,
+  Mail) open Safari, never the installed app. Web Push works only for installed apps (unused).
+- **Android Chrome:** installing from the menu needs a manifest with a name, 192 and 512 px icons,
+  `start_url` and a standalone-like `display`; no service worker since Chrome 108. Whether the
+  automatic install prompt still needs a fetch handler is unclear (current Chromium code has no
+  such check; the documentation still says so). An installed WebAPK can open in-scope join links.
+- WebAssembly, module workers and WebSockets are supported in WebKit; that they behave the same in
+  standalone mode is likely but not documented.
+
+## For the owner to decide
+
+- The icon design.
+- The splash colour: a manifest takes one `background_color`, so it cannot follow both themes.
+- Whether to keep games in progress so a killed app can resume (recommended).
+- Orientation: leave it unlocked (recommended), since boards have any aspect.
+- Every item needs a final check on a real iPhone and Android phone; none of this can be tested
+  in `nix flake check`.
