@@ -303,6 +303,12 @@
 
             shellcheck = checkRepo "shellcheck" [ pkgs.shellcheck ] "shellcheck scripts/* .githooks/commit-msg";
 
+            # The CI workflows are valid, their shell steps included.
+            actionlint = checkRepo "actionlint" [
+              pkgs.actionlint
+              pkgs.shellcheck
+            ] "actionlint .github/workflows/*.yml";
+
             # The commit-msg hook accepts a message that answers the whole checklist, and refuses
             # one that misses an item or answers it outside the last paragraph. [ref:commit-checklist]
             commit-checklist = checkRepo "commit-checklist" [ pkgs.git ] ''

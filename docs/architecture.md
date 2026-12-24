@@ -1059,8 +1059,8 @@ previewer.test.ts import the module) until `npm run wasm` or `npm run dev` has r
 
 - Packages: `engine-wasm` (runs build-wasm), `web` (the default: copies `engine-wasm` into
   `src/lib/wasm` and runs `vite build`; its asset URLs are relative, `base: "./"` in
-  vite.config.ts, so the site can be served from any path, such as a GitHub Pages project site
-  from the `gh-pages` branch), `devlog-index`, and `lean-packages`, a fixed-output
+  vite.config.ts, so the site can be served from any path, such as a GitHub Pages project site),
+  `devlog-index`, and `lean-packages`, a fixed-output
   derivation of Mathlib and its dependencies, whose `outputHash` must be updated when
   `theory/lake-manifest.json` or the toolchain changes. Apps: `default` (`nix run` serves the web
   build on 127.0.0.1:8080) and `devlog-index`.
@@ -1074,6 +1074,12 @@ previewer.test.ts import the module) until `npm run wasm` or `npm run dev` has r
   `nativeCc` (`CC_<host triple>` is the stdenv compiler, because the Lean release puts first on the
   PATH a clang that finds no C headers). Its shell hook sets `git config core.hooksPath .githooks`,
   which enables the commit checklist's `commit-msg` hook.
+- **CI** ([.github/workflows/ci.yml](../.github/workflows/ci.yml), GitHub Actions on
+  `x86_64-linux`): on pushes to `main` and on pull requests, one job runs `nix flake check`; another
+  builds `web-test`, `web-lint` and `web`, and on `main` a third deploys the build to GitHub Pages
+  (`upload-pages-artifact`, `deploy-pages`), so the deploy waits only for the web app's checks.
+  Nothing is cached but nixpkgs' public cache, cache.nixos.org. The actions are pinned to commits,
+  and the `actionlint` check of the flake checks the workflow.
 
 The algorithm's match runner is a binary of the workspace: `cargo run --release -p chain-reaction-ai
 --bin arena -- --suite quick` (see [algorithm.md](algorithm.md#the-arena)). No package of the flake

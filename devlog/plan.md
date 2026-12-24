@@ -26,7 +26,7 @@ flowchart LR
   analysis_mode["Analysis mode: play the computer with the game tree beside the board"]:::done
   analysis_undo["Undo in analysis mode"]:::open
   board_ui["Board view in the web UI"]:::done
-  ci["Continuous integration?"]:::open
+  ci["Continuous integration"]:::active
   cite_literature["Cite the literature in the theory"]:::open
   commit_checklists["Enforce the commit checklists"]:::done
   compare_end_rules["Which end rule is most natural?"]:::open
@@ -134,12 +134,11 @@ flowchart LR
 
 ## Active
 
-None.
+- [Continuous integration](#ci) (task)
 
 ## Ready to start
 
 - [Undo in analysis mode](#analysis-undo) (feature)
-- [Continuous integration?](#ci) (question)
 - [Cite the literature in the theory](#cite-literature) (task)
 - [Which end rule is most natural?](#compare-end-rules) (question)
 - [Where is the web UI served from?](#deploy-web) (question)
@@ -203,9 +202,10 @@ None.
 
 ### ci
 
-**Continuous integration?**
+**Continuous integration**
 
-- question · open · [note](items/ci.md)
+- task · active · [note](items/ci.md)
+- Log: [CI with Nix, deployed to GitHub Pages](entries/2026-12-24-ci.md)
 
 ### cite-literature
 
@@ -243,7 +243,7 @@ None.
 
 - question · open · [note](items/deploy-web.md)
 - Depends on: [Play with others over the network](#play-online)
-- Log: [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md), [GitHub Pages, and the remote's older history in old/](entries/2026-12-24-github-pages.md)
+- Log: [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md), [GitHub Pages, and the remote's older history in old/](entries/2026-12-24-github-pages.md), [CI with Nix, deployed to GitHub Pages](entries/2026-12-24-ci.md)
 
 ### docs-algorithm
 
