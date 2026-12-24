@@ -8,10 +8,9 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 
 In the owner's order of priority, from `queue.toml`.
 
-1. [A QR code for the join link](#join-qr) (feature, active)
-2. [Choose your seat when hosting online](#host-seat-choice) (feature, open)
-3. [Analysis mode: play the computer with the game tree beside the board](#analysis-mode) (feature, open)
-4. [Which end rule is most natural?](#compare-end-rules) (question, open)
+1. [Choose your seat when hosting online](#host-seat-choice) (feature, open)
+2. [Analysis mode: play the computer with the game tree beside the board](#analysis-mode) (feature, open)
+3. [Which end rule is most natural?](#compare-end-rules) (question, open)
 
 ## Waiting for the owner
 
@@ -44,7 +43,7 @@ flowchart LR
   host_seat_choice["Choose your seat when hosting online"]:::open
   hotseat_review["Does hot-seat play look and feel right?"]:::open
   iroh_relays["Which relays for iroh in the browser?"]:::done
-  join_qr["A QR code for the join link"]:::active
+  join_qr["A QR code for the join link"]:::done
   lean_end_rules["The end rules in Lean"]:::open
   lean_graphs["Base the theory's graphs on Mathlib"]:::done
   lean_rules["Define the rules in Lean"]:::done
@@ -128,7 +127,7 @@ flowchart LR
 
 ## Active
 
-- [A QR code for the join link](#join-qr) (feature)
+None.
 
 ## Ready to start
 
@@ -339,7 +338,7 @@ flowchart LR
 
 **A QR code for the join link**
 
-- feature · active · [note](items/join-qr.md)
+- feature · done · [note](items/join-qr.md)
 - Depends on: [Play with others over the network](#play-online)
 - Log: [A QR code for the join link: decision](entries/2026-12-24-join-qr.md)
 
