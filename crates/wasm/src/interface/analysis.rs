@@ -2,30 +2,37 @@
 //! and reports. They follow the rules of the [parent module](super) [ref:wasm-interface-types].
 
 use chain_reaction_ai::search;
+use chain_reaction_ai::search::study;
 use chain_reaction_protocol::record;
 use serde::{Deserialize, Serialize};
 use tsify::Tsify;
 
-use super::{End, MoveError, Player, Setup, SetupError, Snapshot, Vertex};
+use super::{End, MoveError, Player, Settling, Setup, SetupError, Snapshot, Vertex};
 
-/// What is asked: every move of the game of `setup` after the moves of `history`, each valued
-/// for the player `viewer`, by a search of at most `nodes` nodes.
+/// What is studied: the game of `setup` after the moves of `history`, each move valued for the
+/// player `viewer`.
 #[derive(Tsify, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct AnalysisRequest {
+pub struct StudyRequest {
     /// The setup of the game.
     pub setup: Setup,
     /// The vertices at which chips were added, in order.
     pub history: Vec<Vertex>,
     /// The player whose point of view the scores take: who need not be the player to move.
     pub viewer: Player,
-    /// The nodes the search may play (moves played through the engine): a fixed budget, so that
-    /// the same request gets the same answer on every machine.
-    pub nodes: u32,
 }
 
-/// The search's value of the game after a move, for the viewer. A count of moves counts every
-/// player's, from the move valued, which is the first.
+/// A node of the study's tree to expand: the moves that lead to it from the position studied.
+#[derive(Tsify, Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ExpandRequest {
+    /// The moves from the position studied, in order; empty for the position itself.
+    pub path: Vec<Vertex>,
+}
+
+/// The study's value of the game after a move, for the viewer. A count of moves counts every
+/// player's, from the position studied: a move of the position itself that wins at once wins in
+/// 1.
 #[derive(Tsify, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Score {
@@ -80,22 +87,207 @@ pub enum Next {
     },
 }
 
-/// A move of the position analysed, its score, and the board it leads to.
+/// What a move did: the explosions it set off, the chips it captured, and whether its reaction
+/// never ends.
+#[derive(Tsify, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Effect {
+    /// The vertices fired, counted once per firing, over every wave.
+    pub explosions: u32,
+    /// The chips that changed owner to the mover: the mover's chips after the move, less those
+    /// before it and the chip added.
+    pub captured: u32,
+    /// Whether the stabilization ended or never ends.
+    pub settling: Settling,
+}
+
+/// A position of the study's tree, reported once per study: the moves that lead to it from the
+/// position studied, the board after the last of them, what follows, and what that move did.
 #[derive(Tsify, Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct RankedMove {
-    /// The vertex at which the player to move adds a chip.
-    pub vertex: Vertex,
-    /// The search's value of the game after it, for the viewer.
-    pub score: Score,
-    /// The board after the move, once stabilized (where the last wave left it, if the move never
-    /// ends).
+pub struct TreePosition {
+    /// The moves from the position studied, in order: at least one.
+    pub path: Vec<Vertex>,
+    /// The board after the last move, once stabilized (where the last wave left it, if the move
+    /// never ends).
     pub board: Snapshot,
     /// What follows it.
     pub next: Next,
+    /// What the last move did.
+    pub effect: Effect,
 }
 
-/// Why a position cannot be analysed.
+/// The least and the greatest score, for the viewer, of the replies to a move, if the study
+/// measured them (it does for the first few moves of a ranking).
+#[derive(Tsify, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Spread {
+    /// The extremes: `worst ≤ score ≤ best`, the move's score being `worst` when another player
+    /// replies and `best` when the viewer does. Both are the score when nobody can reply within
+    /// the horizon.
+    Measured {
+        /// The least score of a reply.
+        worst: Score,
+        /// The greatest score of a reply.
+        best: Score,
+    },
+    /// Not measured.
+    Unmeasured,
+}
+
+impl From<Option<study::Spread>> for Spread {
+    fn from(spread: Option<study::Spread>) -> Self {
+        match spread {
+            Some(study::Spread { worst, best }) => Self::Measured {
+                worst: worst.into(),
+                best: best.into(),
+            },
+            None => Self::Unmeasured,
+        }
+    }
+}
+
+/// A move of a ranking: its score for the viewer, the moves expected after it, and its spread.
+#[derive(Tsify, Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StudiedMove {
+    /// The vertex at which the player to move adds a chip.
+    pub vertex: Vertex,
+    /// Its score for the viewer, at the study's depth.
+    pub score: Score,
+    /// The moves expected after it, in order, down to the end of the game or the horizon: the
+    /// line along which its score is reached.
+    pub line: Vec<Vertex>,
+    /// The spread of its replies.
+    pub spread: Spread,
+}
+
+/// A run of moves of equal score.
+#[derive(Tsify, Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Tie {
+    /// Their score.
+    pub score: Score,
+    /// The moves, at least one.
+    pub moves: Vec<StudiedMove>,
+}
+
+/// Every move of a node of the study's tree, scored.
+#[derive(Tsify, Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Ranking {
+    /// The player to move at the node.
+    pub mover: Player,
+    /// Every legal move once, in runs of equal score, best first for `mover`: the greatest score
+    /// for the viewer if the viewer is to move, the least otherwise (the study assumes that the
+    /// others play against the viewer). Consecutive runs differ in score.
+    pub ties: Vec<Tie>,
+}
+
+/// Where an expanded node lies in the tree of the study's depth.
+#[derive(Tsify, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Reach {
+    /// Within the horizon: its scores are those of the study's tree, so the node's own score is
+    /// that of its best move.
+    Within,
+    /// On the horizon or below it: its moves are studied afresh one step deep, and their scores
+    /// need not agree with the node's.
+    Beyond,
+}
+
+impl From<study::Reach> for Reach {
+    fn from(reach: study::Reach) -> Self {
+        match reach {
+            study::Reach::Within => Self::Within,
+            study::Reach::Beyond => Self::Beyond,
+        }
+    }
+}
+
+/// What one more step of a study gave.
+#[derive(Tsify, Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum DepthResult {
+    /// The study completed one more step: every move of the position, scored to `steps` steps.
+    Deepened {
+        /// The steps: each runs from a turn of the viewer to the next.
+        steps: u32,
+        /// The moves of the longest line, the move itself included: how far ahead the study
+        /// looked.
+        plies: u32,
+        /// The moves of the position studied.
+        ranking: Ranking,
+        /// The positions of the tree that this ranking names (its moves and the positions along
+        /// their lines) and that no earlier answer of the study reported.
+        positions: Vec<TreePosition>,
+        /// Whether every line reached the end of the game, so that a deeper study would give the
+        /// same: the study is over.
+        exact: bool,
+        /// The nodes the search played, for diagnosis.
+        nodes: u32,
+    },
+    /// The next step did not complete in the time given: nothing changed.
+    OutOfTime,
+    /// The last step was exact: there is nothing deeper to study.
+    Finished,
+    /// The request is not a game in which someone is to move, or its viewer is not a player;
+    /// nothing was searched.
+    Rejected {
+        /// Why.
+        error: AnalysisError,
+    },
+}
+
+/// Why a node cannot be expanded.
+#[derive(Tsify, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Refusal {
+    /// The move at `index` (from 0) of the path is not a legal move of the position before it.
+    Illegal {
+        /// The position of the move in the path.
+        index: u32,
+    },
+    /// The node is decided for the viewer (the game is over, or the viewer is out): no move
+    /// changes its score.
+    Decided,
+}
+
+/// The moves of a node of the study's tree, or why there are none.
+#[derive(Tsify, Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ExpandResult {
+    /// The node's moves, scored to `steps` steps: the study's depth (or 1 before any), or fewer
+    /// if the time given ran out first.
+    Expanded {
+        /// The node, as asked.
+        path: Vec<Vertex>,
+        /// The steps of the scores.
+        steps: u32,
+        /// Whether the scores are those of the study's tree.
+        reach: Reach,
+        /// The node's moves.
+        ranking: Ranking,
+        /// The positions this ranking names that no earlier answer of the study reported.
+        positions: Vec<TreePosition>,
+        /// The nodes the search played, for diagnosis.
+        nodes: u32,
+    },
+    /// Not even one step completed in the time given.
+    OutOfTime,
+    /// The node cannot be expanded.
+    Refused {
+        /// Why.
+        refusal: Refusal,
+    },
+    /// The request is not a game in which someone is to move, or its viewer is not a player.
+    Rejected {
+        /// Why.
+        error: AnalysisError,
+    },
+}
+
+/// Why a position cannot be studied.
 #[derive(Tsify, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum AnalysisError {
@@ -129,29 +321,4 @@ impl From<record::RecordError> for AnalysisError {
             },
         }
     }
-}
-
-/// The moves of a position, ranked, or why there are none.
-#[derive(Tsify, Serialize, Clone, Debug, PartialEq, Eq)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum AnalysisResult {
-    /// Every legal move once, best first for the player to move: the greatest score for the
-    /// viewer if the viewer is to move, the least otherwise (the search assumes that the others
-    /// play against the viewer).
-    Ranked {
-        /// The player to move.
-        mover: Player,
-        /// The moves.
-        moves: Vec<RankedMove>,
-        /// The depth the search reached: each score is its game searched one move less deep.
-        depth: u32,
-        /// The nodes the search played, for diagnosis.
-        nodes: u32,
-    },
-    /// The request is not a game in which someone is to move, or its viewer is not a player;
-    /// nothing was searched.
-    Rejected {
-        /// Why.
-        error: AnalysisError,
-    },
 }

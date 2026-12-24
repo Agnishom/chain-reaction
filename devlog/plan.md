@@ -8,8 +8,10 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 
 In the owner's order of priority, from `queue.toml`.
 
-1. [Analysis mode: play the computer with the game tree beside the board](#analysis-mode) (feature, active)
-2. [Which end rule is most natural?](#compare-end-rules) (question, open)
+1. [Split the WebAssembly: load networking only for online play](#wasm-split) (task, open)
+2. [Undo in analysis mode](#analysis-undo) (feature, open)
+3. [Analyse a finished game](#game-review) (feature, open)
+4. [Which end rule is most natural?](#compare-end-rules) (question, open)
 
 ## Waiting for the owner
 
@@ -21,7 +23,8 @@ In the owner's order of priority, from `queue.toml`.
 ```mermaid
 flowchart LR
   algorithm_baselines["Random and greedy players, and a match runner"]:::done
-  analysis_mode["Analysis mode: play the computer with the game tree beside the board"]:::active
+  analysis_mode["Analysis mode: play the computer with the game tree beside the board"]:::done
+  analysis_undo["Undo in analysis mode"]:::open
   board_ui["Board view in the web UI"]:::done
   ci["Continuous integration?"]:::open
   cite_literature["Cite the literature in the theory"]:::open
@@ -39,6 +42,7 @@ flowchart LR
   fires_at_most_n_minus_2["Does a finite stabilization of a move leave two vertices unfired?"]:::open
   firing_bound["How many firings before a stabilization ends?"]:::open
   firing_order["Does the order of firing matter?"]:::done
+  game_review["Analyse a finished game"]:::open
   host_seat_choice["Choose your seat when hosting online"]:::done
   hotseat_review["Does hot-seat play look and feel right?"]:::open
   iroh_relays["Which relays for iroh in the browser?"]:::done
@@ -70,10 +74,12 @@ flowchart LR
   thm_turn_bound["A never-ending stabilization comes within 2m − n + 1 turns"]:::done
   thm_waves["Waves are a legal order, and the engine's test terminates"]:::done
   typescript_guidelines["A TypeScript section in the preamble?"]:::open
+  wasm_split["Split the WebAssembly: load networking only for online play"]:::open
   winner_complexity["How hard is it to decide who wins?"]:::open
   engine_rules --> algorithm_baselines
   play_vs_algorithm --> analysis_mode
   endless_animation --> analysis_mode
+  analysis_mode --> analysis_undo
   engine_rules --> board_ui
   algorithm_baselines --> compare_end_rules
   end_rules_choice --> compare_end_rules
@@ -84,6 +90,7 @@ flowchart LR
   random_boards --> endless_animation
   end_rules_choice --> endless_animation
   board_ui --> explainers
+  analysis_mode --> game_review
   seat_choice --> host_seat_choice
   reaction_preview --> host_seat_choice
   play_hotseat --> hotseat_review
@@ -119,6 +126,7 @@ flowchart LR
   lean_rules --> thm_turn_bound
   lean_rules --> thm_waves
   thm_endless_test --> thm_waves
+  analysis_mode --> wasm_split
   classDef open fill:#fff,stroke:#888
   classDef active fill:#ffe9a8,stroke:#b8860b
   classDef done fill:#c9f0c9,stroke:#2e7d32
@@ -126,10 +134,11 @@ flowchart LR
 
 ## Active
 
-- [Analysis mode: play the computer with the game tree beside the board](#analysis-mode) (feature)
+None.
 
 ## Ready to start
 
+- [Undo in analysis mode](#analysis-undo) (feature)
 - [Continuous integration?](#ci) (question)
 - [Cite the literature in the theory](#cite-literature) (task)
 - [Which end rule is most natural?](#compare-end-rules) (question)
@@ -138,6 +147,7 @@ flowchart LR
 - [Interactive pages explaining what we find](#explainers) (feature)
 - [Does a finite stabilization of a move leave two vertices unfired?](#fires-at-most-n-minus-2) (question)
 - [How many firings before a stabilization ends?](#firing-bound) (question)
+- [Analyse a finished game](#game-review) (feature)
 - [Does hot-seat play look and feel right?](#hotseat-review) (question)
 - [The end rules in Lean](#lean-end-rules) (task)
 - [Resume a hosted game after a reload](#online-host-resume) (task)
@@ -146,6 +156,7 @@ flowchart LR
 - [How to test the Lean rules against the engine?](#theory-vs-engine) (question)
 - [Some player can always place](#thm-someone-can-place) (theorem)
 - [A TypeScript section in the preamble?](#typescript-guidelines) (question)
+- [Split the WebAssembly: load networking only for online play](#wasm-split) (task)
 - [How hard is it to decide who wins?](#winner-complexity) (question)
 
 ## Blocked
@@ -168,8 +179,17 @@ flowchart LR
 
 **Analysis mode: play the computer with the game tree beside the board**
 
-- feature · active · [note](items/analysis-mode.md)
+- feature · done · [note](items/analysis-mode.md)
 - Depends on: [Play against the algorithm](#play-vs-algorithm), [An endless reaction keeps going on screen](#endless-animation)
+- Needed by: [Undo in analysis mode](#analysis-undo), [Analyse a finished game](#game-review), [Split the WebAssembly: load networking only for online play](#wasm-split)
+- Log: [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md), [Analysis mode: one consistent study, drawn as a tree](entries/2026-12-24-analysis-mode-built.md)
+
+### analysis-undo
+
+**Undo in analysis mode**
+
+- feature · open · [note](items/analysis-undo.md)
+- Depends on: [Analysis mode: play the computer with the game tree beside the board](#analysis-mode)
 - Log: [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
 
 ### board-ui
@@ -223,6 +243,7 @@ flowchart LR
 
 - question · open · [note](items/deploy-web.md)
 - Depends on: [Play with others over the network](#play-online)
+- Log: [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md), [GitHub Pages, and the remote's older history in old/](entries/2026-12-24-github-pages.md)
 
 ### docs-algorithm
 
@@ -306,6 +327,14 @@ flowchart LR
 
 - question · done · [note](items/firing-order.md)
 - Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
+
+### game-review
+
+**Analyse a finished game**
+
+- feature · open · [note](items/game-review.md)
+- Depends on: [Analysis mode: play the computer with the game tree beside the board](#analysis-mode)
+- Log: [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
 
 ### host-seat-choice
 
@@ -575,6 +604,14 @@ flowchart LR
 **A TypeScript section in the preamble?**
 
 - question · open · [note](items/typescript-guidelines.md)
+
+### wasm-split
+
+**Split the WebAssembly: load networking only for online play**
+
+- task · open · [note](items/wasm-split.md)
+- Depends on: [Analysis mode: play the computer with the game tree beside the board](#analysis-mode)
+- Log: [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md)
 
 ### winner-complexity
 

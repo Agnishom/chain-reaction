@@ -6,6 +6,7 @@
   would add, shown by the board on hover and focus.
 -->
 <script lang="ts">
+  import { chipRadius, slotsOf } from "../chips";
   import type { Content, Player } from "../engine";
   import { glyphPath, identity, playerColour } from "../players";
 
@@ -14,26 +15,6 @@
     content,
     ghost,
   }: { threshold: number; content: Content; ghost: Player | undefined } = $props();
-
-  type Point = readonly [number, number];
-
-  /** Where `count` slots sit: one in the centre, two on a diagonal, three in a triangle, … */
-  function slotsOf(count: number): readonly Point[] {
-    if (count === 1) {
-      return [[50, 50]];
-    }
-    const start = count === 2 ? (-3 * Math.PI) / 4 : -Math.PI / 2;
-    const radius = count <= 3 ? 21 : 30;
-    return Array.from({ length: count }, (_, i) => {
-      const angle = start + (2 * Math.PI * i) / count;
-      return [50 + radius * Math.cos(angle), 50 + radius * Math.sin(angle)] as const;
-    });
-  }
-
-  /** The radius of a chip, when there are `count` slots. */
-  function chipRadius(count: number): number {
-    return count <= 1 ? 24 : count === 2 ? 18 : count === 3 ? 16 : 12;
-  }
 
   /** An eight-pointed burst around the centre, for an unstable vertex. */
   const BURST = Array.from({ length: 16 }, (_, i) => {

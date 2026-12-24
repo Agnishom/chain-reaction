@@ -2,15 +2,45 @@
 // data and functions, so that what the panel does is tested without a worker or a browser.
 //
 // A node is a position reached from the tree's origin, the position on the board, by a path of
-// moves. Its children are the moves of its position, ranked by the engine in the analysis worker
-// and asked for on demand: a node's children are asked for once it is expanded (the panel opens
-// with the origin expanded, then its best moves), one node at a time. The tree belongs to one
-// position, numbered: an answer about another position, asked before the board moved on, is
-// stale and ignored.
+// moves. The tree is filled from the study of the origin in the analysis worker: each step of the
+// study ranks the origin's moves (`answered` at the origin), each with the line of moves expected
+// after it, which gives the nodes along the line one child each, the next move of the line
+// (`lined`); the player asks for the rest of a node's moves by expanding it, and the analyst asks
+// the worker for them, one node at a time (`wanted`, `asked`, `answered`). A node's moves are
+// asked again when the study has gone deeper than they were scored, so that the whole tree has
+// the values of the deepest step; until the answer comes, what is known stays shown. A node is
+// asked once per step of the study, even if its answer is shallower (the worker ran out of time
+// before the study's depth), so that one slow node never holds up the others. A node the player
+// no longer expands keeps no ranking from a shallower step: each step of the origin drops those,
+// and the node shows the move its line expects, if a line passes through it.
+//
+// What a node shows (`shown`): an expanded node its best few moves, a run of equal moves grouped
+// into one entry until it is opened (showing meanwhile what its first move shows); any other node
+// the first of its known moves, the move its line expects, so that each move's line is drawn as a
+// long branch and alternatives branch off it.
+//
+// The tree belongs to one position, numbered: an answer about another position, asked before the
+// board moved on, is stale and ignored. When a move is made on the board, the tree is re-rooted at
+// the node it leads to (`reroot`): what is known below that node is kept, marked as coming from
+// the study of an earlier position (with decided scores counted from the new origin), and
+// replaced as the new study reaches it.
+//
+// Merging an answer shares what did not change (`answered`, `lined`): a move whose score, line and
+// board are the same keeps its object, so that the panel does not draw it again.
 
-import type { Player, RankedMove, Vertex } from "./engine";
+import type {
+  Effect,
+  Next,
+  Player,
+  Ranking,
+  Score,
+  Snapshot,
+  Spread,
+  TreePosition,
+  Vertex,
+} from "./engine";
 
-/** How many of a position's moves are shown before "show all": its best few. */
+/** How many entries of an expanded node are shown before "show all": its best few. */
 export const BEST = 5;
 
 /** A node: the moves from the tree's origin to it, in order. The origin is the empty path. */
@@ -21,47 +51,121 @@ export function keyOf(path: Path): string {
   return path.join(" ");
 }
 
+/** The path a key stands for. */
+function pathOf(key: string): Path {
+  return key === "" ? [] : key.split(" ").map(Number);
+}
+
+/** A move as the panel shows it: its score, the position it leads to, and what it did. */
+export interface MoveView {
+  readonly vertex: Vertex;
+  /** Its score for the viewer, at the depth of the ranking that gave it. */
+  readonly score: Score;
+  /** The board after the move. */
+  readonly board: Snapshot;
+  /** What follows it. */
+  readonly next: Next;
+  /** What it did. */
+  readonly effect: Effect;
+  /** The moves expected after it. */
+  readonly line: readonly Vertex[];
+  /** The spread of its replies, if measured. */
+  readonly spread: Spread;
+  /** The index of its run of equal scores among the node's moves, from 0 for the best. */
+  readonly tie: number;
+}
+
+/** Where a node's known moves come from. */
+export type Source =
+  /** A ranking of all its moves, at `steps` steps of the study. */
+  | { readonly kind: "ranking"; readonly steps: number }
+  /**
+   * The line of a move of the ancestor `from` (the key of its path), ranked: only the move
+   * expected next.
+   */
+  | { readonly kind: "line"; readonly from: string }
+  /** The study of an earlier position, before a move was made on the board: kept until replaced. */
+  | { readonly kind: "earlier" };
+
 /** What is known of a node's children. */
 export type Children =
-  /** Asked for, not yet answered. */
+  /** Asked for, nothing known yet. */
   | { readonly kind: "waiting" }
-  /** Every move of the node's position, best first for `mover`, the player to move there. */
-  | { readonly kind: "ranked"; readonly mover: Player; readonly moves: readonly RankedMove[] }
+  /**
+   * Moves of the node's position, best first for `mover`, the player to move there: all of them,
+   * or the one its line expects.
+   */
+  | {
+      readonly kind: "ranked";
+      readonly mover: Player;
+      readonly moves: readonly MoveView[];
+      readonly source: Source;
+    }
   /** The analysis failed, and says why. */
   | { readonly kind: "failed"; readonly message: string };
+
+/** Ranked children. */
+export type Ranked = Extract<Children, { kind: "ranked" }>;
 
 /** The tree as the panel shows it. */
 export interface Tree {
   /** The number of the position the tree is of: an answer about another is stale. */
   readonly position: number;
+  /** The steps of the study's deepest ranking of the origin; 0 before the first. */
+  readonly steps: number;
   /** What is known of each node's children, by the key of its path. */
   readonly children: ReadonlyMap<string, Children>;
-  /** The nodes whose children are shown, by key. */
+  /** The nodes that show their best few moves, not only their line, by key; the origin always. */
   readonly expanded: ReadonlySet<string>;
   /** The nodes that show all their moves, not only the best few, by key. */
   readonly all: ReadonlySet<string>;
-  /** The node at the panel's root: the origin, or a node zoomed into. */
+  /** The runs of equal moves shown one by one, not as one entry, by `tieKey`. */
+  readonly ties: ReadonlySet<string>;
+  /** The nodes whose every move the player asked for, by key: expanded, shown all or focused. */
+  readonly wants: ReadonlySet<string>;
+  /** The nodes whose moves are asked for and not yet answered, by key. */
+  readonly pending: ReadonlySet<string>;
+  /**
+   * The steps of the study when each node's moves were last asked for, by key: a node is asked
+   * once per step, whatever depth its answer reached.
+   */
+  readonly tried: ReadonlyMap<string, number>;
+  /** The node the panel is focused on: the origin, or a node zoomed into. */
   readonly focus: Path;
 }
 
 /** What the player does to the tree. */
 export type Command =
-  /** Shows the node's children, asking for them if they are not known. */
+  /** Shows the node's best few moves, asking for all of them if they are not known. */
   | { readonly kind: "expand"; readonly path: Path }
-  /** Hides the node's children. */
+  /** Shows only the node's line. */
   | { readonly kind: "collapse"; readonly path: Path }
   /** Shows all the node's moves. */
   | { readonly kind: "showAll"; readonly path: Path }
-  /** Makes the node the panel's root, opened two levels deep. */
+  /** Shows the moves of the node's run of equal moves `tie` one by one. */
+  | { readonly kind: "openTie"; readonly path: Path; readonly tie: number }
+  /** Shows the node's run of equal moves `tie` as one entry again. */
+  | { readonly kind: "closeTie"; readonly path: Path; readonly tie: number }
+  /** Focuses the panel on the node, expanded. */
   | { readonly kind: "focus"; readonly path: Path };
 
-/** The tree of the position numbered `position`: its origin at the root, expanded. */
+/** The key of the run of equal moves `tie` of the node at `path`. */
+export function tieKey(path: Path, tie: number): string {
+  return `${keyOf(path)}#${String(tie)}`;
+}
+
+/** The tree of the position numbered `position`: its origin at the root, expanded, waiting. */
 export function treeAt(position: number): Tree {
   return {
     position,
-    children: new Map(),
+    steps: 0,
+    children: new Map([[keyOf([]), { kind: "waiting" }]]),
     expanded: new Set([keyOf([])]),
     all: new Set(),
+    ties: new Set(),
+    wants: new Set(),
+    pending: new Set(),
+    tried: new Map(),
     focus: [],
   };
 }
@@ -71,8 +175,8 @@ function parentOf(path: Path): Path | undefined {
   return path.length === 0 ? undefined : path.slice(0, -1);
 }
 
-/** The move that leads to the node, as its parent's ranking reports it, if known. */
-export function moveAt(tree: Tree, path: Path): RankedMove | undefined {
+/** The move that leads to the node, as its parent's children report it, if known. */
+export function moveAt(tree: Tree, path: Path): MoveView | undefined {
   const parent = parentOf(path);
   const ranked = parent === undefined ? undefined : tree.children.get(keyOf(parent));
   return ranked?.kind === "ranked"
@@ -85,300 +189,576 @@ export function openable(tree: Tree, path: Path): boolean {
   return path.length === 0 || moveAt(tree, path)?.next.kind === "toMove";
 }
 
-/** The moves of a ranked node that are shown: the best few, or all of them. */
-export function shownMoves(
-  tree: Tree,
-  path: Path,
-  children: Extract<Children, { kind: "ranked" }>,
-): readonly RankedMove[] {
-  return tree.all.has(keyOf(path)) ? children.moves : children.moves.slice(0, BEST);
+/** An entry of what a node shows: one move, or a run of equal moves shown as one. */
+export type Entry =
+  | { readonly kind: "move"; readonly move: MoveView }
+  | { readonly kind: "tie"; readonly tie: number; readonly moves: readonly MoveView[] };
+
+/** What a node shows of its children. */
+export interface Shown {
+  /** Whether it shows its best few (or all) moves, or only its line. */
+  readonly mode: "expanded" | "line";
+  /** The entries shown, best first. */
+  readonly entries: readonly Entry[];
+  /** How many of its entries are hidden behind "show all". */
+  readonly hidden: number;
 }
 
-/** `set` with `keys` added. */
-function adding(set: ReadonlySet<string>, keys: readonly string[]): ReadonlySet<string> {
-  return new Set([...set, ...keys]);
-}
-
-/** `tree` with the node at `path` expanded, and its best few moves too if they are known. */
-function openedTwoDeep(tree: Tree, path: Path): Tree {
-  const children = tree.children.get(keyOf(path));
-  const best =
-    children?.kind === "ranked"
-      ? children.moves
-          .slice(0, BEST)
-          .map((move) => [...path, move.vertex])
-          .filter((child) => openable(tree, child))
-      : [];
-  return { ...tree, expanded: adding(tree.expanded, [path, ...best].map(keyOf)) };
+/** The runs of equal moves of `moves`, in order, each as one entry if it has more than one move. */
+function entriesOf(moves: readonly MoveView[]): readonly Entry[] {
+  return moves.reduce<Entry[]>((entries, move) => {
+    const last = entries.at(-1);
+    const run = last === undefined ? undefined : last.kind === "move" ? last.move.tie : last.tie;
+    if (last !== undefined && run === move.tie) {
+      const moves = last.kind === "move" ? [last.move, move] : [...last.moves, move];
+      return [...entries.slice(0, -1), { kind: "tie", tie: move.tie, moves }];
+    }
+    return [...entries, { kind: "move", move }];
+  }, []);
 }
 
 /**
- * The next node to ask the children of: the first shown node, in the panel's order from its root,
- * that is expanded and whose children are not known. Undefined once every shown node is known or
- * waiting.
+ * What the node at `path` shows of its children, known as `children`: if it is expanded, its best
+ * few entries (all, once shown all), a run of equal moves as one entry; otherwise its first move,
+ * the one its line expects. Nothing for a node whose moves are not known.
+ */
+export function shown(tree: Tree, path: Path, children: Children | undefined): Shown {
+  if (children?.kind !== "ranked") {
+    return { mode: "line", entries: [], hidden: 0 };
+  }
+  const key = keyOf(path);
+  if (!tree.expanded.has(key)) {
+    const first = children.moves[0];
+    return {
+      mode: "line",
+      entries: first === undefined ? [] : [{ kind: "move", move: first }],
+      hidden: 0,
+    };
+  }
+  const entries = entriesOf(children.moves);
+  const kept = tree.all.has(key) ? entries : entries.slice(0, BEST);
+  return { mode: "expanded", entries: kept, hidden: entries.length - kept.length };
+}
+
+/**
+ * Cells of the board pointed at from the panel: the cell of a move, or the cells of a run of
+ * equal moves, and the player who makes them, whose colour lights them.
+ */
+export interface Hint {
+  readonly vertices: readonly Vertex[];
+  readonly mover: Player;
+}
+
+/**
+ * A move suggested on the board: its cell, and the rank of its run of equal moves, from 1; no
+ * rank when the best run is suggested alone because it is longer than the few ranked.
+ */
+export interface Suggestion {
+  readonly vertex: Vertex;
+  readonly rank: number | undefined;
+}
+
+/**
+ * The moves of `moves` (best first) to suggest on the board: the best runs of equal moves, whole,
+ * ranked 1, 2, … with no gap, as long as there are no more than `most` moves in all. A run is
+ * never shown in part, since its moves are as good as each other and picking some would mislead;
+ * so when the best run alone is longer than `most`, it is suggested whole and unranked (which
+ * shows the moves that are worse), and when every move is as good as the others, nothing is.
+ */
+export function suggested(moves: readonly MoveView[], most = BEST): readonly Suggestion[] {
+  const runs = entriesOf(moves).map((entry) =>
+    entry.kind === "move" ? [entry.move] : entry.moves,
+  );
+  const [best] = runs;
+  if (best === undefined || runs.length === 1) {
+    return [];
+  }
+  if (best.length > most) {
+    return best.map((move) => ({ vertex: move.vertex, rank: undefined }));
+  }
+  const kept = runs.reduce<{ readonly taken: (readonly MoveView[])[]; readonly full: boolean }>(
+    ({ taken, full }, run) =>
+      full || taken.flat().length + run.length > most
+        ? { taken, full: true }
+        : { taken: [...taken, run], full },
+    { taken: [], full: false },
+  ).taken;
+  return kept.flatMap((run, index) =>
+    run.map((move) => ({ vertex: move.vertex, rank: index + 1 })),
+  );
+}
+
+/** `set` with `keys` added; `set` itself if it has them all. */
+function adding(set: ReadonlySet<string>, keys: readonly string[]): ReadonlySet<string> {
+  return keys.every((key) => set.has(key)) ? set : new Set([...set, ...keys]);
+}
+
+/** `set` without `key`; `set` itself if it does not have it. */
+function removing(set: ReadonlySet<string>, key: string): ReadonlySet<string> {
+  return set.has(key) ? new Set([...set].filter((kept) => kept !== key)) : set;
+}
+
+/**
+ * Whether the node's moves should be asked for: none known, or fewer or older than wanted, and
+ * not asked for already at the study's present step.
+ */
+function lacking(tree: Tree, key: string, children: Children | undefined): boolean {
+  if ((tree.tried.get(key) ?? 0) >= tree.steps) {
+    return false;
+  }
+  switch (children?.kind) {
+    case undefined:
+      return true;
+    case "waiting":
+    case "failed":
+      return false;
+    case "ranked":
+      switch (children.source.kind) {
+        case "line":
+          return tree.wants.has(key);
+        case "ranking":
+          return tree.wants.has(key) && children.source.steps < tree.steps;
+        case "earlier":
+          return true;
+      }
+  }
+}
+
+/**
+ * The next node to ask the moves of: the first node shown below the origin, in the panel's order
+ * from the origin, that is expanded and open, not asked for already (neither waiting for its
+ * answer nor answered since the study's last step), and whose moves are not known, are known only
+ * from the study of an earlier position, or are wanted and known only from a line or from a
+ * shallower step than the study's. Undefined once there is none, and before the study's first
+ * step, which comes first. The origin is never asked for: the study's steps rank it.
  */
 export function wanted(tree: Tree): Path | undefined {
+  if (tree.steps === 0) {
+    return undefined;
+  }
   const visit = (path: Path): Path | undefined => {
-    if (!tree.expanded.has(keyOf(path)) || !openable(tree, path)) {
+    const key = keyOf(path);
+    if (!openable(tree, path)) {
       return undefined;
     }
-    const children = tree.children.get(keyOf(path));
-    switch (children?.kind) {
-      case undefined:
-        return path;
-      case "waiting":
-      case "failed":
-        return undefined;
-      case "ranked":
-        return shownMoves(tree, path, children).reduce<Path | undefined>(
-          (found, move) => found ?? visit([...path, move.vertex]),
-          undefined,
-        );
+    const children = tree.children.get(key);
+    if (
+      path.length > 0 &&
+      tree.expanded.has(key) &&
+      !tree.pending.has(key) &&
+      lacking(tree, key, children)
+    ) {
+      return path;
     }
+    const moves = shown(tree, path, children).entries.flatMap((entry) => {
+      switch (entry.kind) {
+        case "move":
+          return [entry.move];
+        case "tie":
+          // Closed, a run shows what its first move shows.
+          return tree.ties.has(tieKey(path, entry.tie)) ? entry.moves : entry.moves.slice(0, 1);
+      }
+    });
+    return moves.reduce<Path | undefined>(
+      (found, move) => found ?? visit([...path, move.vertex]),
+      undefined,
+    );
   };
-  return visit(tree.focus);
-}
-
-/** `tree` once the children of the node at `path` have been asked for. */
-export function asked(tree: Tree, path: Path): Tree {
-  return { ...tree, children: new Map([...tree.children, [keyOf(path), { kind: "waiting" }]]) };
+  return visit([]);
 }
 
 /**
- * `tree` once the children of the node at `path` of the position numbered `position` are known:
- * unchanged if that is not the tree's position (a stale answer). The panel's root, once known, is
- * opened two levels deep: its best moves are expanded too.
+ * `tree` once the moves of the node at `path` have been asked for, at the study's present step:
+ * what is known stays shown.
+ */
+export function asked(tree: Tree, path: Path): Tree {
+  const key = keyOf(path);
+  return {
+    ...tree,
+    pending: adding(tree.pending, [key]),
+    tried: new Map([...tree.tried, [key, tree.steps]]),
+    children: tree.children.has(key)
+      ? tree.children
+      : new Map([...tree.children, [key, { kind: "waiting" }]]),
+  };
+}
+
+/** The depth of the node whose key is `key`. */
+function depthOf(key: string): number {
+  return pathOf(key).length;
+}
+
+/** Whether two scores are the same. */
+function sameScore(a: Score, b: Score): boolean {
+  switch (a.kind) {
+    case "won":
+    case "lost":
+      return b.kind === a.kind && b.moves === a.moves;
+    case "estimate":
+      return b.kind === "estimate" && b.value === a.value;
+  }
+}
+
+/** Whether two spreads are the same. */
+function sameSpread(a: Spread, b: Spread): boolean {
+  switch (a.kind) {
+    case "unmeasured":
+      return b.kind === "unmeasured";
+    case "measured":
+      return b.kind === "measured" && sameScore(a.worst, b.worst) && sameScore(a.best, b.best);
+  }
+}
+
+/** Whether two views of a move show the same. */
+function sameMove(a: MoveView, b: MoveView): boolean {
+  return (
+    a.vertex === b.vertex &&
+    a.tie === b.tie &&
+    a.board === b.board &&
+    sameScore(a.score, b.score) &&
+    sameSpread(a.spread, b.spread) &&
+    a.line.length === b.line.length &&
+    a.line.every((vertex, index) => b.line[index] === vertex)
+  );
+}
+
+/**
+ * `fresh`, sharing with `known` what did not change: each move the same as before keeps its
+ * object, and the moves keep their array if they all did, in order.
+ */
+function sharing(known: Children | undefined, fresh: Children): Children {
+  if (known?.kind !== "ranked" || fresh.kind !== "ranked") {
+    return fresh;
+  }
+  const moves = fresh.moves.map((move) => known.moves.find((old) => sameMove(old, move)) ?? move);
+  const same =
+    moves.length === known.moves.length &&
+    moves.every((move, index) => known.moves[index] === move);
+  return { ...fresh, moves: same ? known.moves : moves };
+}
+
+/**
+ * The keys of the nodes whose known moves a ranking of the origin at `steps` steps makes stale:
+ * the nodes not expanded whose moves come from a ranking at fewer steps or from the study of an
+ * earlier position, and the nodes whose moves come from the line of one of those. (An expanded
+ * node keeps its moves shown until they are asked for again.)
+ */
+function staleAt(tree: Tree, steps: number): ReadonlySet<string> {
+  const old = new Set(
+    [...tree.children].flatMap(([key, known]) =>
+      key !== keyOf([]) &&
+      !tree.expanded.has(key) &&
+      known.kind === "ranked" &&
+      (known.source.kind === "earlier" ||
+        (known.source.kind === "ranking" && known.source.steps < steps))
+        ? [key]
+        : [],
+    ),
+  );
+  const lines = [...tree.children].flatMap(([key, known]) =>
+    known.kind === "ranked" && known.source.kind === "line" && old.has(known.source.from)
+      ? [key]
+      : [],
+  );
+  return new Set([...old, ...lines]);
+}
+
+/**
+ * `tree` once the moves of the node at `path` of the position numbered `position` are known:
+ * unchanged if that is not the tree's position (a stale answer). A ranking drops the children
+ * that its node's earlier lines gave (its own lines give them again, through `lined`); a ranking
+ * of the origin sets the tree's steps, and drops what it makes stale (`staleAt`).
  */
 export function answered(tree: Tree, position: number, path: Path, children: Children): Tree {
   if (position !== tree.position) {
     return tree;
   }
-  const known = { ...tree, children: new Map([...tree.children, [keyOf(path), children]]) };
-  return keyOf(path) === keyOf(tree.focus) ? openedTwoDeep(known, path) : known;
+  const key = keyOf(path);
+  const ranking = children.kind === "ranked" && children.source.kind === "ranking";
+  const steps =
+    path.length === 0 && children.kind === "ranked" && children.source.kind === "ranking"
+      ? children.source.steps
+      : tree.steps;
+  const stale = path.length === 0 && ranking ? staleAt(tree, steps) : new Set<string>();
+  const kept = ranking
+    ? [...tree.children].filter(
+        ([node, known]) =>
+          !stale.has(node) &&
+          !(known.kind === "ranked" && known.source.kind === "line" && known.source.from === key),
+      )
+    : [...tree.children];
+  return {
+    ...tree,
+    steps,
+    pending: removing(tree.pending, key),
+    children: new Map([
+      ...kept.filter(([node]) => node !== key),
+      [key, sharing(tree.children.get(key), children)],
+    ]),
+  };
+}
+
+/**
+ * `tree` once a line gives the node at `path` of the position numbered `position` the move
+ * expected there, `children`: unchanged if that is not the tree's position, if the node's moves
+ * are known from a ranking, which says more, or from the line of a nearer ancestor, which was
+ * searched from closer.
+ */
+export function lined(tree: Tree, position: number, path: Path, children: Children): Tree {
+  const key = keyOf(path);
+  const known = tree.children.get(key);
+  const nearer = (source: Source): boolean => {
+    switch (source.kind) {
+      case "ranking":
+        return true;
+      case "line":
+        return (
+          children.kind === "ranked" &&
+          children.source.kind === "line" &&
+          depthOf(source.from) > depthOf(children.source.from)
+        );
+      case "earlier":
+        return false;
+    }
+  };
+  if (position !== tree.position || (known?.kind === "ranked" && nearer(known.source))) {
+    return tree;
+  }
+  return { ...tree, children: new Map([...tree.children, [key, sharing(known, children)]]) };
+}
+
+/** The view of the move `vertex` from the node at `path`, from the position it leads to. */
+function viewOf(
+  path: Path,
+  vertex: Vertex,
+  score: Score,
+  line: readonly Vertex[],
+  spread: Spread,
+  tie: number,
+  lookup: (path: Path) => TreePosition | undefined,
+): MoveView | undefined {
+  const position = lookup([...path, vertex]);
+  return position === undefined
+    ? undefined
+    : {
+        vertex,
+        score,
+        board: position.board,
+        next: position.next,
+        effect: position.effect,
+        line,
+        spread,
+        tie,
+      };
+}
+
+/**
+ * What the study's `ranking` of the node at `path`, at `steps` steps, says of the tree: the
+ * node's children, and the child each node along each move's line gets from the line, by path.
+ * `lookup` gives the positions the study reported; a move whose position it does not know (which
+ * the study never does) is left out.
+ */
+export function fromRanking(
+  path: Path,
+  ranking: Ranking,
+  steps: number,
+  lookup: (path: Path) => TreePosition | undefined,
+): {
+  readonly node: Children;
+  readonly lines: readonly { readonly path: Path; readonly children: Children }[];
+} {
+  const moves = ranking.ties.flatMap((tie, index) =>
+    tie.moves.flatMap((move) => {
+      const view = viewOf(path, move.vertex, move.score, move.line, move.spread, index, lookup);
+      return view === undefined ? [] : [{ view, move }];
+    }),
+  );
+  const lines = moves.flatMap(({ move }) =>
+    move.line.flatMap((vertex, index) => {
+      const node = [...path, move.vertex, ...move.line.slice(0, index)];
+      const at = lookup(node);
+      const view = viewOf(
+        node,
+        vertex,
+        move.score,
+        move.line.slice(index + 1),
+        { kind: "unmeasured" },
+        0,
+        lookup,
+      );
+      return at?.next.kind === "toMove" && view !== undefined
+        ? [
+            {
+              path: node,
+              children: {
+                kind: "ranked",
+                mover: at.next.player,
+                moves: [view],
+                source: { kind: "line", from: keyOf(path) },
+              } satisfies Children,
+            },
+          ]
+        : [];
+    }),
+  );
+  return {
+    node: {
+      kind: "ranked",
+      mover: ranking.mover,
+      moves: moves.map(({ view }) => view),
+      source: { kind: "ranking", steps },
+    },
+    lines,
+  };
 }
 
 /** `tree` after the player's `command`. */
 export function apply(tree: Tree, command: Command): Tree {
   const key = keyOf(command.path);
+  const wanting = command.path.length > 0 ? [key] : [];
   switch (command.kind) {
     case "expand":
       return openable(tree, command.path)
-        ? { ...tree, expanded: adding(tree.expanded, [key]) }
+        ? {
+            ...tree,
+            expanded: adding(tree.expanded, [key]),
+            wants: adding(tree.wants, wanting),
+          }
         : tree;
     case "collapse":
-      return {
-        ...tree,
-        expanded: new Set([...tree.expanded].filter((expanded) => expanded !== key)),
-      };
+      // The origin always shows its best moves.
+      return command.path.length === 0 ? tree : { ...tree, expanded: removing(tree.expanded, key) };
     case "showAll":
-      return { ...tree, all: adding(tree.all, [key]) };
+      return { ...tree, all: adding(tree.all, [key]), wants: adding(tree.wants, wanting) };
+    case "openTie":
+      return { ...tree, ties: adding(tree.ties, [tieKey(command.path, command.tie)]) };
+    case "closeTie":
+      return { ...tree, ties: removing(tree.ties, tieKey(command.path, command.tie)) };
     case "focus":
       return openable(tree, command.path)
-        ? openedTwoDeep({ ...tree, focus: command.path }, command.path)
+        ? {
+            ...tree,
+            focus: command.path,
+            expanded: adding(tree.expanded, [key]),
+            wants: adding(tree.wants, wanting),
+          }
         : tree;
   }
 }
 
-/** A step of the breadcrumb trail: a node from the origin to the panel's root. */
-export interface Crumb {
-  readonly path: Path;
-  /** The move that leads to it; undefined for the origin. */
-  readonly move: RankedMove | undefined;
+/** The tree with the position number `position`, as when its study is started. */
+function renumbered(tree: Tree, position: number): Tree {
+  return tree.position === position
+    ? tree
+    : { ...tree, position, pending: new Set(), tried: new Map() };
 }
 
-/** The breadcrumb trail: every node from the origin to the panel's root, in order. */
-export function trail(tree: Tree): readonly Crumb[] {
-  return Array.from({ length: tree.focus.length + 1 }, (_, length) => {
-    const path = tree.focus.slice(0, length);
-    return { path, move: moveAt(tree, path) };
-  });
-}
-
-/** An item of the panel's tree, in the order shown: a move, or the "show all" of a node. */
-export type Item =
-  | {
-      readonly kind: "move";
-      readonly id: string;
-      readonly path: Path;
-      /** Its depth below the panel's root, from 1. */
-      readonly level: number;
-      readonly move: RankedMove;
-      /** The player who makes the move. */
-      readonly mover: Player;
-      /** Whether it has children to show: someone is to move after it. */
-      readonly openable: boolean;
-      readonly expanded: boolean;
-    }
-  | {
-      readonly kind: "more";
-      readonly id: string;
-      /** The node whose moves it shows. */
-      readonly parent: Path;
-      readonly level: number;
-      /** How many of its moves are hidden. */
-      readonly hidden: number;
-    };
-
-/** The id of the item of the move that leads to the node at `path`. */
-export function moveId(path: Path): string {
-  return `m:${keyOf(path)}`;
-}
-
-/** The id of the "show all" item of the node at `path`. */
-export function moreId(path: Path): string {
-  return `a:${keyOf(path)}`;
-}
-
-/** Every item of the panel's tree, in the order shown: the moves under its root, depth first. */
-export function items(tree: Tree): readonly Item[] {
-  const under = (path: Path, level: number): readonly Item[] => {
-    const children = tree.children.get(keyOf(path));
-    if (!tree.expanded.has(keyOf(path)) || children?.kind !== "ranked") {
-      return [];
-    }
-    const shown = shownMoves(tree, path, children);
-    const moves = shown.flatMap((move): Item[] => {
-      const child = [...path, move.vertex];
-      const item: Item = {
-        kind: "move",
-        id: moveId(child),
-        path: child,
-        level,
-        move,
-        mover: children.mover,
-        openable: move.next.kind === "toMove",
-        expanded: tree.expanded.has(keyOf(child)),
-      };
-      return [item, ...under(child, level + 1)];
-    });
-    const hidden = children.moves.length - shown.length;
-    return hidden > 0
-      ? [...moves, { kind: "more", id: moreId(path), parent: path, level, hidden }]
-      : moves;
+/**
+ * The tree of the position numbered `position` that `moves` lead to from `tree`'s origin, made on
+ * the board: what is known below the node they lead to is kept, now relative to it (decided
+ * scores counted from it), and marked as coming from the study of an earlier position
+ * (`earlier`); so are the nodes expanded, shown all or focused below it. Nothing is pending or
+ * tried, and the study's steps start again from 0. The new origin waits for its moves if none are
+ * known.
+ */
+export function reroot(tree: Tree, moves: Path, position: number): Tree {
+  if (moves.length === 0) {
+    return renumbered(tree, position);
+  }
+  const under = (key: string): string | undefined => {
+    const path = pathOf(key);
+    return moves.every((vertex, index) => path[index] === vertex)
+      ? keyOf(path.slice(moves.length))
+      : undefined;
   };
-  return under(tree.focus, 1);
+  const rekeyed = (set: ReadonlySet<string>): ReadonlySet<string> =>
+    new Set(
+      [...set].flatMap((key) => {
+        const kept = under(key);
+        return kept === undefined ? [] : [kept];
+      }),
+    );
+  const children = new Map(
+    [...tree.children].flatMap(([key, known]): [string, Children][] => {
+      const kept = under(key);
+      return kept === undefined || known.kind !== "ranked"
+        ? []
+        : [
+            [
+              kept,
+              {
+                ...known,
+                moves: known.moves.some((move) => sooner(move, moves.length) !== move)
+                  ? known.moves.map((move) => sooner(move, moves.length))
+                  : known.moves,
+                source: { kind: "earlier" },
+              },
+            ],
+          ];
+    }),
+  );
+  const tied = new Set(
+    [...tree.ties].flatMap((key) => {
+      const [node = "", tie = ""] = key.split("#");
+      const kept = under(node);
+      return kept === undefined ? [] : [`${kept}#${tie}`];
+    }),
+  );
+  const focus = under(keyOf(tree.focus));
+  return {
+    position,
+    steps: 0,
+    children: children.has(keyOf([]))
+      ? children
+      : new Map([...children, [keyOf([]), { kind: "waiting" }]]),
+    expanded: adding(rekeyed(tree.expanded), [keyOf([])]),
+    all: rekeyed(tree.all),
+    ties: tied,
+    wants: rekeyed(tree.wants),
+    pending: new Set(),
+    tried: new Map(),
+    focus: focus === undefined ? [] : pathOf(focus),
+  };
 }
 
-/** Where the keyboard focus is in the panel, as far as the tree is concerned. */
-export type Spot =
-  /** On an item of the tree. */
-  | { readonly kind: "item"; readonly id: string }
-  /** On the breadcrumb of the node at `path`. */
-  | { readonly kind: "crumb"; readonly path: Path }
-  /**
-   * On the tree's area, waiting for the moves of the panel's root at `root` to be shown: the focus
-   * lands there when the item or crumb it was on goes and the root shows no move yet.
-   */
-  | { readonly kind: "waiting"; readonly root: Path };
-
-/** Whether `spot` is shown in `tree`: its item listed, its crumb in the trail, or its root waiting. */
-export function spotShown(tree: Tree, spot: Spot): boolean {
-  switch (spot.kind) {
-    case "item":
-      return items(tree).some((item) => item.id === spot.id);
-    case "crumb":
-      // The trail is shown only away from the origin, and holds every node up to the focus.
-      return (
-        tree.focus.length > 0 && keyOf(spot.path) === keyOf(tree.focus.slice(0, spot.path.length))
-      );
-    case "waiting":
-      return keyOf(spot.root) === keyOf(tree.focus) && items(tree).length === 0;
+/**
+ * A decided score counted from a node `by` moves further on: a decided score counts the moves
+ * from the tree's origin, so after a re-rooting it is that many moves sooner (never below 1, as
+ * a move kept is below the new origin, and decided no sooner than it is made).
+ */
+function soonerScore(score: Score, by: number): Score {
+  switch (score.kind) {
+    case "won":
+    case "lost":
+      return { kind: score.kind, moves: Math.max(1, score.moves - by) };
+    case "estimate":
+      return score;
   }
 }
 
 /**
- * Where the keyboard focus goes when the panel's tree changes from `before` to `after` (by a
- * command, or an answer) while it is at `at`: undefined if it stays. It stays wherever it still
- * is shown. Otherwise, after a change of the panel's root, it goes to the root's first item;
- * within the same root, to the item now in the place of the one that went (where a "show all"
- * was, the first move it shows); and while the root shows no item yet, to `waiting`, from which
- * it goes to the first item once there is one. So the focus is never dropped from the panel.
+ * A move's view, its decided scores counted from a node `by` moves further on: the same object if
+ * it has none, so that the panel does not draw it again.
  */
-export function refocus(
-  before: Tree,
-  after: Tree,
-  at: Spot,
-): Exclude<Spot, { kind: "crumb" }> | undefined {
-  if (spotShown(after, at)) {
-    return undefined;
+function sooner(move: MoveView, by: number): MoveView {
+  const decided = (score: Score): boolean => score.kind !== "estimate";
+  const spread = move.spread;
+  if (
+    !decided(move.score) &&
+    (spread.kind === "unmeasured" || (!decided(spread.worst) && !decided(spread.best)))
+  ) {
+    return move;
   }
-  const shown = items(after);
-  const sameRoot = before.position === after.position && keyOf(before.focus) === keyOf(after.focus);
-  const index =
-    sameRoot && at.kind === "item" ? items(before).findIndex((item) => item.id === at.id) : 0;
-  const next = shown[Math.max(0, Math.min(index, shown.length - 1))];
-  return next === undefined
-    ? { kind: "waiting", root: after.focus }
-    : { kind: "item", id: next.id };
-}
-
-/** What a key does in the panel's tree: where the focus goes, and what the tree does. */
-export interface KeyAction {
-  /** The id of the item that takes the focus, if it moves. */
-  readonly to?: string;
-  /** What the tree does, if anything. */
-  readonly command?: Command;
-}
-
-/** What Enter does on `item`: opens or closes a node, or shows all the moves of a "show all". */
-function enter(item: Item): KeyAction {
-  switch (item.kind) {
-    case "move":
-      return item.openable
-        ? { command: { kind: item.expanded ? "collapse" : "expand", path: item.path } }
-        : {};
-    case "more":
-      return { command: { kind: "showAll", path: item.parent } };
-  }
-}
-
-/**
- * What `key` does on the item `at` of `shown`, the items in order, as the WAI-ARIA tree pattern
- * says: the arrows move up and down, Right expands a closed node or moves to its first child, Left
- * collapses an open node or moves to its parent, Home and End move to the first and last items;
- * Enter opens or closes a node, or shows all the moves of a "show all"; F focuses a node. Undefined
- * for any other key, which the tree leaves to the page.
- */
-export function keyAction(shown: readonly Item[], at: string, key: string): KeyAction | undefined {
-  const index = shown.findIndex((item) => item.id === at);
-  const item = shown[index];
-  if (item === undefined) {
-    return undefined;
-  }
-  const to = (target: Item | undefined): KeyAction =>
-    target === undefined ? {} : { to: target.id };
-  const parent = item.kind === "move" ? parentOf(item.path) : item.parent;
-  const up = (): KeyAction =>
-    parent !== undefined && item.level > 1 ? { to: moveId(parent) } : {};
-  switch (key) {
-    case "ArrowDown":
-      return to(shown[index + 1]);
-    case "ArrowUp":
-      return to(shown[index - 1]);
-    case "Home":
-      return to(shown[0]);
-    case "End":
-      return to(shown.at(-1));
-    case "ArrowRight":
-      if (item.kind !== "move" || !item.openable) {
-        return {};
-      }
-      if (!item.expanded) {
-        return { command: { kind: "expand", path: item.path } };
-      }
-      return to(shown[index + 1]?.level === item.level + 1 ? shown[index + 1] : undefined);
-    case "ArrowLeft":
-      return item.kind === "move" && item.expanded
-        ? { command: { kind: "collapse", path: item.path } }
-        : up();
-    case "Enter":
-      return enter(item);
-    case "f":
-    case "F":
-      return item.kind === "move" && item.openable
-        ? { command: { kind: "focus", path: item.path } }
-        : {};
-    default:
-      return undefined;
-  }
+  return {
+    ...move,
+    score: soonerScore(move.score, by),
+    spread:
+      spread.kind === "measured"
+        ? {
+            kind: "measured",
+            worst: soonerScore(spread.worst, by),
+            best: soonerScore(spread.best, by),
+          }
+        : spread,
+  };
 }

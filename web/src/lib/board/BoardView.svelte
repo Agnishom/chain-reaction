@@ -12,14 +12,19 @@
   Space picks the cell.
 
   A board may show a frame faded (a move previewed, not made), whose names then say so (see
-  cell-label.ts), outline a cell pointed at from outside it (by the analysis panel), and float
-  controls over itself, anchored to a cell and kept inside its edges
-  (see `floatOver`): outside the grid, which holds only rows.
+  cell-label.ts), and float controls over itself, anchored to a cell and kept inside its edges
+  (see `floatOver`): outside the grid, which holds only rows. For the analysis mode it may show
+  its coordinates along its top and left edges, the names the analysis uses (`columnName`, `rowName`); suggest
+  moves, as ghost chips with a rank badge, which never take a click from the cell; light the cells
+  pointed at from outside it (a card of the analysis panel), in the colour of the player whose
+  move it is; and report the cell pointed at on it (`onpoint`), hovered or focused: the gaps
+  between cells keep the last one, and only leaving the board points at none.
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { CellView, Content, Player, Tiling, Vertex } from "../engine";
   import type { Frame } from "../frame";
+  import { columnName, rowName } from "../analysis-text";
   import { cellLabel } from "../cell-label";
   import { type Box, type Point, floatOver, gridArea, outline } from "../layout";
   import { type Position, layoutOf, navigate, navigationOf, settle } from "../navigation";
@@ -43,6 +48,9 @@
     faded = false,
     floating,
     hinted,
+    coordinates = false,
+    suggestions = [],
+    onpoint,
   }: {
     rows: number;
     cols: number;
@@ -72,11 +80,33 @@
     /** Controls floating over the board, anchored to the cell of a vertex, if any. */
     floating?: { readonly anchor: Vertex; readonly controls: Snippet } | undefined;
     /**
-     * A cell pointed at from outside the board, if any: the cell of a move hovered or focused in
-     * the analysis panel, outlined.
+     * The cells pointed at from outside the board, if any: the cell of a move hovered or focused
+     * in the analysis panel (or the cells of a run of equal moves), lit in the colour of the
+     * player who makes it, `mover`; with its ghost chip if that is the player to move.
      */
-    hinted?: Vertex | undefined;
+    hinted?: { readonly vertices: readonly Vertex[]; readonly mover: Player } | undefined;
+    /** Whether to show the coordinates along the edges. */
+    coordinates?: boolean;
+    /**
+     * The moves suggested, each with its rank (from 1), shown as ghost chips with a badge; one
+     * without a rank (one of a long run of equally good moves) only has a small dot.
+     */
+    suggestions?: readonly { readonly vertex: Vertex; readonly rank: number | undefined }[];
+    /** Called with the cell pointed at (hovered or focused), or with none when it is left. */
+    onpoint?: ((vertex: Vertex | undefined) => void) | undefined;
   } = $props();
+
+  /** The rank of each suggested vertex. */
+  const ranks = $derived(new Map(suggestions.map(({ vertex, rank }) => [vertex, rank])));
+  /** The cells pointed at from outside, and whether their ghost chips are shown. */
+  const hints = $derived(new Set(hinted?.vertices ?? []));
+  const ownHint = $derived(hinted !== undefined && hinted.mover === current);
+
+  /** The vertex of the cell of an event's target, if any. */
+  function vertexAt(target: EventTarget | null): Vertex | undefined {
+    const button = target instanceof Element ? target.closest<HTMLElement>("[data-vertex]") : null;
+    return button === null ? undefined : Number(button.dataset.vertex);
+  }
 
   const hex = $derived(tiling.kind === "hexagonal");
   const layout = $derived(layoutOf(tiling.kind, cells));
@@ -224,10 +254,15 @@
   bind:this={holder}
   class="holder"
   style:--accent={current === undefined ? undefined : playerColour(current)}
+  style:--hint={hinted === undefined ? undefined : playerColour(hinted.mover)}
 >
   <div
     bind:this={grid}
-    class={["board", hex ? "hex" : "square", { skippable: onclick !== undefined, faded }]}
+    class={[
+      "board",
+      hex ? "hex" : "square",
+      { skippable: onclick !== undefined, faded, coordinates },
+    ]}
     role="grid"
     tabindex="-1"
     aria-label={faded ? "Board, preview" : "Board"}
@@ -240,7 +275,44 @@
     style:--down={shape.down}
     {onkeydown}
     onclick={() => onclick?.()}
+    onpointerover={(event) => {
+      // A gap between cells keeps the cell pointed at: only leaving the board points at none.
+      const vertex = vertexAt(event.target);
+      if (vertex !== undefined) {
+        onpoint?.(vertex);
+      }
+    }}
+    onpointerleave={() => {
+      onpoint?.(undefined);
+    }}
+    onfocusin={(event) => {
+      // Only a focus the player can see, from the keyboard: not one the game moves after a click.
+      if (event.target instanceof Element && event.target.matches(":focus-visible")) {
+        onpoint?.(vertexAt(event.target));
+      }
+    }}
+    onfocusout={(event) => {
+      if (vertexAt(event.relatedTarget) === undefined) {
+        onpoint?.(undefined);
+      }
+    }}
   >
+    {#if coordinates}
+      <div class="labels columns" aria-hidden="true">
+        {#each { length: cols }, col (col)}
+          <span style:grid-column={hex ? `${String(2 * col + 1)} / span 2` : String(col + 1)}>
+            {columnName(col)}
+          </span>
+        {/each}
+      </div>
+      <div class="labels rows" aria-hidden="true">
+        {#each { length: rows }, row (row)}
+          <span style:grid-row={hex ? `${String(3 * row + 1)} / span 4` : String(row + 1)}>
+            {rowName(row)}
+          </span>
+        {/each}
+      </div>
+    {/if}
     {#each lines as line (line[0]?.place.row)}
       <div class="row" role="row" aria-rowindex={(line[0]?.place.row ?? 0) + 1}>
         {#each line as cell (cell.place.vertex)}
@@ -255,9 +327,16 @@
               type="button"
               class={[
                 "cell",
-                { playable: cell.playable, owned: cell.owner !== undefined, full: cell.full },
+                {
+                  playable: cell.playable,
+                  owned: cell.owner !== undefined,
+                  full: cell.full,
+                  suggested: ranks.get(cell.place.vertex) !== undefined,
+                  hinted: ownHint && hints.has(cell.place.vertex),
+                },
               ]}
               style:--owner={cell.owner === undefined ? undefined : playerColour(cell.owner)}
+              data-vertex={cell.place.vertex}
               data-row={cell.place.row}
               data-col={cell.place.col}
               tabindex={cell.place.row === focused?.row && cell.place.col === focused.col ? 0 : -1}
@@ -276,8 +355,10 @@
                   {#if frame.placed === cell.place.vertex}
                     <path class="placed" d={HEXAGON_PLACED} />
                   {/if}
-                  {#if hinted === cell.place.vertex}
+                  {#if hints.has(cell.place.vertex)}
                     <path class="hint" d={HEXAGON} />
+                  {:else if ranks.get(cell.place.vertex) !== undefined}
+                    <path class="suggest" d={HEXAGON} />
                   {/if}
                   {#key frame}
                     {#if frame.fired.has(cell.place.vertex)}
@@ -294,12 +375,19 @@
                 content={cell.content}
                 ghost={cell.playable ? current : undefined}
               />
+              {#if ranks.get(cell.place.vertex) !== undefined}
+                <span class="badge">{ranks.get(cell.place.vertex)}</span>
+              {:else if ranks.has(cell.place.vertex)}
+                <span class="badge dot"></span>
+              {/if}
               {#if !hex}
                 {#if frame.placed === cell.place.vertex}
                   <span class="mark placed"></span>
                 {/if}
-                {#if hinted === cell.place.vertex}
+                {#if hints.has(cell.place.vertex)}
                   <span class="mark hint"></span>
+                {:else if ranks.get(cell.place.vertex) !== undefined}
+                  <span class="mark suggest"></span>
                 {/if}
                 <!-- Keyed by the frame, so that a mark shown in two frames in a row plays again. -->
                 {#key frame}
@@ -349,6 +437,9 @@
 
   .board {
     --gap: 3px;
+    /* Room for the coordinates, along the top and the left edge, when they are shown. */
+    --label: 0px;
+    position: relative;
     display: grid;
     gap: var(--gap);
     box-sizing: border-box;
@@ -358,12 +449,13 @@
     width: min(
       100%,
       calc(
-        (100cqh - var(--down) * var(--gap) - 6px) * var(--ratio) + var(--across) * var(--gap) + 6px
+        (100cqh - var(--down) * var(--gap) - 6px - var(--label)) * var(--ratio) + var(--across) *
+          var(--gap) + 6px + var(--label)
       ),
-      calc(var(--cols) * 5rem)
+      calc(var(--cols) * 5rem + var(--label))
     );
     margin-inline: auto;
-    padding: var(--gap);
+    padding: calc(var(--gap) + var(--label)) var(--gap) var(--gap) calc(var(--gap) + var(--label));
     border: 3px solid var(--accent, var(--cell-border));
     border-radius: 10px;
     background: var(--board-bg);
@@ -386,6 +478,57 @@
 
   .board:focus {
     outline: none;
+  }
+
+  .board.coordinates {
+    --label: 1.1rem;
+  }
+
+  /* The coordinates: on the same tracks as the cells, in the board's quiet style. */
+  .labels {
+    position: absolute;
+    display: grid;
+    color: var(--muted);
+    font-size: 0.7rem;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+
+  .labels span {
+    display: grid;
+    place-items: center;
+  }
+
+  .columns {
+    top: 0;
+    right: var(--gap);
+    left: calc(var(--gap) + var(--label));
+    height: calc(var(--label) + var(--gap));
+  }
+
+  .rows {
+    top: calc(var(--gap) + var(--label));
+    bottom: var(--gap);
+    left: 0;
+    width: calc(var(--label) + var(--gap));
+  }
+
+  .square .columns {
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    column-gap: var(--gap);
+  }
+
+  .square .rows {
+    grid-template-rows: repeat(var(--rows), 1fr);
+    row-gap: var(--gap);
+  }
+
+  .hex .columns {
+    grid-template-columns: repeat(calc(2 * var(--cols) + 1), minmax(0, 1fr));
+  }
+
+  .hex .rows {
+    grid-template-rows: repeat(calc(3 * var(--rows) + 1), 1fr);
   }
 
   .row {
@@ -513,9 +656,15 @@
   }
 
   .tile .hint {
-    fill: color-mix(in srgb, var(--fg) 14%, transparent);
-    stroke: var(--fg);
+    fill: color-mix(in srgb, var(--hint, var(--fg)) 16%, transparent);
+    stroke: var(--hint, var(--fg));
     stroke-width: 3px;
+  }
+
+  .tile .suggest {
+    fill: color-mix(in srgb, var(--accent) 7%, transparent);
+    stroke: color-mix(in srgb, var(--accent) 55%, transparent);
+    stroke-width: 2px;
   }
 
   .tile .fired {
@@ -542,12 +691,60 @@
     border-radius: 4px;
   }
 
-  /* A cell pointed at from the analysis panel. */
-  .mark.hint {
+  /* A move suggested by the analysis: a soft glow in the mover's colour, its ghost chip shown. */
+  .mark.suggest {
     inset: 1px;
-    border: 3px solid var(--fg);
     border-radius: 5px;
-    background: color-mix(in srgb, var(--fg) 14%, transparent);
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+  }
+
+  /* A cell pointed at from the analysis panel: lit in the mover's colour. */
+  .mark.hint {
+    inset: 0;
+    border: 3px solid var(--hint, var(--fg));
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--hint, var(--fg)) 16%, transparent);
+    box-shadow: 0 0 10px 2px color-mix(in srgb, var(--hint, var(--fg)) 45%, transparent);
+  }
+
+  .cell.suggested :global(.ghost) {
+    opacity: 0.3;
+  }
+
+  .cell.hinted :global(.ghost) {
+    opacity: 0.6;
+  }
+
+  /* The rank of a suggested move, in a corner; like every mark, it takes no clicks. */
+  .badge {
+    position: absolute;
+    top: 6%;
+    right: 6%;
+    display: grid;
+    place-items: center;
+    min-width: 1.1rem;
+    height: 1.1rem;
+    border-radius: 0.55rem;
+    background: var(--accent, var(--fg));
+    color: var(--cell-bg);
+    font-size: 0.7rem;
+    font-weight: 700;
+    pointer-events: none;
+  }
+
+  /* One of a long run of equally good moves: a dot, which cannot be taken for a chip. */
+  .badge.dot {
+    width: min(0.45rem, 14%);
+    min-width: 0;
+    height: auto;
+    aspect-ratio: 1;
+    opacity: 0.8;
+  }
+
+  .hex .badge {
+    top: 22%;
+    right: 18%;
   }
 
   .mark.fired {

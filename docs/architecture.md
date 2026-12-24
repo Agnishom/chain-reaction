@@ -27,7 +27,7 @@ the [README](../README.md).
         │
   crates/net               iroh transport: frames, handshake, sessions, reconnection
         │
-  crates/wasm              WebAssembly bindings: Game handle, computerMove, analyse, NetHost, NetGuest, generated types
+  crates/wasm              WebAssembly bindings: Game handle, computerMove, Study, NetHost, NetGuest, generated types
         │
   web/                     Svelte UI: modes of play, match loop, board, animation
 ```
@@ -468,20 +468,38 @@ module are [layout.test.ts](../web/src/lib/layout.test.ts) and
   cell, mapped back to a vertex by `Rules::vertex`; that the cell is on the board is not in the
   types, so the impossible failure, `OffBoard`, is thrown rather than hidden.
 - [analysis.rs](../crates/wasm/src/analysis.rs), with its types in
-  [interface/analysis.rs](../crates/wasm/src/interface/analysis.rs): `analyse(request)` takes an
-  `AnalysisRequest { setup, history, viewer, nodes }` and returns an `AnalysisResult`: `ranked {
-  mover, moves, depth, nodes }`, every legal move of the position ranked by the algorithm's `rank`
-  (see [algorithm.md](algorithm.md#ranking-the-moves)), best first for `mover`, or `rejected {
-  error }`, where `AnalysisError` is `setup`, `illegal { index, error }`, `gameOver` or `notAPlayer`
-  (a viewer who is not a player of the setup). The history is replayed by `Replica::from_record`,
-  as the computer's is. Each `RankedMove` holds its `vertex`, its `score` from the viewer's point of
-  view (`won { moves }`, `lost { moves }`, counted in plies from the move scored, or `estimate {
-  value }`, the evaluation in half chips), the `board` after it (a `Snapshot` of contents and chip
-  counts, converted by the same `Cells` as `Game`'s, which `Cells::of(rules)` builds for both) and
-  `next`: `toMove { player }` or `over { end }`. The budget is a number of nodes and the seed is
-  fixed (`ANALYSIS_SEED`, 0), so the same request always has the same answer. The plain twin is
-  `analysis::analyse`; a ranked cell that is not one of the position's moves (`Misranked`, which
-  cannot happen) is thrown.
+  [interface/analysis.rs](../crates/wasm/src/interface/analysis.rs): a `Study` handle (a
+  `wasm_bindgen` class) holds the study of one position for a viewer, the algorithm's
+  `search::study` (see [algorithm.md](algorithm.md#studying-a-position)). `new Study({ setup,
+  history, viewer })` replays the request by `Replica::from_record`, as the computer's is, and
+  searches nothing; a request that is not a game in which someone is to move, or whose viewer is
+  not a player, is answered `rejected { error }` at every call (`AnalysisError`: `setup`,
+  `illegal { index, error }`, `gameOver` or `notAPlayer`). `study.nextDepth(budgetMs)` ranks every
+  move one step deeper than the last answer (1 step at the first call) within the time, on
+  `BrowserClock`, and returns a `DepthResult`: `deepened { steps, plies, ranking, positions, exact,
+  nodes }`, `outOfTime` (nothing changed), `finished` (the last step was exact) or `rejected`.
+  `study.expand({ path }, budgetMs)` ranks the moves of the node at `path` to the study's steps
+  (1 before any), deepening from the fewest steps at which the node is within the horizon (or
+  once, at 1 step, if it is beyond at every depth, since its expansion is then the same at each:
+  `Study::reach` says which without searching), every attempt under one deadline `budgetMs` from
+  the call, and keeping the deepest that completed; it returns an `ExpandResult`: `expanded { path, steps, reach, ranking, positions, nodes }`
+  (`reach` is `within`, the scores of the study's tree, or `beyond`, a node on or below the
+  horizon studied afresh one step deep), `outOfTime`, `refused { refusal }` (`illegal { index }`,
+  a vertex off the board included, or `decided`) or `rejected`. A `Ranking` is `{ mover, ties }`,
+  each `Tie` a run of moves of equal `score`, best first for `mover`; each `StudiedMove` has its
+  `vertex`, `score` (`won { moves }`, `lost { moves }`, in plies from the position studied, or
+  `estimate { value }`, in half chips, for the viewer), `line` (the moves expected after it) and
+  `spread` (`measured { worst, best }` for the first `SPREADS` = 5 moves and the first move of
+  each of the first 5 runs, which its run's card shows; otherwise `unmeasured`). Each `TreePosition` reported is `{ path, board, next, effect }`: the `Snapshot`
+  after the path (converted by the same `Cells` as `Game`'s), `next` (`toMove { player }` or
+  `over { end }`), and what the last move did, `Effect { explosions, captured, settling }`
+  (firings over every wave, chips gained beyond the one added, stable or endless). The handle
+  remembers the paths it reported, so each answer carries only the positions it names (its moves
+  and the positions along their lines) that no earlier answer of the study did. The seed is fixed
+  (`ANALYSIS_SEED`, 0), so the scores at a given number of steps are the same on every machine.
+  The plain twins `Study::new`, `next_depth(limit, clock)` and `expand(path, limit, clock)` take
+  any `Clock`; a cell the study names that is not on the board (`Misstudied`, which cannot happen)
+  is thrown.
 - [qr.rs](../crates/wasm/src/qr.rs): `qrMatrix(text)` returns a `QrMatrix { width, modules }` (the
   code of the `qrcode` crate, error correction level M, `width * width` modules row by row, `true`
   for dark, no quiet zone), and throws if the text fits in no code. The plain twin `qr_matrix`
@@ -507,7 +525,7 @@ Semantic failures (a rejected setup, an illegal move or history, a failure to op
 back as union values, never as exceptions. A call throws, or its promise rejects, when a JavaScript value does not
 have the declared shape, when a result fails to serialise, and in one other case: `NetHost.close`
 rejects if `HostSession::close` fails (a task of the router's shutdown failed), and
-`computerMove` throws on `OffBoard` and `analyse` on `Misranked`, which cannot happen. The promise return
+`computerMove` throws on `OffBoard` and `Study`'s methods on `Misstudied`, which cannot happen. The promise return
 types of the online methods are written by hand (`unchecked_return_type`) and are not checked
 against the Rust code.
 
@@ -521,9 +539,8 @@ game only through the engine's public interface, and reads every end from `End::
 [algorithm.md](algorithm.md) describes it; [algorithm-results.md](algorithm-results.md) holds the
 measured strength. The app uses `Search`, under a time budget, through the binding
 `computerMove` (see [WebAssembly bindings](#webassembly-bindings)), in a Web Worker (see
-[Against the computer](#modes-and-the-start-screen)), and, in the analysis mode, `rank` (the
-search's value of every move), under a node budget, through the binding `analyse`, in a second
-worker.
+[Against the computer](#modes-and-the-start-screen)), and, in the analysis mode, the study of a position
+(`search::study`), under a time budget, through the binding `Study`, in a second worker.
 
 ## Web UI
 
@@ -548,10 +565,15 @@ generated module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by
 | [preview.ts](../web/src/lib/preview.ts), [previewer.svelte.ts](../web/src/lib/previewer.svelte.ts) | the reaction preview: which picks are previewed and which move is made (`spreads`, `act`, pure), its keys (`previewKey`) and its cells' contents as announced (`spokenOf`); `createPreviewer`, which plays the preview's frames and skips them |
 | [computer.svelte.ts](../web/src/lib/computer.svelte.ts)                             | the computer as a move source: `createComputer` (`source`, `stop`, `fault`), `moveSeed`, `workerConnect`, `faultText` |
 | [computer.worker.ts](../web/src/lib/computer.worker.ts), [computer-protocol.ts](../web/src/lib/computer-protocol.ts) | the Web Worker that runs `computerMove`; the messages between it and the page   |
-| [analysis-tree.ts](../web/src/lib/analysis-tree.ts)                                 | the analysis panel's game tree, pure: what is known and opened, what to ask next (`wanted`), the commands (`apply`), the breadcrumbs (`trail`), the rows shown (`items`), their keys (`keyAction`) and where the keyboard focus goes when they change (`refocus`) |
-| [analyst.svelte.ts](../web/src/lib/analyst.svelte.ts)                               | `createAnalyst` (`tree`, `failure`, `show`, `act`, `freeze`, `stop`): keeps the tree of the position you are to move in and asks the analysis worker for it, one node at a time; `ANALYSIS_NODES` |
-| [analysis.worker.ts](../web/src/lib/analysis.worker.ts), [analysis-protocol.ts](../web/src/lib/analysis-protocol.ts) | the Web Worker that runs `analyse`; the messages between it and the page |
-| [analysis-text.ts](../web/src/lib/analysis-text.ts)                                 | the words of the analysis: a score (`scoreText`, `scoreWords`) and its tone, an error, a cell's short name (`cellName`) |
+| [analysis-tree.ts](../web/src/lib/analysis-tree.ts) | the analysis panel's game tree, pure: what is known and opened, the study's rankings and lines merged in with structural sharing (`fromRanking`, `answered`, `lined`), what to ask next (`wanted`), the commands (`apply`), re-rooting after a move on the board (`reroot`), what a node shows (`shown`), the moves suggested on the board (`suggested`) and the cells a card points at (`Hint`) |
+| [analyst.svelte.ts](../web/src/lib/analyst.svelte.ts) | `createAnalyst` (`tree`, `progress`, `failure`, `history`, `show`, `played`, `act`, `freeze`, `stop`): starts the study of the position you are to move in, merges each step and expansion into the tree, asks for the nodes expanded, one at a time, and re-roots the tree after each move on the board; `ANALYSIS_MS` |
+| [analysis.worker.ts](../web/src/lib/analysis.worker.ts), [analysis-protocol.ts](../web/src/lib/analysis-protocol.ts) | the Web Worker that holds a `Study`; the messages between it and the page |
+| [analysis-server.ts](../web/src/lib/analysis-server.ts) | what the analysis worker does, apart from the worker: `createAnalysisServer` (one study at a time, expansions first, then one step per task until its time is spent); `EXPAND_MS` |
+| [analysis-text.ts](../web/src/lib/analysis-text.ts) | the words of the analysis: a score, in chips ahead or behind (`scoreText`, `scoreWords`), a move next to the best (`relativeText`, `chipsText`), what a move does (`effectText`), a run of equal moves (`tieText`), a cell's name and the board's coordinates (`cellName`, `columnName`, `rowName`), an error, a refusal, the study's progress (`progressText`) |
+| [tree-outline.ts](../web/src/lib/tree-outline.ts) | the tree's items in order, as a WAI-ARIA tree (`outline`: moves, runs of equal moves, "show all"), the trail back to now (`trail`), the keys (`keyAction`) and where the keyboard focus goes when the items change (`refocus`) |
+| [tree-layout.ts](../web/src/lib/tree-layout.ts) | where the drawn tree goes, left to right (`layout`, `cardsFor`), its branches (`curve`, `branchWidth`) and the view: panning and zooming (`zoomed`, `kept`, `revealing`, `centredOn`) and which cards are near it (`inView`) |
+| [mini-board.ts](../web/src/lib/mini-board.ts), [chips.ts](../web/src/lib/chips.ts) | a board in miniature as a few SVG paths (`miniBoard`, remembered per board by `rememberedBoard`); where a cell's chips sit (`slotsOf`, `chipRadius`), shared with `CellFace` |
+| [outcome-bar.ts](../web/src/lib/outcome-bar.ts) | the tug-of-war bar of a move: how far a score leans your way (`lean`, `scaleFor`) and the range of the replies (`barOf`) |
 | [online.svelte.ts](../web/src/lib/online.svelte.ts)                                 | adapts a host or guest session to move sources, seats, connection and notices                                    |
 | [network.ts](../web/src/lib/network.ts)                                             | `Session`s over `NetHost` and `NetGuest`; peer keys                                                              |
 | [setup.ts](../web/src/lib/setup.ts)                                                 | start-screen setups: `choose`, `adjust`, `ruleOfKind`, `unavailability`, `parseSetup`, `setupText`; `BoardOracle` |
@@ -563,8 +585,8 @@ generated module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by
 | [cell-label.ts](../web/src/lib/cell-label.ts)                                       | a cell's accessible name (`cellLabel`): where it is, what it holds, and whether in a preview                    |
 | [players.ts](../web/src/lib/players.ts)                                             | player identities: a colour and a glyph each [`player-identity` tag](../web/src/lib/players.ts)                  |
 | [App.svelte](../web/src/App.svelte)                                                 | the page: start screen or game screen                                                                            |
-| [board/BoardView.svelte](../web/src/lib/board/BoardView.svelte)                     | the board, agnostic of engine and turns, a frame faded or not, controls floating over it, a cell outlined (`hinted`); [CellFace](../web/src/lib/board/CellFace.svelte) draws one cell |
-| [AnalysisPanel.svelte](../web/src/lib/AnalysisPanel.svelte)                         | the analysis panel: the tree as a WAI-ARIA tree, the breadcrumbs, the end rule the scores assume; [board/Thumbnail.svelte](../web/src/lib/board/Thumbnail.svelte) draws a small board, with the same `CellFace` |
+| [board/BoardView.svelte](../web/src/lib/board/BoardView.svelte) | the board, agnostic of engine and turns, a frame faded or not, controls floating over it; for the analysis mode its coordinates (`coordinates`), moves suggested as ghost chips with rank badges (`suggestions`), the cells lit from the panel in their mover's colour (`hinted`) and the cell pointed at reported (`onpoint`); [CellFace](../web/src/lib/board/CellFace.svelte) draws one cell |
+| [AnalysisPanel.svelte](../web/src/lib/AnalysisPanel.svelte) | the analysis panel: the tree drawn left to right on a canvas that pans and zooms, as a WAI-ARIA tree, the trail, the end rule and the study's progress; [TreeCard.svelte](../web/src/lib/TreeCard.svelte) draws a node, [board/MiniBoard.svelte](../web/src/lib/board/MiniBoard.svelte) its mini board |
 
 The other components are [Start](../web/src/lib/Start.svelte), [Toolbar](../web/src/lib/Toolbar.svelte),
 [Scoreboard](../web/src/lib/Scoreboard.svelte), [GameOver](../web/src/lib/GameOver.svelte),
@@ -680,45 +702,137 @@ cancels the preview, and so does the start screen.
 **The analysis panel** ([design](design/analysis-mode.md)). In the analysis mode (a `computer`
 mode whose `display` is `analysis`), App.svelte shows `AnalysisPanel` beside the game, and an
 `$effect` calls `analyst.show({ setup, history, viewer })` with each new request of the local
-seat, so the tree starts again from the position on the board after every real move;
-`analyst.freeze()` when that request goes (you moved, or the game was abandoned), after which the
-analyst asks nothing more about the position left and learns nothing more of it (a ranking in
-flight runs to its end and its answer is ignored), so the analysis takes no time from the
-computer's search and the dimmed tree stays as it was; and `analyst.stop()`, which terminates the
-analysis worker, when the page leaves the mode. The tree
+seat, so that a study starts for every position you are to move in;
+`analyst.show` sends the analysis worker a `study` message with the position, numbered, and a
+budget of `ANALYSIS_MS` = 1000 ms. The worker
+([analysis.worker.ts](../web/src/lib/analysis.worker.ts), whose logic is
+`createAnalysisServer` in [analysis-server.ts](../web/src/lib/analysis-server.ts)) holds one
+`Study` at a time (a new study frees the last) and works in tasks scheduled with `setTimeout(0)`,
+so that the page's messages are heard between them: an expansion waiting, if any (`expand` with
+`EXPAND_MS` = 300 ms for all the depths it tries), and otherwise one more step (`nextDepth` with the time left of the
+study's budget). Each task posts its answer at once (`depth` or `expanded`, with the study's
+number); deepening stops at `outOfTime`, `finished` or an exact step. A step cannot be interrupted
+once it runs, but it is bounded by the time left, so a study stopped (`stop`, or a new `study`)
+ends within that time; a study whose engine loads after a newer one was asked is dropped.
+`analyst.freeze()` when the request goes (you moved, or the game was abandoned) sends `stop` and
+forgets the position, so its tree stays as it was and its late answers are ignored (they carry an
+old number); `analyst.stop()` terminates the worker when the page leaves the mode. The analyst
+keeps the positions the study reported in a plain map (each comes once and never changes) and
+merges each answer into the tree with `fromRanking`, which turns a ranking into the node's
+children and, for each node along each move's line, the one child the line gives it. The tree
 ([analysis-tree.ts](../web/src/lib/analysis-tree.ts)) holds, by path of moves from the position,
-the children of each node (`waiting`, `ranked { mover, moves }` or `failed { message }`), the nodes
-expanded, those showing all their moves rather than the best 5 (`BEST`), and the focus (the node
-shown as the root). `wanted(tree)` is the first node, in the order of the rows from the focus, that
-is expanded (or the focus itself), not yet known and not asked; the analyst asks for it, waits for
-the answer, records it with `answered` and asks for the next, so only one ranking runs at a time and
-a node expanded later is asked after those before it. When a node's children arrive and it is the
-focus, its best 5 moves are expanded too, so the panel opens two levels deep. `answered` ignores an
-answer about another position (each `show` numbers its position), and the worker's answers are
-matched by `id`. A failure of the worker (or a request it cannot be sent) is shown in the panel and
-gives the worker up; nothing more is asked until the next position, which starts a new one. The
-commands (`expand`, `collapse`, `showAll`, `focus`) change only the tree, never the game: you still
-move on the real board. The panel lists each node's moves with a `Thumbnail` of the board after
-the move (its cells drawn by `CellFace`, without the empty slots, the cell played ringed, the frame
-in the mover's colour), the mover's glyph, the cell's short name (`cellName`: column letter, row
-number) and the score (`scoreText`: "wins in 2", "loses in 3", "+4", "−1", "0", from your point of
-view, coloured by `toneOf`). The header names the end rule the scores assume. Focusing a node shows
-breadcrumbs ("Now", then the cells played) and the root's board larger; the tree scrolls below
-them. The list is a WAI-ARIA tree with a roving tabindex (`keyAction`: Up, Down, Home, End, Right
-expands or goes to the first child, Left collapses or goes to the parent, Enter toggles or shows all,
-F focuses). When the tree changes (a command or an answer) and the item or crumb with the keyboard
-focus goes, `refocus` says where the focus goes: after a change of root (a focus, or a crumb such as
-"Now", whose trail goes), to the new root's first item; within the same root, to the item now in
-its place (after "show all", the first move it shows); while the root shows no move yet (a node
-focused before its replies are known), to the tree's area, and from there to the first item once
-the answer comes. The panel tracks where the focus is from its focus events, so the focus is never
-dropped to the page.
-Hovering or focusing a move outlines its cell on the real board (`hinted`). While you are not to move
-(`live` is false: the computer thinks, an animation plays, or the game is over), the panel keeps the
-last tree, dimmed and `inert`; the header, with its collapse button, stays usable. The panel's updates are not announced by the live region. On a wide
-screen (from 48rem) the page is a grid with the panel in a column about a third of the width; on a
-narrow one the panel is below the board, at most 45 % of the viewport high, and a button collapses
-it.
+the children of each node (`waiting`, `ranked { mover, moves, source }` or `failed { message }`,
+where `source` is `ranking { steps }` or `line { from }`, and each `MoveView` has its score,
+board, `next`, `effect`, `line`, `spread` and `tie`, the index of its run of equal scores), the
+study's `steps`, the nodes expanded, those showing all their moves rather than the best 5
+(`BEST`), the nodes whose every move the player asked for (`wants`: expanded, shown all or
+focused), those asked for and not answered (`pending`), the study's steps when each node was
+last asked for (`tried`), and the focus (the node shown as the root). `answered` records a node's
+children (a ranking drops the line children its node gave before; a ranking of the origin sets
+`steps`, and drops the moves of the nodes not expanded that come from a shallower step or an
+earlier position, with the lines they gave, so that the new lines show through them); `lined`
+records a line's child unless the node is ranked or has the line of a nearer ancestor.
+`wanted(tree)` is the first node below the origin, in the panel's order from the origin, that is
+expanded and open, not pending, not asked for since the study's last step, and whose moves are
+unknown, or are wanted and known only from a line or from a step shallower than the study's: so a
+node expanded is asked again once after each deeper step, even if its answer comes back shallower
+(the worker ran out of time first), which never holds up the nodes after it; what is known stays
+shown meanwhile. The origin is never asked for: the study's steps rank it. The analyst asks for
+one node at a time.
+A node not expanded shows only its first move, the one its line expects, so each candidate's
+expected line is drawn as one long branch and alternatives branch off it; an expanded node shows
+its best 5 entries, a run of equal moves as one entry ("3 equally good moves") until it is
+opened (`shown`). `answered` ignores an answer about another position, and merges with
+structural sharing: a move whose score, line, spread and board did not change keeps its object,
+so the cards that show it are not drawn again. A failure of the worker (or a message it cannot be
+sent) is shown in the panel and gives the worker up; nothing more is asked until the next
+position, which starts a new one. The commands (`expand`, `collapse`, `showAll`, `openTie`,
+`closeTie`, `focus`) change only the tree, never the game.
+
+The tree follows the game without starting again: App.svelte, once the board has drawn a move
+(after the next frame, so that the panel's work never delays the board's answer to a click),
+calls `analyst.played(moves)`, which re-roots the tree at the node the moves lead to (`reroot`):
+what is known below it is kept, marked `earlier` (shown faded) until the next study replaces it,
+its decided scores ("wins in 5") counted from the new position, and the positions the study
+reported are re-keyed from there; a position not in the tree starts
+from nothing. The root's mini board (`origin` in App.svelte) is taken at the same moments.
+
+The panel ([AnalysisPanel.svelte](../web/src/lib/AnalysisPanel.svelte)) draws the tree left to
+right on a canvas: the position (the root, "Now") at the left, your moves in a column to its right,
+the replies further right. `outline` ([tree-outline.ts](../web/src/lib/tree-outline.ts)) lists the
+items in order (moves, runs of equal moves, "show all"), each with its level, place and parent;
+`layout` ([tree-layout.ts](../web/src/lib/tree-layout.ts)) places them, each node level with its
+first child so that a line is straight, and draws the branches as curves in the mover's colour,
+thicker for better runs (`branchWidth`). Each card ([TreeCard.svelte](../web/src/lib/TreeCard.svelte))
+shows the board after the move in miniature ([MiniBoard.svelte](../web/src/lib/board/MiniBoard.svelte):
+the paths of `miniBoard` in [mini-board.ts](../web/src/lib/mini-board.ts), one per kind of mark and
+player, not elements per cell, remembered per board), the mover's glyph, the cell's name
+(`cellName`), what the move does (`effectText`: "captures 5", "sets off 3 explosions", "endless!"),
+how it compares with the best move there for its mover (`relativeText`: "best", "−1½ chips",
+"wins in 2", with a crown, or a broken one when the mover loses), and the outcome as a tug-of-war
+bar between you and the others ([outcome-bar.ts](../web/src/lib/outcome-bar.ts): a knob at the
+score's lean, a bracket over the spread of the replies when measured; full for a decided outcome),
+with the scores as its tooltip, in chips like the rest of the card ("3½ chips behind"). A closed
+run is drawn as stacked cards showing its first move, with that move's spread; its accessible name
+says whose moves they are, how many, how good and the outcome, and names its first 3 cells. The
+cards are keyed by the moves from the start of the game, a closed run by its first move (so a move
+that comes to lead a run keeps its card), so a card keeps its element when the tree is re-rooted
+or deepened and slides to its new place (CSS transitions on the cards, the branches and the view,
+off with reduced motion); a new card fades in, and a card that goes is removed at once, so that no
+two cards ever overlap. Only the cards within 200 px of the view (and the one with the tab stop)
+are drawn. The view (`View`: a translation and a scale) pans by dragging, the wheel, two fingers,
+and the arrow keys on the empty canvas, and zooms with Ctrl and the wheel, a pinch, + and −, and
+two buttons (beside the tree element, not in it, as are its notes); `kept` stops the drawing from leaving it. Expanding a node brings it and its moves
+into view by the least move (`revealing`), focusing one (F, or a button on the card) centres it
+(`centredOn`) with a trail of crumbs back to "Now", and a move on the board brings the view back to
+the root. Tapping a card plays its move's reaction on its mini board (the frames of `timeline`,
+from `rehearse` in [engine.ts](../web/src/lib/engine.ts), which replays the moves on a game of its
+own) and expands or collapses it. On your turn each of your moves from the position has a Play
+button (the explosion icon, in your colour; P on the keyboard), which makes the move as a click on
+the board does, minus the reaction preview (`previewer.act({ kind: "cancel" })`, then
+`local.pick`); so does each closed run of them, which plays its first move, the one the search
+orders first among equals (`playOf`). The header names the end rule the scores assume and the study's progress
+(`progressText`: "looking 4 moves ahead", with a spinner while it deepens).
+
+The canvas is a WAI-ARIA tree over the same cards, with a roving tabindex (`keyAction`: Up, Down,
+Home, End, Right expands or opens a run or goes to the first child, Left collapses or closes a run
+or goes to the parent, Enter toggles or shows all, F focuses, P plays). When the items change (a
+command, an answer, a move on the board) and the card with the keyboard focus goes, `refocus` says
+where the focus goes: to the item now in its place, or after a move to the first item, or to the
+canvas while there is none; a card drawn anew (a run opened) takes the focus back. Clicks, keys,
+hovering and focus are handled by delegation on the canvas, through each card's `data-id`.
+
+Board and panel are linked both ways. Hovering or focusing a card lights its cell on the board
+(`hinted`, a `Hint`: in the colour of the player who makes the move, with its ghost chip if that
+is the player to move; a run lights all its cells); hovering a cell of the board, or focusing it
+from the keyboard, reports it (`onpoint`; a gap between cells keeps the last cell, and only
+leaving the board reports none), and the panel lights the card of that move from the position (or
+its run) and brings it into view. The panel follows `onpoint` a frame late (after the next paint),
+so that its work never runs in the board's answer to a click, which unsets it as the turn passes;
+the view stays while the pointer is on the board, and goes back 350 ms after it has left. In the
+analysis mode the board shows its coordinates along its top and left edges (`columnName`,
+`rowName`, the names the cards use, on square and hexagonal boards alike), and, while you are to
+move and no preview is shown, the moves `suggested` glow as ghost chips with the rank of their run
+(whole runs of equal moves only, at most 5 moves); when the best run alone is longer, each of its
+moves has a small dot instead, unranked, with no glow or ghost chip (so that it cannot be taken
+for a chip), which shows the worse moves; when every move
+is as good, nothing glows. The badges and glows take no clicks. While you
+are not to move (`live` is false: the computer thinks, an animation plays, or the game is over),
+the panel keeps the last tree, dimmed and `inert` (applied once the board has drawn the frame, so
+that dimming never delays a click), without the Play buttons; the header, with its collapse button,
+stays usable. The panel's updates are not announced by the live region. On a wide screen (from
+48rem) the page is a grid with the panel in a column about a third of the width; on a narrow one
+the panel is below the board, 45 % of the viewport high while open, and a button collapses it.
+
+Measured in headless Chrome on a 9x6 board in the middle of a game with a tree expanded about a
+dozen nodes (production builds, 4 moves each): the first build's panel had about 86,000–113,000
+elements (a thumbnail drew every cell as elements, and every row was drawn), so a click on the
+board took 216–266 ms of main-thread work and an analysis update up to 165 ms; the drawn tree
+has about 300 elements, a click takes 8–16 ms with its frame (12–13 ms without the panel, a rare
+first click up to 27 ms), and an update 3 ms (median) to 7 ms. With the CPU throttled 4 times (a
+mid-range phone), a click on a cell hovered for a moment took 14–33 ms (median 31 ms) while the
+panel followed the pointer in the click's task, and takes 15–18 ms (median 16 ms, 6 clicks) since
+it follows it a frame late; an update then takes about 10 ms (median) to 20 ms.
 
 **The page.** App.svelte derives what it shows from `match.phase`. The board takes picks
 (`playable`, through the previewer) only while the phase is `awaiting` and the local seat has a
@@ -1019,8 +1133,8 @@ Each layer is tested through its public interface, with property tests first.
   it; once started, every seat keeps its holder.
 - **Algorithm** ([tests/properties](../crates/ai/tests/properties/main.rs), proptest): the law of
   agents for every agent under every end rule on grids, hexagonal grids and grids with holes;
-  alpha-beta against a plain minimax, iterative deepening and its budgets, the ranking of moves
-  against the same minimax, and the arena's accounting, also under every end rule. [algorithm.md](algorithm.md#tests) lists them.
+  alpha-beta against a plain minimax, iterative deepening and its budgets, the study of a position
+  against a plain minimax over steps, and the arena's accounting, also under every end rule. [algorithm.md](algorithm.md#tests) lists them.
 - **Net** ([tests/sessions](../crates/net/tests/sessions/main.rs), tokio): real iroh endpoints on
   127.0.0.1 with relays disabled. A game to its end, a full game, reloads, replaced connections,
   retries, version mismatches, malformed, oversized, truncated and silent peers, backlog, and every
@@ -1037,10 +1151,15 @@ Each layer is tested through its public interface, with property tests first.
   is legal and a function of the request; a finished game has no move; an illegal history is
   reported at its first illegal move with the engine's reason (in the protocol's order); a setup is
   answered exactly when it is accepted. `BrowserClock` itself is not tested natively, where it
-  cannot run. For the analysis, on random games of every board and rule: every legal move is
-  ranked once, with the board `preview` gives for it and what comes next, and a move that ends the
-  game is scored as won or lost for the viewer in one ply (with no winner, an estimate of 0); a finished game, a viewer who is not a
-  player and a rejected setup are reported.
+  cannot run. For the analysis, on random games of every board and rule, on the ticking clock: each step
+  ranks every legal move once, in exact runs, one step deeper than the last; a move that ends the
+  game is scored as won or lost for the viewer in one ply (with no winner, an estimate of 0);
+  every position named (each move and each position along its line) is reported once over the
+  whole study, with the board, what follows and the effect the engine's preview gives; the same
+  request gets the same answers; a node expanded within the horizon has the score of its best move
+  and its line goes on with that move; a path off the board is refused; a finished game, a viewer
+  who is not a player and a rejected setup are reported at every call; a step out of time changes
+  nothing; an expansion keeps to its time, all the depths it tries sharing one deadline.
 - **Web** (Vitest and fast-check). [play.test.ts](../web/src/lib/play.test.ts) tests the modes
   against a `controlledNetwork` whose answers arrive in an order fast-check generates, and the seats
   and seeds of games against the computer, that leaving such a game stops the computer, and that a
@@ -1060,18 +1179,44 @@ each argument;
   [online.test.ts](../web/src/lib/online.test.ts) pushes events from a fake session, in a fixed
   order, over random games, seats and refusals.
   [analysis-tree.test.ts](../web/src/lib/analysis-tree.test.ts) runs random commands and answers
-  through the tree against a made-up ranking: it opens two levels deep; what it asks for is exactly
-  the expanded, open nodes shown that are not known; a focus shows its node's moves and breadcrumbs
-  back; a new position starts afresh and an answer about another position is ignored; the keys
-  follow the WAI-ARIA tree pattern; the keyboard focus (`refocus`), through random commands on the
-  panel's moves and the answers that follow, stays exactly where it is still shown and otherwise
-  goes to a place shown, waits only for an answer, and goes from a node focused before its replies
-  are known, from the "Now" crumb and from a "show all" to the item that takes their place.
+  through the tree against a made-up ranking: what it asks for is exactly the expanded, open nodes
+  drawn that are not known, each once per step; an answer about another position is ignored; each
+  node along a move's line gets the line's next move, which stays shown while the node is asked
+  for once expanded and which a ranking replaces, the lines of a nearer ranking winning; a node
+  ranked at a shallower step is asked again once the study goes deeper, but once per step even
+  when its answer is shallower, so that the nodes after it are asked too; a node no longer
+  expanded drops a shallower ranking at the next step, and the origin's line shows through it;
+  re-rooting keeps what is known below the node played, its decided scores counted from the new
+  origin, the runs opened and the focus; and the moves suggested on the board are whole runs, the
+  best first, ranked without gaps, at most 5, or the whole best run unranked when it alone is
+  longer, and nothing when every move is as good.
+  [tree-outline.test.ts](../web/src/lib/tree-outline.test.ts) checks the outline (each item once,
+  after its parent, one level below), the trail, that the keys follow the WAI-ARIA tree pattern,
+  and that the keyboard focus (`refocus`), through random commands and the answers that follow,
+  stays exactly where it is still shown and otherwise goes to a place shown, never dropped; P
+  plays a move of the position, or the first move of a run of them.
+  [tree-layout.test.ts](../web/src/lib/tree-layout.test.ts) checks that no two cards overlap, that
+  each node is level with its first move one column to its right (so a line is straight), a branch
+  to every move, thinner branches for worse moves, and the view: zooming keeps its point fixed
+  within the limits, `revealing` moves least and then shows the card, `kept` never loses the
+  drawing, and `inView` agrees with the geometry.
+  [mini-board.test.ts](../web/src/lib/mini-board.test.ts) checks that a mini board draws every
+  cell, tints each owned cell in its owner's colour, rings the cell played and draws each chip
+  once; [outcome-bar.test.ts](../web/src/lib/outcome-bar.test.ts) that the bar leans your way as
+  the estimate grows, symmetrically, never all the way but for a decided outcome, and that the
+  range of the replies contains the move's own lean.
   [analyst.test.ts](../web/src/lib/analyst.test.ts) drives the
-  analyst against fake workers (one request at a time, a stale answer ignored, a failure shown and
-  a new worker for the next position, `freeze` asking and learning nothing more about the position
-  left, `stop`), and
-  [analysis-text.test.ts](../web/src/lib/analysis-text.test.ts) the words of scores.
+  analyst against fake workers (the study asked with its budget, each step merged, one expansion
+  at a time, asked again after a deeper step, a stale answer ignored, a failure shown and a new
+  worker for the next position, `freeze` stopping the study and learning nothing more about the
+  position left, `played` re-rooting the tree at the node a move leads to and a position of
+  another game starting afresh, `stop`);
+  [analysis-server.test.ts](../web/src/lib/analysis-server.test.ts) drives the worker's logic
+  against a fake engine, clock and scheduler (steps with the time left until it is spent, an exact
+  step ending the study, an expansion answered between two steps, a new study or a stop ending
+  one, a failure of the engine answered); and
+  [analysis-text.test.ts](../web/src/lib/analysis-text.test.ts) the words of scores (in chips
+  ahead or behind), of a move next to the best (in chips, with halves) and of cells' names.
   [preview.test.ts](../web/src/lib/preview.test.ts) runs random actions, new requests and turns
   elsewhere through `act` on a fake engine: a legal pick is previewed exactly when the option is on
   and its reaction spreads, and made at once otherwise; Explode makes exactly the move previewed,

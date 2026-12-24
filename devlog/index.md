@@ -6,13 +6,16 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ## Entries
 
+- 2026-12-24 [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md) · [decision](#decision) [web](#web) [build](#build)
 - 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md) · [decision](#decision) [web](#web)
 - 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md) · [decision](#decision) [web](#web)
 - 2026-12-24 [Reaction preview: built](entries/2026-12-24-reaction-preview-built.md) · [web](#web)
 - 2026-12-24 [A QR code for the join link: decision](entries/2026-12-24-join-qr.md) · [decision](#decision) [network](#network) [web](#web)
+- 2026-12-24 [GitHub Pages, and the remote's older history in old/](entries/2026-12-24-github-pages.md) · [decision](#decision) [web](#web) [build](#build)
 - 2026-12-24 [An endless reaction keeps going on screen](entries/2026-12-24-endless-animation.md) · [web](#web) [engine](#engine)
 - 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md) · [algorithm](#algorithm) [web](#web)
 - 2026-12-24 [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md) · [decision](#decision) [web](#web) [algorithm](#algorithm)
+- 2026-12-24 [Analysis mode: one consistent study, drawn as a tree](entries/2026-12-24-analysis-mode-built.md) · [web](#web) [algorithm](#algorithm) [analysis](#analysis)
 - 2026-12-23 [A start screen decides the mode](entries/2026-12-23-start-screen.md) · [web](#web) [network](#network) [decisions](#decisions)
 - 2026-12-23 [The start screen is in](entries/2026-12-23-start-screen-built.md) · [web](#web) [progress](#progress)
 - 2026-12-23 [First decisions on the rules](entries/2026-12-23-rules-decisions.md) · [rules](#rules) [decisions](#decisions) [theory](#theory)
@@ -39,12 +42,24 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 - 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md)
 - 2026-12-24 [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
+- 2026-12-24 [Analysis mode: one consistent study, drawn as a tree](entries/2026-12-24-analysis-mode-built.md)
+
+### analysis
+
+- 2026-12-24 [Analysis mode: one consistent study, drawn as a tree](entries/2026-12-24-analysis-mode-built.md)
+
+### build
+
+- 2026-12-24 [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md)
+- 2026-12-24 [GitHub Pages, and the remote's older history in old/](entries/2026-12-24-github-pages.md)
 
 ### decision
 
+- 2026-12-24 [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md)
 - 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md)
 - 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md)
 - 2026-12-24 [A QR code for the join link: decision](entries/2026-12-24-join-qr.md)
+- 2026-12-24 [GitHub Pages, and the remote's older history in old/](entries/2026-12-24-github-pages.md)
 - 2026-12-24 [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
 
 ### decisions
@@ -135,13 +150,16 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### web
 
+- 2026-12-24 [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md)
 - 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md)
 - 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md)
 - 2026-12-24 [Reaction preview: built](entries/2026-12-24-reaction-preview-built.md)
 - 2026-12-24 [A QR code for the join link: decision](entries/2026-12-24-join-qr.md)
+- 2026-12-24 [GitHub Pages, and the remote's older history in old/](entries/2026-12-24-github-pages.md)
 - 2026-12-24 [An endless reaction keeps going on screen](entries/2026-12-24-endless-animation.md)
 - 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md)
 - 2026-12-24 [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
+- 2026-12-24 [Analysis mode: one consistent study, drawn as a tree](entries/2026-12-24-analysis-mode-built.md)
 - 2026-12-23 [A start screen decides the mode](entries/2026-12-23-start-screen.md)
 - 2026-12-23 [The start screen is in](entries/2026-12-23-start-screen-built.md)
 - 2026-12-23 [Random and hexagonal boards: decisions](entries/2026-12-23-random-boards.md)

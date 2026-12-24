@@ -7,6 +7,7 @@ export type IconName =
   | "replay"
   | "skip"
   | "crown"
+  | "brokenCrown"
   | "skipped"
   | "endless"
   | "minus"
@@ -44,6 +45,8 @@ export function iconPath(name: IconName): string {
       return "M5 5l10 7-10 7zM19 5v14";
     case "crown":
       return "M3 8l4.5 4L12 5l4.5 7L21 8l-2 10H5z";
+    case "brokenCrown":
+      return "M3 8l4.5 4L12 5l4.5 7L21 8l-2 10H5zM12.5 8l-2 4 2.5 2-2 4";
     case "skipped":
       return "M3 17a9 8 0 0 1 16-5M19 6v6h-6";
     case "endless":

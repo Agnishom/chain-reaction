@@ -4,7 +4,7 @@
 
 import initWasm, {
   Game,
-  analyse,
+  Study,
   computerMove,
   NetGuest,
   NetHost,
@@ -16,20 +16,20 @@ import initWasm, {
   setupLimits,
 } from "./wasm/chain_reaction_wasm.js";
 import type {
-  AnalysisRequest,
-  AnalysisResult,
   ComputerRequest,
   ComputerResult,
+  MoveReport,
   QrMatrix,
   Reaction,
+  Setup,
+  StudyRequest,
+  Vertex,
 } from "./wasm/chain_reaction_wasm.js";
 import { IDENTITIES } from "./players";
 import { type BoardOracle, parseSetup } from "./setup";
 
 export type {
   AnalysisError,
-  AnalysisRequest,
-  AnalysisResult,
   Board,
   Bounds,
   CellView,
@@ -38,9 +38,13 @@ export type {
   ComputerResult,
   ConnectionStatus,
   Content,
+  DepthResult,
   Divergence,
+  Effect,
   End,
   EndRule,
+  ExpandRequest,
+  ExpandResult,
   GameRecord,
   GameView,
   GuestPlayResult,
@@ -63,8 +67,10 @@ export type {
   Player,
   PlayerView,
   ProposeError,
-  RankedMove,
+  Ranking,
+  Reach,
   RecordError,
+  Refusal,
   Rejection,
   RestartResult,
   Score,
@@ -77,9 +83,14 @@ export type {
   SetupError,
   SetupLimits,
   Snapshot,
+  Spread,
   StateProblem,
   Status,
+  StudiedMove,
+  StudyRequest,
+  Tie,
   Tiling,
+  TreePosition,
   Vertex,
   Violation,
   Wave,
@@ -165,6 +176,26 @@ export async function loadEngine(text: string, module?: string): Promise<Engine>
   return { game, limits, boards };
 }
 
+/**
+ * What the last of `moves` does in the game of `setup` after the others, if they are all legal:
+ * the analysis panel plays it on a card's mini board. Replayed on a game of its own, freed after,
+ * so that the match's game is untouched; for a loaded engine.
+ */
+export function rehearse(setup: Setup, moves: readonly Vertex[]): MoveReport | undefined {
+  const game = new Game();
+  try {
+    const last = moves.at(-1);
+    if (last === undefined || game.restart(setup).kind !== "started") {
+      return undefined;
+    }
+    const legal = moves.slice(0, -1).every((vertex) => game.play(vertex).kind === "played");
+    const result = legal ? game.preview(last) : undefined;
+    return result?.kind === "played" ? result.report : undefined;
+  } finally {
+    game.free();
+  }
+}
+
 /** The computer's move in the game a request describes, searched within its budget. */
 export type ComputerMove = (request: ComputerRequest) => ComputerResult;
 
@@ -177,15 +208,21 @@ export async function loadComputer(): Promise<ComputerMove> {
   return computerMove;
 }
 
-/** Every move of the position a request describes, ranked and scored for its viewer. */
-export type Analyse = (request: AnalysisRequest) => AnalysisResult;
+/**
+ * What the analysis worker uses of a study of a position (`Study` of the bindings), or a fake one
+ * in tests: one more step within a time, the moves of a node within a time, and `free`, which
+ * releases the engine's memory once the study is done.
+ */
+export type StudyHandle = Pick<Study, "nextDepth" | "expand" | "free">;
+
+/** Opens the study of the position a request describes, for its viewer. */
+export type OpenStudy = (request: StudyRequest) => StudyHandle;
 
 /**
- * Loads an instance of the engine for the analysis mode, in the Web Worker that ranks the moves
- * of positions (analysis.worker.ts), off the page's thread. The module is fetched from next to the
- * bindings.
+ * Loads an instance of the engine for the analysis mode, in the Web Worker that studies positions
+ * (analysis.worker.ts), off the page's thread. The module is fetched from next to the bindings.
  */
-export async function loadAnalysis(): Promise<Analyse> {
+export async function loadAnalysis(): Promise<OpenStudy> {
   await initWasm();
-  return analyse;
+  return (request) => new Study(request);
 }

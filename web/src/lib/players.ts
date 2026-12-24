@@ -57,9 +57,9 @@ export function playerColour(player: Player): string {
 /** A point of the plane. */
 type Point = readonly [number, number];
 
-/** A closed polygon through `points`, as an SVG path. */
-function polygon(points: readonly Point[]): string {
-  return `${points.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(3)} ${y.toFixed(3)}`).join(" ")} Z`;
+/** A closed polygon through `points`, moved to `(x, y)` and scaled by `scale`, as an SVG path. */
+function polygon(points: readonly Point[], x: number, y: number, scale: number): string {
+  return `${points.map(([px, py], i) => `${i === 0 ? "M" : "L"}${(x + scale * px).toFixed(3)} ${(y + scale * py).toFixed(3)}`).join(" ")} Z`;
 }
 
 /** `count` points evenly spaced on a circle of radius `radius`, the first at angle `start`. */
@@ -76,50 +76,68 @@ const STAR = onCircle(5, 1.1, -Math.PI / 2).flatMap((outer, i) => {
   return inner === undefined ? [outer] : [outer, inner];
 });
 
+/** The corners of each glyph but the circle, centred on the origin with radius about 1. */
+const CORNERS: Record<Exclude<GlyphKind, "circle">, readonly Point[]> = {
+  square: [
+    [-0.82, -0.82],
+    [0.82, -0.82],
+    [0.82, 0.82],
+    [-0.82, 0.82],
+  ],
+  triangle: [
+    [0, -1.08],
+    [1.05, 0.78],
+    [-1.05, 0.78],
+  ],
+  diamond: [
+    [0, -1.1],
+    [1.1, 0],
+    [0, 1.1],
+    [-1.1, 0],
+  ],
+  plus: [
+    [-0.36, -1],
+    [0.36, -1],
+    [0.36, -0.36],
+    [1, -0.36],
+    [1, 0.36],
+    [0.36, 0.36],
+    [0.36, 1],
+    [-0.36, 1],
+    [-0.36, 0.36],
+    [-1, 0.36],
+    [-1, -0.36],
+    [-0.36, -0.36],
+  ],
+  star: STAR,
+};
+
 /**
- * The outline of a glyph as an SVG path, centred on the origin with radius about 1, so that the
- * shapes have about the same visual weight.
+ * The outline of a glyph as an SVG path, centred on `(x, y)` with radius about `scale`, so that
+ * the shapes have about the same visual weight. Many glyphs drawn in one path (a mini board's
+ * chips) are one element instead of one each.
  */
-export function glyphPath(kind: GlyphKind): string {
+export function glyphPathAt(kind: GlyphKind, x: number, y: number, scale: number): string {
   switch (kind) {
-    case "circle":
-      return "M-0.95 0 A0.95 0.95 0 1 0 0.95 0 A0.95 0.95 0 1 0 -0.95 0 Z";
+    case "circle": {
+      const r = (0.95 * scale).toFixed(3);
+      const [left, right, at] = [
+        (x - 0.95 * scale).toFixed(3),
+        (x + 0.95 * scale).toFixed(3),
+        y.toFixed(3),
+      ];
+      return `M${left} ${at} A${r} ${r} 0 1 0 ${right} ${at} A${r} ${r} 0 1 0 ${left} ${at} Z`;
+    }
     case "square":
-      return polygon([
-        [-0.82, -0.82],
-        [0.82, -0.82],
-        [0.82, 0.82],
-        [-0.82, 0.82],
-      ]);
     case "triangle":
-      return polygon([
-        [0, -1.08],
-        [1.05, 0.78],
-        [-1.05, 0.78],
-      ]);
     case "diamond":
-      return polygon([
-        [0, -1.1],
-        [1.1, 0],
-        [0, 1.1],
-        [-1.1, 0],
-      ]);
     case "plus":
-      return polygon([
-        [-0.36, -1],
-        [0.36, -1],
-        [0.36, -0.36],
-        [1, -0.36],
-        [1, 0.36],
-        [0.36, 0.36],
-        [0.36, 1],
-        [-0.36, 1],
-        [-0.36, 0.36],
-        [-1, 0.36],
-        [-1, -0.36],
-        [-0.36, -0.36],
-      ]);
     case "star":
-      return polygon(STAR);
+      return polygon(CORNERS[kind], x, y, scale);
   }
+}
+
+/** The outline of a glyph as an SVG path, centred on the origin with radius about 1. */
+export function glyphPath(kind: GlyphKind): string {
+  return glyphPathAt(kind, 0, 0, 1);
 }

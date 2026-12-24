@@ -5,12 +5,12 @@
 -->
 <script lang="ts">
   import AnalysisPanel from "./lib/AnalysisPanel.svelte";
-  import type { Command } from "./lib/analysis-tree";
+  import { type Command, type Hint, type Path, keyOf, suggested } from "./lib/analysis-tree";
   import type { Analyst } from "./lib/analyst.svelte";
   import BoardView from "./lib/board/BoardView.svelte";
   import { tick, untrack } from "svelte";
   import { type Computer, faultText } from "./lib/computer.svelte";
-  import type { Player, Setup, SetupLimits, Vertex } from "./lib/engine";
+  import type { Content, MoveReport, Player, Setup, SetupLimits, Vertex } from "./lib/engine";
   import { NO_VERTICES } from "./lib/frame";
   import GameOver from "./lib/GameOver.svelte";
   import Icon from "./lib/Icon.svelte";
@@ -27,6 +27,7 @@
   import Scoreboard from "./lib/Scoreboard.svelte";
   import Start from "./lib/Start.svelte";
   import Toolbar from "./lib/Toolbar.svelte";
+  import type { Motion } from "./lib/timeline";
   import type { YouPlay } from "./lib/you-play";
 
   let {
@@ -40,6 +41,8 @@
     previewer,
     youPlay: kept,
     keep,
+    rehearse,
+    motion,
   }: {
     match: Match;
     local: LocalSeat;
@@ -55,6 +58,10 @@
     youPlay: YouPlay;
     /** Keeps the start screen's choices for the next visit. */
     keep: (setup: Setup, youPlay: YouPlay, previews: boolean) => void;
+    /** What the last of `moves` does in the game of `setup` after the others, if they are legal. */
+    rehearse: (setup: Setup, moves: readonly Vertex[]) => MoveReport | undefined;
+    /** Whether to animate with reduced motion, asked when it matters. */
+    motion: () => Motion;
   } = $props();
 
   const mode = $derived(play.mode);
@@ -221,8 +228,71 @@
    */
   const live = $derived(phase.kind === "awaiting" && local.request !== undefined);
 
-  /** The cell of the move pointed at in the analysis panel, outlined on the board. */
-  let hinted = $state<Vertex>();
+  /**
+   * The cells of the move pointed at in the analysis panel (all of a run of equal moves), lit on
+   * the board in the colour of its mover.
+   */
+  let hinted = $state.raw<Hint>();
+  /** The cell pointed at on the board in the analysis mode, whose card the panel lights. */
+  let pointed = $state<Vertex>();
+
+  /**
+   * The best moves of the position on the board, suggested on it in the analysis mode while you
+   * are to move and no preview is shown (see `suggested`).
+   */
+  const suggestions = $derived.by(() => {
+    const root = analyst.tree?.children.get(keyOf([]));
+    return analysis !== undefined && live && preview === undefined && root?.kind === "ranked"
+      ? suggested(root.moves)
+      : [];
+  });
+
+  /**
+   * The board's shape, for the analysis panel's mini boards: once per game (its setup), not per
+   * move, so that a move does not lay out and draw the panel's every card again.
+   */
+  const shape = $derived.by(() => {
+    // Read only to depend on it: the shape changes with the game, not with each move.
+    // eslint-disable-next-line @typescript-eslint/no-meaningless-void-operator
+    void match.setup;
+    return untrack(() => ({
+      rows: match.view.rows,
+      cols: match.view.cols,
+      tiling: match.view.tiling.kind,
+      cells: match.view.cells.map(({ vertex, row, col, threshold }) => ({
+        vertex,
+        row,
+        col,
+        threshold,
+      })),
+    }));
+  });
+
+  /** What the board holds now. */
+  function contentsNow(): readonly Content[] {
+    return match.view.cells.map((cell) => cell.content);
+  }
+
+  /**
+   * What the board holds at the origin of the analysis panel's tree, the root's mini board: taken
+   * when the tree follows the board (after the board has drawn a move, see `played` below), so
+   * that the root always shows the position the tree is of, and a click draws nothing in the panel.
+   */
+  let origin = $state.raw<readonly Content[]>(untrack(contentsNow));
+
+  /** Your only opponent, if you have one: the other side of the panel's outcome bars. */
+  const them = $derived.by(() => {
+    const players = match.frame.players.map((view) => view.player);
+    return analysis !== undefined && players.length === 2
+      ? players.find((player) => player !== analysis.you)
+      : undefined;
+  });
+
+  /** Makes your move at `vertex` from the analysis panel, as a click on the board, minus the preview. */
+  function playFromPanel(vertex: Vertex): void {
+    previewer.act({ kind: "cancel" });
+    local.pick(vertex);
+  }
 
   /** The board takes picks exactly while a player here is to move. */
   const playable = $derived(
@@ -319,15 +389,53 @@
     untrack(() => {
       if (shown !== analysed.mode) {
         analyst.stop();
+        unfollowed = [];
         hinted = undefined;
         analysed = { mode: shown, request: undefined };
       }
       if (shown !== undefined && request !== undefined && request !== analysed.request) {
         analysed = { mode: shown, request };
+        // The position shown supersedes the moves still to follow.
+        unfollowed = [];
+        origin = contentsNow();
         analyst.show({ setup: request.setup, history: request.history, viewer: shown.you });
       } else if (request === undefined && analysed.request !== undefined) {
         analysed = { mode: shown, request: undefined };
         analyst.freeze();
+      }
+    });
+  });
+
+  // Each move made on the board re-roots the analysis panel's tree at the node it leads to, so that
+  // the panel follows the game without starting again: once the board has drawn the move, so that
+  // the panel's work never delays the board's answer to a click.
+  let followed: MoveReport | undefined;
+  /** Runs `then` once the browser has drawn the next frame (a hidden page draws none: on return). */
+  function afterPaint(then: () => void): void {
+    requestAnimationFrame(() => {
+      setTimeout(then, 0);
+    });
+  }
+  /** The moves made on the board that the panel is still to follow, if it is to. */
+  let unfollowed: Vertex[] = [];
+  $effect(() => {
+    const last = match.last;
+    const shown = analysis;
+    untrack(() => {
+      if (last !== followed) {
+        followed = last;
+        if (shown !== undefined && last !== undefined) {
+          hinted = undefined;
+          unfollowed.push(last.vertex);
+          if (unfollowed.length === 1) {
+            afterPaint(() => {
+              const moves = unfollowed;
+              unfollowed = [];
+              origin = contentsNow();
+              analyst.played(moves);
+            });
+          }
+        }
       }
     });
   });
@@ -567,26 +675,39 @@
               }
             : undefined}
           hinted={live ? hinted : undefined}
+          coordinates={analysis !== undefined}
+          {suggestions}
+          onpoint={analysis === undefined
+            ? undefined
+            : (vertex: Vertex | undefined) => {
+                pointed = vertex;
+              }}
         />
       </div>
     </div>
     {#if analysis !== undefined}
       <AnalysisPanel
         tree={analyst.tree}
+        base={analyst.history}
+        progress={analyst.progress}
         failure={analyst.failure}
         {live}
         you={analysis.you}
+        {them}
         rule={match.setup.endRule}
-        rows={match.view.rows}
-        cols={match.view.cols}
-        tiling={match.view.tiling}
-        cells={match.view.cells}
+        {shape}
+        now={origin}
+        lit={live ? pointed : undefined}
+        canPlay={live}
+        motion={motion()}
         onact={(command: Command) => {
           analyst.act(command);
         }}
-        onhint={(vertex: Vertex | undefined) => {
-          hinted = vertex;
+        onhint={(hint: Hint | undefined) => {
+          hinted = hint;
         }}
+        onplay={playFromPanel}
+        rehearse={(path: Path) => rehearse(match.setup, [...analyst.history, ...path])}
       />
     {/if}
     <p class="visually-hidden" role="status" aria-live="polite">{announcement}</p>
@@ -626,6 +747,11 @@
   .analysing :global(.analysis) {
     flex: 0 1 auto;
     max-height: 45dvh;
+  }
+
+  /* Open, it takes all of that, so that the tree has room to be panned in. */
+  .analysing :global(.analysis.open) {
+    flex-basis: 45dvh;
   }
 
   /* On a wide screen, a column beside the board, about a third of the width: the game stays the

@@ -15,6 +15,14 @@ pub trait Clock {
     fn elapsed(&self) -> Duration;
 }
 
+/// A clock borrowed: so that one clock can measure several searches, as a deadline shared by
+/// them does.
+impl<C: Clock + ?Sized> Clock for &C {
+    fn elapsed(&self) -> Duration {
+        (**self).elapsed()
+    }
+}
+
 /// No clock at all: a type with no values. A budget over it can only count nodes, since its time
 /// variant cannot be built.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,9 +82,9 @@ pub enum Budget<C = Unclocked> {
     },
 }
 
-/// The budget ran out.
+/// The budget ran out before the search completed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Exhausted;
+pub struct Exhausted;
 
 /// The limit a search runs against.
 #[derive(Clone, Copy, Debug)]

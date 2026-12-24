@@ -4,7 +4,7 @@ import "./app.css";
 import type { FromAnalyst, ToAnalyst } from "./lib/analysis-protocol";
 import { createAnalyst } from "./lib/analyst.svelte";
 import { createComputer, drawGameSeed, workerConnect } from "./lib/computer.svelte";
-import { type Setup, loadEngine } from "./lib/engine";
+import { type Setup, loadEngine, rehearse } from "./lib/engine";
 import {
   keepPreview,
   keepSetup,
@@ -103,6 +103,8 @@ mount(App, {
       keepYouPlay(storage, youPlay);
       keepPreview(storage, previews);
     },
+    rehearse,
+    motion,
   },
 });
 

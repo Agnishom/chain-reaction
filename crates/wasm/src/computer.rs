@@ -146,7 +146,7 @@ pub(crate) mod tests {
     /// A clock that advances by a millisecond each time it is read: time that passes as the
     /// search works, deterministically.
     #[derive(Default)]
-    struct Ticking(Cell<Duration>);
+    pub(crate) struct Ticking(Cell<Duration>);
 
     impl Clock for Ticking {
         fn elapsed(&self) -> Duration {

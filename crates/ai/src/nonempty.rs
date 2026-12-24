@@ -26,6 +26,14 @@ impl<T> NonEmpty<T> {
         })
     }
 
+    /// The sequence of one element.
+    pub fn singleton(first: T) -> Self {
+        Self {
+            first,
+            rest: Vec::new(),
+        }
+    }
+
     /// The elements, in order.
     pub fn iter(&self) -> impl Iterator<Item = &T> {
         std::iter::once(&self.first).chain(&self.rest)
@@ -47,6 +55,33 @@ impl<T> NonEmpty<T> {
             first: f(&self.first),
             rest: self.rest.iter().map(f).collect(),
         }
+    }
+
+    /// The elements, each consumed by `f`, in order.
+    pub fn into_map<U>(self, mut f: impl FnMut(T) -> U) -> NonEmpty<U> {
+        NonEmpty {
+            first: f(self.first),
+            rest: self.rest.into_iter().map(f).collect(),
+        }
+    }
+
+    /// The elements in runs of consecutive elements that are `same` as the first of their run,
+    /// in order: Haskell's `groupBy`. Concatenated, the runs are the elements.
+    #[must_use]
+    pub fn grouped_by(self, same: impl Fn(&T, &T) -> bool) -> NonEmpty<NonEmpty<T>> {
+        let Self { first, rest } = self;
+        rest.into_iter().fold(
+            NonEmpty::singleton(Self::singleton(first)),
+            |mut runs, item| {
+                let last = runs.rest.last_mut().unwrap_or(&mut runs.first);
+                if same(&last.first, &item) {
+                    last.rest.push(item);
+                } else {
+                    runs.rest.push(Self::singleton(item));
+                }
+                runs
+            },
+        )
     }
 
     /// The elements, each mapped by `f`, in order; or the first error `f` returns, after which

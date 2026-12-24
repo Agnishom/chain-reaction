@@ -54,7 +54,7 @@
 //! **Cost.** A node is one move played through the engine (see [`crate::budget`]); expanding a
 //! position plays all its legal moves at once, so that they can be ordered.
 
-pub mod ranking;
+pub mod study;
 
 use std::cmp::Ordering;
 use std::num::NonZeroU32;
@@ -279,6 +279,18 @@ struct Child<'g, G: Graph> {
     value: Value,
 }
 
+impl<G: Graph + Clone> Child<'_, G> {
+    /// The player to move in the child's game, unless the game is over or decided for the root
+    /// player: a position with no player is valued as a leaf, whatever the horizon.
+    fn mover(&self) -> Option<Player> {
+        match self.game.status() {
+            Status::Over { .. } => None,
+            Status::ToMove { .. } if self.decided => None,
+            Status::ToMove { player, .. } => Some(*player),
+        }
+    }
+}
+
 impl<'g, G: Graph + Clone> Child<'g, G> {
     /// The move `vertex` to `game`, `ply` moves from the root of `root`, valued as a leaf.
     fn new(vertex: G::Vertex, game: &'g Game<G>, ply: Ply, root: Player) -> Self {
@@ -338,11 +350,19 @@ impl Side {
         }
     }
 
-    /// The better of two values, for this side.
-    fn better(self, a: Value, b: Value) -> Value {
+    /// Whether `a` is strictly better than `b` for this side.
+    fn prefers(self, a: Value, b: Value) -> bool {
         match self {
-            Self::Max => a.max(b),
-            Self::Min => a.min(b),
+            Self::Max => a > b,
+            Self::Min => a < b,
+        }
+    }
+
+    /// The other side.
+    fn opposite(self) -> Self {
+        match self {
+            Self::Max => Self::Min,
+            Self::Min => Self::Max,
         }
     }
 
@@ -353,6 +373,41 @@ impl Side {
             Self::Min => a.cmp(&b),
         }
     }
+}
+
+/// How far a search looks below a position: a value carried from each position to its children.
+///
+/// [`Search`] and [`alpha_beta`] count plies (`u32`, the moves still to search); the study of a
+/// position counts the turns of its viewer ([`study`]).
+pub(crate) trait Horizon: Copy {
+    /// The horizon of the children of a position with this horizon, where `mover` is to move, in
+    /// a search for `root`; `None` if the position lies on the horizon and is valued as a leaf.
+    fn below(self, mover: Player, root: Player) -> Option<Self>;
+}
+
+/// Plies: a position is on the horizon when no ply is left.
+impl Horizon for u32 {
+    fn below(self, _: Player, _: Player) -> Option<Self> {
+        self.checked_sub(1)
+    }
+}
+
+/// What a search records of the line it expects below a position: nothing (`()`, for
+/// [`Search`], at no cost), or its moves ([`study`]).
+///
+/// The line recorded at a position is that of its first child, in the search order, whose value
+/// is the position's; it is the principal variation when that value lies strictly inside the
+/// window, as it does for every position searched in the full window.
+pub(crate) trait Trace<V>: Sized {
+    /// The line below a leaf: no move.
+    fn leaf() -> Self;
+    /// The line through the move `vertex`, then `rest`.
+    fn through(vertex: V, rest: Self) -> Self;
+}
+
+impl<V> Trace<V> for () {
+    fn leaf() -> Self {}
+    fn through(_: V, (): Self) -> Self {}
 }
 
 /// The values strictly between `alpha` and `beta`: those that can still change the value of the
@@ -414,25 +469,7 @@ impl<'c, C: Clock> Searcher<'c, C> {
         depth: NonZeroU32,
     ) -> Result<Analysis<G::Vertex>, Exhausted> {
         self.certainty = Certainty::Exact;
-        let below = depth.get() - 1;
-        let head = children.head();
-        let first = (head.vertex, self.value(*head, below, Window::FULL)?);
-        let (best, value) = children
-            .tail()
-            .iter()
-            .try_fold(first, |(best, value), child| {
-                // Only a value strictly greater than the best so far changes the choice.
-                let window = Window {
-                    alpha: value,
-                    beta: Value::TOP,
-                };
-                let found = self.value(*child, below, window)?;
-                Ok(if found > value {
-                    (child.vertex, found)
-                } else {
-                    (best, value)
-                })
-            })?;
+        let (best, value) = self.best(children, depth.get() - 1)?;
         Ok(Analysis {
             best,
             value,
@@ -442,30 +479,69 @@ impl<'c, C: Clock> Searcher<'c, C> {
         })
     }
 
-    /// The value of `child`'s game searched to `depth` in `window`: fail-soft, so exact if
-    /// strictly inside the window, and otherwise a bound beyond it on the same side.
-    fn value<G: Graph + Clone>(
+    /// Alpha-beta from the root, whose moves are `children` in search order, each searched with
+    /// the horizon `below`: the first move with the greatest value, and that value.
+    fn best<G: Graph + Clone, H: Horizon>(
+        &mut self,
+        children: &NonEmpty<Child<'_, G>>,
+        below: H,
+    ) -> Result<(G::Vertex, Value), Exhausted> {
+        let head = children.head();
+        let (value, ()) = self.value(*head, below, Window::FULL)?;
+        children
+            .tail()
+            .iter()
+            .try_fold((head.vertex, value), |(best, value), child| {
+                // Only a value strictly greater than the best so far changes the choice.
+                let window = Window {
+                    alpha: value,
+                    beta: Value::TOP,
+                };
+                let (found, ()) = self.value(*child, below, window)?;
+                Ok(if found > value {
+                    (child.vertex, found)
+                } else {
+                    (best, value)
+                })
+            })
+    }
+
+    /// The value of `child`'s game searched with the horizon `horizon` in `window`, and the line
+    /// below it: fail-soft, so exact if strictly inside the window, and otherwise a bound beyond
+    /// it on the same side.
+    fn value<G: Graph + Clone, H: Horizon, T: Trace<G::Vertex>>(
         &mut self,
         child: Child<'_, G>,
-        depth: u32,
+        horizon: H,
         window: Window,
-    ) -> Result<Value, Exhausted> {
-        let player = match child.game.status() {
-            Status::Over { .. } => return Ok(child.value),
-            Status::ToMove { .. } if child.decided => return Ok(child.value),
-            Status::ToMove { player, .. } => *player,
+    ) -> Result<(Value, T), Exhausted> {
+        let Some(player) = child.mover() else {
+            return Ok((child.value, T::leaf()));
         };
-        let Some(below) = depth.checked_sub(1) else {
+        let Some(below) = horizon.below(player, self.root) else {
             self.certainty = Certainty::Estimated;
-            return Ok(child.value);
+            return Ok((child.value, T::leaf()));
         };
+        self.expand(child, Side::of(player, self.root), below, window)
+    }
+
+    /// The value for `side` of `child`'s game, in which someone is to move: the best for `side`
+    /// of its children, each searched with the horizon `below`, in `window`; and the line below
+    /// it. `side` is that of the player to move, except where the study asks for the other
+    /// extreme of a position's children (its spread).
+    fn expand<G: Graph + Clone, H: Horizon, T: Trace<G::Vertex>>(
+        &mut self,
+        child: Child<'_, G>,
+        side: Side,
+        below: H,
+        window: Window,
+    ) -> Result<(Value, T), Exhausted> {
         let moves = child.game.legal_moves().count();
         self.meter.spend(u64::try_from(moves).unwrap_or(u64::MAX))?;
         // A game in which someone is to move has a turn; the leaf value stands in otherwise.
         let Some(turn) = Turn::of(child.game) else {
-            return Ok(child.value);
+            return Ok((child.value, T::leaf()));
         };
-        let side = Side::of(player, self.root);
         let ply = child.ply.saturating_add(1);
         let children = turn
             .moves()
@@ -473,13 +549,21 @@ impl<'c, C: Clock> Searcher<'c, C> {
             .sorted_by(|a, b| side.order(a.value, b.value));
         children
             .iter()
-            .try_fold((side.worst(), window), |(best, window), &grandchild| {
-                if window.closed() {
-                    return Ok((best, window));
-                }
-                let found = self.value(grandchild, below, window)?;
-                Ok((side.better(best, found), window.narrowed(side, found)))
-            })
-            .map(|(best, _)| best)
+            .try_fold(
+                (side.worst(), T::leaf(), window),
+                |(best, line, window), &grandchild| {
+                    if window.closed() {
+                        return Ok((best, line, window));
+                    }
+                    let (found, below_line) = self.value(grandchild, below, window)?;
+                    let window = window.narrowed(side, found);
+                    Ok(if side.prefers(found, best) {
+                        (found, T::through(grandchild.vertex, below_line), window)
+                    } else {
+                        (best, line, window)
+                    })
+                },
+            )
+            .map(|(best, line, _)| (best, line))
     }
 }

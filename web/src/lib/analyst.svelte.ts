@@ -1,15 +1,21 @@
-// The analysis mode's analyst: it keeps the game tree of the position the player is to move in
-// (analysis-tree.ts), and asks its own Web Worker (analysis.worker.ts) for the ranked moves of the
-// nodes the tree wants, one at a time, so that the panel fills as the answers come and a node
-// expanded later is asked for after those before it. The worker is the analysis mode's own,
-// beside the computer's: a ranking cannot be interrupted once it runs, so sharing the computer's
-// worker would delay its move by the ranking in progress. Once the player has moved, nothing more
-// is asked about the position left (`freeze`), so that the analysis takes no time from the
-// computer's search. A failure of the worker is shown, never ignored: nothing more is asked until
-// the next position. See docs/design/analysis-mode.md.
+// The analysis mode's analyst: it keeps the game tree of the position on the board
+// (analysis-tree.ts), filled from the study of the position the player is to move in, in its own
+// Web Worker (analysis.worker.ts). The worker deepens the study step by step for about a second
+// (`ANALYSIS_MS`), answering after each step; the analyst merges each answer into the tree, so the
+// panel grows as the study deepens ("looking N moves ahead"), and asks for the moves of the nodes
+// the player expands, one at a time. The worker sends each position of the tree once, and each
+// step only the scores and lines, so that the page does little work per answer.
+//
+// The worker is the analysis mode's own, beside the computer's, so that a study never delays the
+// computer's move. Once the player has moved, the study of the position left is stopped, and the
+// tree follows the game: each move made on the board re-roots it at the node the move leads to
+// (`played`), keeping what is known below it, so that the panel does not start again from
+// nothing; the next study fills in what is missing (`show`). An answer about a position left is
+// ignored. A failure of the worker is shown, never ignored: nothing more is asked until the next
+// position. See docs/design/analysis-mode.md.
 
 import type { FromAnalyst, ToAnalyst } from "./analysis-protocol";
-import { analysisErrorText } from "./analysis-text";
+import { analysisErrorText, refusalText } from "./analysis-text";
 import {
   type Children,
   type Command,
@@ -18,19 +24,31 @@ import {
   answered,
   apply,
   asked,
+  fromRanking,
+  keyOf,
+  lined,
+  reroot,
   treeAt,
   wanted,
 } from "./analysis-tree";
 import type { Channel, Connect, Crashed } from "./computer.svelte";
-import type { AnalysisResult, Player, Setup, Vertex } from "./engine";
+import type {
+  DepthResult,
+  ExpandResult,
+  Player,
+  Ranking,
+  Setup,
+  TreePosition,
+  Vertex,
+} from "./engine";
 import { messageOf } from "./online.svelte";
 
 /**
- * The nodes the search may play for each position analysed: a fixed budget, so that the scores
- * are the same on every machine. Twice the arena's `search` (10,000), as a ranking values every
- * move exactly; it reaches depth 3 on 5 × 5 and depth 2 on 9 × 6 (docs/algorithm.md).
+ * How long each position is studied, in milliseconds: the owner's "about a second". The scores at
+ * a given depth are the same on every machine; only how deep a second reaches depends on it
+ * (docs/algorithm.md).
  */
-export const ANALYSIS_NODES = 20_000;
+export const ANALYSIS_MS = 1000;
 
 /** A position to analyse: the game of `setup` after `history`, from `viewer`'s point of view. */
 export interface Position {
@@ -39,68 +57,206 @@ export interface Position {
   readonly viewer: Player;
 }
 
-/** What the analyst needs. */
-export interface AnalystOptions {
-  /** Starts the worker; called at the first request, and again after the worker failed. */
-  readonly connect: Connect<ToAnalyst, FromAnalyst>;
-  /** The nodes per position; `ANALYSIS_NODES` by default. */
-  readonly nodes?: number;
+/** How far the study of the position shown has got. */
+export interface Progress {
+  /** The steps of the deepest ranking so far (each from a turn of the viewer to the next); 0 before. */
+  readonly steps: number;
+  /** The moves of its longest line: how many moves ahead it looked. */
+  readonly plies: number;
+  /** Whether it is still deepening. */
+  readonly thinking: boolean;
 }
 
-/** What is known of a node's children, from the engine's answer. */
-export function childrenOf(result: AnalysisResult): Children {
-  switch (result.kind) {
-    case "ranked":
-      return { kind: "ranked", mover: result.mover, moves: result.moves };
-    case "rejected":
-      return {
-        kind: "failed",
-        message: `It could not be analysed: ${analysisErrorText(result.error)}`,
-      };
-  }
+/** What the analyst needs. */
+export interface AnalystOptions {
+  /** Starts the worker; called at the first position, and again after the worker failed. */
+  readonly connect: Connect<ToAnalyst, FromAnalyst>;
+  /** How long each position is studied, in milliseconds; `ANALYSIS_MS` by default. */
+  readonly budgetMs?: number;
 }
 
 /** The analyst, asking a worker that `options.connect` starts. */
 export function createAnalyst(options: AnalystOptions) {
   const { connect } = options;
-  const nodes = options.nodes ?? ANALYSIS_NODES;
+  const budgetMs = options.budgetMs ?? ANALYSIS_MS;
 
   let tree = $state.raw<Tree | undefined>();
+  let progress = $state.raw<Progress | undefined>();
   /** Why the worker failed, if it did since the position was shown. */
   let failure = $state.raw<string | undefined>();
-  /** The position shown, and its number, until it is left (frozen) or the analysis stops. */
+  /** The position studied, and its number (the study's), until it is left or the analysis stops. */
   let shown: { readonly position: Position; readonly number: number } | undefined;
   let numbered = 0;
+  /**
+   * The game the tree is of, and the moves to its origin, the position on the board: so that a
+   * move made on the board re-roots the tree, and a position of another game starts a new one.
+   */
+  let origin = $state.raw<
+    | {
+        readonly setup: Position["setup"];
+        readonly viewer: Player;
+        readonly history: readonly Vertex[];
+      }
+    | undefined
+  >();
+  /**
+   * The positions of the tree the study reported, by key: each comes once, and never changes.
+   * Not state: the tree holds what the panel shows of them.
+   */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const positions = new Map<string, TreePosition>();
   /** The channel to the worker, once started, until it fails or the analysis stops. */
   let channel: Channel<ToAnalyst> | undefined;
-  /** The request in flight, if any: its id, and the position and node it asks about. */
-  let flight: { readonly id: number; readonly number: number; readonly path: Path } | undefined;
-  let nextId = 0;
+  /** The node whose moves are asked for, if any. */
+  let flight: Path | undefined;
 
-  /** Stops the worker, if any; the request in flight, if any, is never answered. */
+  /** Stops the worker, if any; nothing more is heard from it. */
   function release(): void {
     channel?.close();
     channel = undefined;
     flight = undefined;
   }
 
+  /** The position the study reported at `path`. */
+  function lookup(path: Path): TreePosition | undefined {
+    return positions.get(keyOf(path));
+  }
+
   /**
-   * Records that the node at `path` of position `number` has `children`, unless that position is
-   * no longer shown: the tree of a position left stays as it was.
+   * Records the positions an answer reported. A position known already is kept as it is, the
+   * same object, so that the moves that show it keep theirs too (see `answered`).
    */
+  function record(reported: readonly TreePosition[]): void {
+    for (const position of reported) {
+      const key = keyOf(position.path);
+      if (!positions.has(key)) {
+        positions.set(key, position);
+      }
+    }
+  }
+
+  /** The positions known below the node `moves` lead to, re-keyed from it. */
+  function rerootPositions(moves: readonly Vertex[]): void {
+    const kept = [...positions.values()].flatMap((position) =>
+      position.path.length > moves.length &&
+      moves.every((vertex, index) => position.path[index] === vertex)
+        ? [{ ...position, path: position.path.slice(moves.length) }]
+        : [],
+    );
+    positions.clear();
+    for (const position of kept) {
+      positions.set(keyOf(position.path), position);
+    }
+  }
+
+  /**
+   * Moves the tree's origin to the position after `history` of `setup`, for `viewer`, numbered
+   * `number`: re-rooted at the node of the moves made since, if the tree is of the same game and
+   * view and `history` extends its own; afresh otherwise.
+   */
+  function follow(
+    setup: Position["setup"],
+    viewer: Player,
+    history: readonly Vertex[],
+    number: number,
+  ): void {
+    const known = origin;
+    const grown = tree;
+    if (
+      known !== undefined &&
+      grown !== undefined &&
+      known.setup === setup &&
+      known.viewer === viewer &&
+      known.history.length <= history.length &&
+      known.history.every((vertex, index) => history[index] === vertex)
+    ) {
+      const moves = history.slice(known.history.length);
+      rerootPositions(moves);
+      tree = reroot(grown, moves, number);
+    } else {
+      positions.clear();
+      tree = treeAt(number);
+    }
+    origin = { setup, viewer, history: [...history] };
+  }
+
+  /** Records what `ranking`, of the node at `path` at `steps` steps, says, in the tree. */
+  function learnRanking(number: number, path: Path, ranking: Ranking, steps: number): void {
+    if (tree === undefined) {
+      return;
+    }
+    const { node, lines } = fromRanking(path, ranking, steps, lookup);
+    tree = lines.reduce(
+      (grown, line) => lined(grown, number, line.path, line.children),
+      answered(tree, number, path, node),
+    );
+  }
+
+  /** Records that the node at `path` of position `number` has `children`. */
   function learn(number: number, path: Path, children: Children): void {
-    if (tree !== undefined && shown?.number === number) {
+    if (tree !== undefined) {
       tree = answered(tree, number, path, children);
     }
   }
 
-  /** Gives up the worker after it failed with `message`, as the answer of the request in flight. */
+  /** Records a step of the study of position `number`. */
+  function deepened(number: number, result: DepthResult): void {
+    switch (result.kind) {
+      case "deepened":
+        record(result.positions);
+        learnRanking(number, [], result.ranking, result.steps);
+        progress = { steps: result.steps, plies: result.plies, thinking: !result.exact };
+        break;
+      case "outOfTime":
+      case "finished":
+        progress = { steps: progress?.steps ?? 0, plies: progress?.plies ?? 0, thinking: false };
+        break;
+      case "rejected":
+        learn(number, [], {
+          kind: "failed",
+          message: `It could not be analysed: ${analysisErrorText(result.error)}`,
+        });
+        progress = { steps: 0, plies: 0, thinking: false };
+        break;
+    }
+  }
+
+  /** Records the answer about the node at `path` of position `number`. */
+  function expanded(number: number, path: Path, result: ExpandResult): void {
+    switch (result.kind) {
+      case "expanded":
+        record(result.positions);
+        learnRanking(number, path, result.ranking, result.steps);
+        break;
+      case "outOfTime":
+        learn(number, path, { kind: "failed", message: "It took too long to look further here." });
+        break;
+      case "refused":
+        learn(number, path, { kind: "failed", message: refusalText(result.refusal) });
+        break;
+      case "rejected":
+        learn(number, path, {
+          kind: "failed",
+          message: `It could not be analysed: ${analysisErrorText(result.error)}`,
+        });
+        break;
+    }
+  }
+
+  /** Gives up the worker after it failed with `message`, as the answer of what was waiting. */
   function giveUp(message: string): void {
     const lost = flight;
+    const number = shown?.number;
     release();
     failure = message;
-    if (lost !== undefined) {
-      learn(lost.number, lost.path, { kind: "failed", message });
+    progress = progress === undefined ? undefined : { ...progress, thinking: false };
+    if (number !== undefined) {
+      if (lost !== undefined) {
+        learn(number, lost, { kind: "failed", message });
+      }
+      if (tree?.children.get(keyOf([]))?.kind === "waiting") {
+        learn(number, [], { kind: "failed", message });
+      }
     }
   }
 
@@ -109,35 +265,45 @@ export function createAnalyst(options: AnalystOptions) {
     if (from !== channel) {
       return;
     }
-    switch (heard.kind) {
-      case "answered": {
-        const answer = flight;
-        if (answer?.id !== heard.id) {
-          return;
-        }
-        flight = undefined;
-        // An answer about a position since left is stale: `answered` ignores it.
-        learn(answer.number, answer.path, childrenOf(heard.result));
-        pump();
-        break;
-      }
-      case "failed":
-      case "crashed":
-        giveUp(heard.message);
-        break;
+    if (heard.kind === "crashed") {
+      giveUp(heard.message);
+      return;
     }
+    // An answer about a position since left is stale.
+    const number = shown?.number;
+    if (heard.id !== number) {
+      return;
+    }
+    switch (heard.kind) {
+      case "depth":
+        deepened(number, heard.result);
+        break;
+      case "expanded":
+        if (flight !== undefined && keyOf(flight) === keyOf(heard.path)) {
+          flight = undefined;
+        }
+        expanded(number, heard.path, heard.result);
+        break;
+      case "failed":
+        giveUp(heard.message);
+        return;
+    }
+    pump();
   }
 
-  /** The channel to the worker, started if need be. */
-  function open(): Channel<ToAnalyst> {
-    if (channel !== undefined) {
-      return channel;
+  /** Sends the worker `message`, started if need be; a failure to is the worker's failure. */
+  function send(message: ToAnalyst): void {
+    try {
+      if (channel === undefined) {
+        const opened = connect((heard) => {
+          hear(opened, heard);
+        });
+        channel = opened;
+      }
+      channel.send(message);
+    } catch (error: unknown) {
+      giveUp(messageOf(error));
     }
-    const opened = connect((heard) => {
-      hear(opened, heard);
-    });
-    channel = opened;
-    return opened;
   }
 
   /** Asks for the next node the tree wants, unless a request is in flight or the worker failed. */
@@ -154,26 +320,23 @@ export function createAnalyst(options: AnalystOptions) {
     if (path === undefined) {
       return;
     }
-    const { position, number } = shown;
     tree = asked(tree, path);
-    const id = nextId;
-    nextId += 1;
-    flight = { id, number, path };
-    try {
-      open().send({
-        kind: "rank",
-        id,
-        request: {
-          setup: position.setup,
-          history: [...position.history, ...path],
-          viewer: position.viewer,
-          nodes,
-        },
-      });
-    } catch (error: unknown) {
-      // A worker that cannot be started, or sent a request, has failed like one that crashed.
-      giveUp(messageOf(error));
+    flight = path;
+    send({ kind: "expand", id: shown.number, path });
+  }
+
+  /**
+   * Leaves the position studied, once the player has moved: its study stops (after the step in
+   * progress, which cannot be interrupted), its tree stays as it is, and nothing more is asked or
+   * learnt about it.
+   */
+  function freeze(): void {
+    if (shown !== undefined && channel !== undefined) {
+      send({ kind: "stop", id: shown.number });
     }
+    shown = undefined;
+    flight = undefined;
+    progress = progress === undefined ? undefined : { ...progress, thinking: false };
   }
 
   return {
@@ -182,22 +345,63 @@ export function createAnalyst(options: AnalystOptions) {
       return tree;
     },
 
+    /** How far the study of the position shown has got, if there is one. */
+    get progress(): Progress | undefined {
+      return progress;
+    },
+
     /** Why the worker failed, if it did since the position was shown. */
     get failure(): string | undefined {
       return failure;
     },
 
     /**
-     * Shows the tree of `position`, afresh: after each real move, the panel starts again from
-     * the position on the board. A request in flight about the last position is answered, and
-     * its answer ignored.
+     * The moves from the start of the game to the tree's origin, the position on the board: the
+     * panel keys its nodes by the moves from the start, so that a node keeps its key when the
+     * tree is re-rooted.
+     */
+    get history(): readonly Vertex[] {
+      return origin?.history ?? [];
+    },
+
+    /**
+     * Shows the tree of `position`, which the player is to move in, and starts its study: the
+     * tree is re-rooted from the last position shown if `position` follows it in the same game,
+     * keeping what is known, and starts afresh otherwise. The worker ends any study before it.
      */
     show(position: Position): void {
       numbered += 1;
       shown = { position, number: numbered };
       failure = undefined;
-      tree = treeAt(numbered);
-      pump();
+      flight = undefined;
+      follow(position.setup, position.viewer, position.history, numbered);
+      progress = { steps: 0, plies: 0, thinking: true };
+      send({
+        kind: "study",
+        id: numbered,
+        request: {
+          setup: position.setup,
+          history: [...position.history],
+          viewer: position.viewer,
+        },
+        budgetMs,
+      });
+    },
+
+    /**
+     * Follows the moves made on the board, `moves`, after the tree's origin, while no study runs
+     * (it was stopped when the player moved): the tree is re-rooted at the node they lead to, if it
+     * is known, so that the panel follows the game without starting again.
+     */
+    played(moves: readonly Vertex[]): void {
+      const known = origin;
+      if (known === undefined || tree === undefined || moves.length === 0) {
+        return;
+      }
+      freeze();
+      numbered += 1;
+      follow(known.setup, known.viewer, [...known.history, ...moves], numbered);
+      progress = undefined;
     },
 
     /** Does the player's `command` to the tree, asking for what it then wants. */
@@ -208,21 +412,17 @@ export function createAnalyst(options: AnalystOptions) {
       }
     },
 
-    /**
-     * Leaves the position shown, once the player has moved: its tree stays as it is, and nothing
-     * more is asked or learnt about it. The request in flight, if any, runs to its end, as a
-     * ranking cannot be interrupted, and its answer is ignored.
-     */
-    freeze(): void {
-      shown = undefined;
-    },
+    freeze,
 
     /** Stops the analysis: the worker stops, and there is no tree until the next position. */
     stop(): void {
       release();
       shown = undefined;
+      origin = undefined;
       tree = undefined;
+      progress = undefined;
       failure = undefined;
+      positions.clear();
     },
   };
 }

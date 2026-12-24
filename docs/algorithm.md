@@ -19,8 +19,8 @@ is pure and deterministic, like the engine: no I/O, no clock of its own, no rand
 passed in. The bindings in `crates/wasm` depend on it: `computerMove` plays `Search` under a time
 budget, in a Web Worker of the web app, which is how one plays
 [against the computer](design/play-vs-computer.md) (see [In the browser](#in-the-browser)), and
-`analyse` ranks every move of a position under a node budget, in a second worker, for the
-[analysis mode](design/analysis-mode.md). The
+the `Study` handle studies a position step by step under a time budget, in a second worker, for
+the [analysis mode](design/analysis-mode.md). The
 library builds for `wasm32-unknown-unknown`; only `SystemClock`, which needs the operating system's
 clock, is left out there.
 
@@ -33,16 +33,17 @@ Misère; see [end-rules.md](design/end-rules.md)) without knowing which one it i
 | Module                                           | Responsibility                                                              |
 | ------------------------------------------------ | --------------------------------------------------------------------------- |
 | [agent.rs](../crates/ai/src/agent.rs)            | `Agent` and its law; `Turn`; `SeededRng` and `seeded`                       |
-| [nonempty.rs](../crates/ai/src/nonempty.rs)      | `NonEmpty`: nonempty sequences, `map` and `try_map`, a stable sort, uniform choices |
+| [nonempty.rs](../crates/ai/src/nonempty.rs)      | `NonEmpty`: nonempty sequences, `map`, `into_map` and `try_map`, a stable sort, runs (`grouped_by`), uniform choices |
 | [evaluation.rs](../crates/ai/src/evaluation.rs)  | `Score`, `exact`, `score` (exact or estimated) and `evaluate` with its weights |
 | [random.rs](../crates/ai/src/random.rs), [greedy.rs](../crates/ai/src/greedy.rs) | the baselines `Random` and `Greedy`        |
-| [search.rs](../crates/ai/src/search.rs)          | `Search`: alpha-beta with iterative deepening; `Value`, `Analysis`, `alpha_beta` |
-| [search/ranking.rs](../crates/ai/src/search/ranking.rs) | `rank`: the value of every move of a position for any player; `Ranking`, `Ranked` |
+| [search.rs](../crates/ai/src/search.rs)          | `Search`: alpha-beta with iterative deepening; `Value`, `Analysis`, `alpha_beta`; the horizons and traces the search is generic over |
+| [search/study.rs](../crates/ai/src/search/study.rs) | `Study`: every move of a position, and of any node below it, valued for any player to a depth in steps, with lines, ties and spreads; `alpha_beta_in_steps` |
 | [budget.rs](../crates/ai/src/budget.rs)          | `Budget` (nodes or time), `Clock`, `Unclocked`, `SystemClock`               |
 | [roster.rs](../crates/ai/src/roster.rs)          | every agent by name: `roster`, `by_name`, `SEARCH_NODES`                    |
 | [arena.rs](../crates/ai/src/arena.rs)            | `play` (one game), `Tournament`, `Matchup`, `Tally`                         |
 | [bin/arena.rs](../crates/ai/src/bin/arena.rs)    | the `arena` command: suites, end rules, threads, table, CSV and Markdown output |
 | [examples/search_speed.rs](../crates/ai/examples/search_speed.rs) | the node rate and depth of the search on sampled positions |
+| [examples/study_depth.rs](../crates/ai/examples/study_depth.rs) | the steps a study completes in a time budget on sampled positions |
 
 ## Agents and their law
 
@@ -206,36 +207,62 @@ it can only count nodes. `SystemClock` is the operating system's monotonic clock
 the workspace uses yet; it does not exist on `wasm32-unknown-unknown`, where the browser supplies
 its own clock, `BrowserClock` of the bindings (below).
 
-## Ranking the moves
+## Studying a position
 
-[search/ranking.rs](../crates/ai/src/search/ranking.rs), a child module of search.rs that uses its
-machinery, serves the [analysis mode](design/analysis-mode.md): `rank(turn, viewer, nodes, rng)`
-returns a `Ranking { moves, depth, certainty, nodes }`, every legal move of the turn once with its
-`Value` for `viewer`, who need not be the player to move.
+[search/study.rs](../crates/ai/src/search/study.rs), a child module of search.rs that uses its
+machinery, serves the [analysis mode](design/analysis-mode.md). `Study::new(turn, viewer, rng)`
+fixes a position, the *viewer* (any player, not only the one to move) and the search order of the
+root's moves (drawn from `rng`, as `Search` draws it); `study.rank(steps, budget, spreads)` and
+`study.expand(path, steps, budget, spreads)` then value moves with the viewer as the root player
+(the same `Value`s, plies counted from the position studied, and the paranoid reduction).
 
-- **Values** are the search's, with `viewer` as the root player: positions where the viewer is to
-  move are max nodes, all others min nodes (the paranoid reduction), and plies are counted from
-  the position ranked, so a move that wins at once is `Won { ply: 1 }`.
-- **At depth `d`** each move's value is the depth-`(d − 1)` minimax value of the game after it,
-  computed exactly: every move is searched in the full window, where `Search` searches every move
-  after the first in `(best so far, +∞)`, which only bounds the moves it cannot choose. A ranking
-  therefore costs more nodes than a search to the same depth.
-- **The order** is best first for the player to move: the greatest value for the viewer if the
-  viewer is to move, the least otherwise; ties keep the root's search order (by leaf value, best
-  first for the player to move, then the keys drawn from the generator). So, for the player to
-  move, the first move of a ranking to depth `d` is the move `alpha_beta` chooses at depth `d`
-  with the same seed, with the root's value. For this, the root's search order (`root_children`)
-  takes the root player, which `Search` gives as the player to move; the generator is drawn as
-  before.
-- **Iterative deepening** as in `Search`: depth 1 values each move as a leaf and plays no nodes;
-  then depth 2, 3, …, each a full ranking, until the next does not fit in the budget (it is
-  discarded, and its nodes counted) or the ranking is final: exact (every line reached a decided
-  position) or every value decisive.
+- **Steps.** A search to a fixed number of plies stops at positions where different players are
+  to move, so its values flip with whose turn the horizon falls on (the first build of the analysis
+  showed every move of yours at +19 and every reply at +5). A study counts its depth in *steps*: a
+  step runs from a position where the viewer is to move to the next one, so it holds the viewer's
+  move and every opponent's reply before the viewer's next turn, whoever is skipped or out. It also
+  ends after as many plies as there are players without the viewer moving (the viewer is then
+  skipped, which happens only under the rules where nobody is put out, and may stay so). Each
+  position carries its horizon, the steps left and the plies into the current step, as a value of
+  the `Horizon` trait that the search in search.rs is generic over (`Search` uses plies, `u32`); a
+  position on the horizon is valued by the evaluation, so every estimate is read where the viewer
+  is to move, except where the viewer is skipped.
+- **Exact values, one tree.** `rank` searches every move of the root in the full window, so each
+  has its exact value to `r` steps. `expand` values every move of any node below the root with the
+  horizons that node has in the root's tree, so the whole tree is one minimax: a node's value is
+  its best child's, and a move's value its best reply's. A node on the horizon (or below one) has
+  no children in that tree; expanding it studies it afresh one step deep and says so
+  (`Reach::Beyond`). `reach(path, steps)` says which without searching: a node within the horizon
+  at some depth is within it at every greater one, and the expansions of a node beyond it are the
+  same at every depth. A node decided for the viewer, or a path with an illegal move, is refused
+  (`ExpandError`).
+- **Lines.** Each move comes with its line, the moves expected after it down to a decided position
+  or the horizon: at each position, the first child in the search order whose value is the
+  position's. The search records it through the `Trace` trait (`()` for `Search`, at no cost; a
+  reversed vector for the study), and it is the principal variation because every move is searched
+  in the full window. The second move of a move's line is the first move of the expansion of the
+  node after it.
+- **Ties and order.** A `Ranking` lists every move once, in runs of equal value (`Tie`), best first
+  for the player to move, the runs strictly ordered; within a run the moves keep the search order
+  (at the root, by leaf value then the generator's keys; below it, by leaf value then the engine's
+  order). For the player to move, its first move is the one `alpha_beta_in_steps` (alpha-beta to
+  the same steps, with `Search`'s narrowing windows at the root) chooses with the same generator.
+- **Spreads.** The first `spreads` moves, and the first move of each of the first `spreads` runs
+  (which stands for its run in the panel), also carry their `Spread`: the least and the greatest
+  value of their replies, at the same depth. The move's value is one of them (the least when
+  another player replies, under the paranoid reduction); the other comes from one more search of
+  the position after the move for the other side, so a spread costs about as much as the move's own
+  value. A move nobody can reply to within the horizon has the spread of its value alone. Within a
+  run, only the first few moves are measured: telling apart every move of a long run by its
+  spread would cost a search per move, about doubling a step.
+- **Budgets.** Under a node or time budget a ranking either completes, with the result it has
+  under no budget, or fails with `Exhausted` (of budget.rs). A ranking is *final*
+  (`is_final`) when no line reached the horizon (`Certainty::Exact`); unlike `Search`, a study does
+  not stop at decisive values, since steps of uneven length do not carry the argument for plies.
 
-Under a node budget a ranking is a function of the turn, the viewer, the seed and the budget. It
-need not agree with `Search` under the same budget: spending more nodes per depth, it may reach a
-shallower depth, and so another best move. The browser ranks with 20,000 nodes and the seed 0
-(below); at the start of a game that reaches depth 3 on 5 × 5 and depth 2 on 9 × 6.
+Under the same steps, a ranking and an expansion are functions of the position, the viewer, the
+node and the generator's state. The browser studies with the seed 0 for about a second per
+position (below); [Performance](#performance) says how deep that reaches.
 
 ## In the browser
 
@@ -268,14 +295,19 @@ own instance of the WebAssembly module, so that the search never blocks the page
   reported, and plays it through that engine, like any move. An answer that is not legal is shown
   as the computer's fault (`illegal`) rather than asked again: the same request, with the same
   seed, would get the same answer.
-- **The analysis:** the analysis mode calls `analyse` in
-  [crates/wasm/src/analysis.rs](../crates/wasm/src/analysis.rs), in a worker of its own beside the
-  computer's (a ranking cannot be interrupted once it runs, so sharing the computer's worker would
-  delay its move). It is sent the setup, the history, the viewer and a budget of nodes, 20,000
-  (`ANALYSIS_NODES` in [analyst.svelte.ts](../web/src/lib/analyst.svelte.ts)), and ranks with the
-  fixed seed 0 (`ANALYSIS_SEED`), so the scores shown are the same on every machine and at every
-  visit. It answers every move with its score for the viewer (a win or a loss in so many plies, or
-  the estimate), the board after it and who moves next. The page asks for one position at a time.
+- **The analysis:** the analysis mode holds a `Study` handle of
+  [crates/wasm/src/analysis.rs](../crates/wasm/src/analysis.rs) in a worker of its own beside the
+  computer's, so that a study never delays the computer's move. The handle is made from the
+  setup, the history and the viewer, and goes one step deeper at each `nextDepth(budgetMs)` (the
+  worker gives each step the time left of `ANALYSIS_MS` = 1000 ms, in
+  [analyst.svelte.ts](../web/src/lib/analyst.svelte.ts)), or expands a node at `expand({ path },
+  budgetMs)` (300 ms in all, deepening to the study's steps from the fewest at which the node is
+  within the horizon, or once if it is beyond it at every depth). Its generator is seeded with the fixed
+  `ANALYSIS_SEED` (0), so the scores at a given number of steps are the same on every machine and
+  at every visit; only how many steps a second reaches depends on the machine. The first 5 moves
+  of each ranking, and the first move of each of its first 5 runs, get their spread (`SPREADS`). Each answer names the positions it mentions with
+  their boards, what follows them and what their last move did (explosions, chips captured,
+  endless), only those not reported before in the same study.
 
 ## The arena
 
@@ -336,6 +368,14 @@ they depend on the machine and its load. The sources are the tables of
   on 9×6 takes 4 to 56 ms.
 - **Depth.** On 9×6, 1,000 nodes complete only depth 1 for most of the game, and 10,000 nodes
   depth 2 early and mostly 3 later. On 3×3, 10,000 nodes reach depth 6 to 7 early in the game.
+- **In the browser.** In headless Chrome (Google Chrome on the same laptop, the release WebAssembly
+  build), on positions from games between Greedy players under Elimination, 3 seeds each: the
+  computer's 500 ms reach depth 4 (3 to 5) on 9×6 and depth 5 (6 once) on 5×5, at 0.2M–0.9M nodes
+  in 500 ms, the same depths as before the study was added (and the native node counts of
+  `search_speed` are identical). A second of study (`study_depth` natively, `Study` in the browser)
+  completes 2 steps (4 plies) on 5×5 throughout (step 2 in 60–110 ms, step 3 never within the
+  second) and on 9×6 after 2 and 6 moves (step 2 in 0.6–0.8 s in Chrome, 0.5–1.0 s natively), but
+  only 1 step (2 plies, a few ms) on 9×6 after 12, 24 and 40 moves.
 - **Suites.** The quick suite takes about 17 s on 10 threads (17.0 s under Elimination, 17.9 s
   under Most chips, at the merge of the end rules); the full suite under Most chips 253.5 s.
 - **Where the time goes.** An earlier profile found most of it in three places: allocating the
@@ -377,13 +417,20 @@ come from [support.rs](../crates/ai/tests/properties/support.rs), which draws ev
   in a row, which a search assuming the next seat always moves gets wrong. Under Elimination, a
   3 × 2 position with three players where some moves let the next player put the mover out, which
   the search to depth 2 avoids under every seed tried.
-- [ranking.rs](../crates/ai/tests/properties/ranking.rs), on the same small setups and against the
-  same minimax: for any viewer, a ranking lists every legal move once, each with the depth-`(d − 1)`
-  minimax value of the game after it for the viewer, best first for the player to move, within its
-  budget, and the same for the same seed and budget; a final ranking has the same values one depth
-  deeper; for the player to move, its first move and value are alpha-beta's at the depth it
-  reached; a greater budget reaches no shallower depth. By hand: on the 2 × 3 position, the only
-  winning move comes first for either viewer, won or lost in one move.
+- [study.rs](../crates/ai/tests/properties/study.rs), on the same small setups under every end
+  rule (2 steps only with 2 players), against a minimax over steps written from the definition: for
+  any viewer, a ranking lists every legal move once, each with the minimax value of the game after
+  it at the remaining horizon, in strictly ordered runs of equal values, best first for the player
+  to move; each line is legal, ends at a decided position or on the horizon, and is valued there as
+  its move; exactly the first moves and the first move of each of the first runs have a spread,
+  the least and the greatest value of the move's replies, its least the move's value when another
+  player replies; the ranking is the same for the same seed and, under a
+  node budget, either the same or `Exhausted`; an expansion of any node has the values of the same
+  minimax, a node within the horizon has its best move's value and its parent's line goes on with
+  that move, a node beyond it is studied one step deep, and `reach` says which without searching
+  (within stays within one step deeper); a decided node and an illegal move are refused; for the player to move, the first move and value are `alpha_beta_in_steps`'s; a final
+  ranking is the same one step deeper. By hand: on the 2 × 3 position, the only winning move comes
+  first for either viewer, won or lost in one ply.
 - [arena.rs](../crates/ai/tests/properties/arena.rs): under every end rule, a game is a function of
   its seed and replays through the engine to its recorded outcome, and fails exactly when the
   engine refuses its setup; a tournament leaves out exactly the boards and numbers of players the
@@ -398,10 +445,14 @@ The engine's own tests check `End::outcome` against the final board under every 
 `nix flake check`, runs all of them. The binding `computerMove` has its own property tests in
 `mod tests` of [computer.rs](../crates/wasm/src/computer.rs), on a clock that ticks a millisecond
 per reading: its move is legal and a function of the request, and a finished game, an illegal
-history and a rejected setup are reported. The binding `analyse` has its own in `mod tests` of
-[analysis.rs](../crates/wasm/src/analysis.rs): every legal move is ranked once, with the board the
-engine's preview gives for it, and a move that ends the game is scored as won or lost in one move
-for the viewer; a finished game, a viewer who is not a player and a rejected setup are reported.
+history and a rejected setup are reported. The binding `Study` has its own in `mod tests` of
+[analysis.rs](../crates/wasm/src/analysis.rs), on the same clock: each step ranks every legal move
+once, one step deeper than the last, and a move that ends the game is scored as won or lost in one
+ply for the viewer; every position named is reported once over the study, with the board, what
+follows and the effect the engine's preview gives; an expansion within the horizon has its best
+move's score; a path off the board is refused; a finished game, a viewer who is not a player and a
+rejected setup are reported; a step out of time changes nothing; an expansion keeps to its time,
+all the depths it tries sharing one deadline.
 The crate is built for WebAssembly as a dependency of
 the bindings (`scripts/build-wasm`, and so the flake's web build); no test runs it there.
 
@@ -420,9 +471,11 @@ the bindings (`scripts/build-wasm`, and so the flake's web build); no test runs 
   the value of depth under it, not its quality. Random is beaten in 92–100% of games and shows
   nothing more.
 - **Timed only in the browser.** The time budget is tested on a simulated clock; `BrowserClock`
-  itself runs only in the browser, and has been checked there by hand, not by a test. How deep
-  500 ms reaches in the browser has not been measured.
+  itself runs only in the browser, and has been checked there by hand, not by a test.
 - **One strength.** The browser offers one budget; choosing a strength is a later item.
-- **Shallow analysis.** The analysis's 20,000 nodes reach depth 2 or 3 on the boards of the start
-  screen, so its scores are estimates at a short horizon for most of a game, and the move it ranks
-  first need not be the move the computer, searching under its own time budget, plays.
+- **Shallow analysis.** A second of study reaches 2 steps (4 plies) on 5×5 and early on 9×6, and
+  only 1 step (2 plies) on 9×6 after a dozen moves (see [Performance](#performance)), so its scores
+  are estimates at a short horizon for most of a game, and the move it ranks first need not be the
+  move the computer, searching plies under its own time budget, plays. Each step searches every root
+  move in the full window, with no transposition table, so it costs several times a search of the
+  same depth.

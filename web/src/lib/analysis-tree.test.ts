@@ -2,435 +2,499 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   BEST,
-  type Children,
-  type Command,
-  type Item,
   type Path,
   type Tree,
   answered,
   apply,
   asked,
-  items,
-  keyAction,
+  fromRanking,
   keyOf,
+  lined,
   moveAt,
-  moveId,
   openable,
-  refocus,
-  type Spot,
-  spotShown,
-  trail,
+  reroot,
+  shown,
+  suggested,
+  tieKey,
   treeAt,
   wanted,
 } from "./analysis-tree";
-import type { RankedMove } from "./engine";
-
-/**
- * A made-up game, as the analysis worker would rank it: from the node at `path`, some moves (more
- * than `BEST` at some nodes), made by the player of the parity of the depth, some of which end
- * the game. The tree must not rely on the rules, so the tests do not either.
- */
-function ranking(path: Path): Children {
-  const count = 2 + ((path.reduce((sum, vertex) => sum + vertex + 1, 0) * 7) % 7);
-  const moves = Array.from({ length: count }, (_, vertex): RankedMove => ({
-    vertex,
-    score: { kind: "estimate", value: count - vertex },
-    board: { contents: [], players: [] },
-    next: (vertex + path.length) % 4 === 3 ? overNext : { kind: "toMove", player: path.length % 2 },
-  }));
-  return { kind: "ranked", mover: path.length % 2, moves };
-}
-
-const overNext: RankedMove["next"] = {
-  kind: "over",
-  end: { kind: "eliminated", winner: 0 },
-};
-
-/** `tree` once every node it wants is asked for and answered, one at a time, as the analyst does. */
-function settle(tree: Tree): { tree: Tree; asked: readonly Path[] } {
-  const all: Path[] = [];
-  let current = tree;
-  for (let path = wanted(current); path !== undefined; path = wanted(current)) {
-    all.push(path);
-    current = answered(asked(current, path), current.position, path, ranking(path));
-    expect(all.length).toBeLessThan(500);
-  }
-  return { tree: current, asked: all };
-}
-
-/** The moves of `item`s, by path, in order. */
-function moveItems(shown: readonly Item[]): Extract<Item, { kind: "move" }>[] {
-  return shown.flatMap((item) => (item.kind === "move" ? [item] : []));
-}
-
-/** Whether `path` is shown: every node from the panel's root down to its parent is expanded. */
-function visible(tree: Tree, path: Path): boolean {
-  if (path.length <= tree.focus.length) {
-    return keyOf(path) === keyOf(tree.focus);
-  }
-  return Array.from({ length: path.length - tree.focus.length }, (_, i) =>
-    path.slice(0, tree.focus.length + i),
-  ).every((ancestor) => tree.expanded.has(keyOf(ancestor)));
-}
-
-/** A command on one of the moves shown in `tree`, or on its root, picked by `pick`. */
-function commandOn(tree: Tree, pick: number, kind: Command["kind"]): Command {
-  const paths = [tree.focus, ...moveItems(items(tree)).map((item) => item.path)];
-  return { kind, path: paths[pick % paths.length] ?? [] };
-}
-
-const arbitraryCommands = fc.array(
-  fc.record({
-    pick: fc.nat(),
-    kind: fc.constantFrom<Command["kind"]>("expand", "collapse", "showAll", "focus"),
-  }),
-  { maxLength: 12 },
-);
+import {
+  arbitraryCommands,
+  boardAt,
+  commandOn,
+  drawn,
+  played,
+  ranking,
+  settle,
+} from "./analysis-tree.test-support";
+import type { Ranking, TreePosition } from "./engine";
 
 describe("the analysis tree", () => {
-  it("opens two levels deep: the moves of the position, and the best replies to its best", () => {
-    const { tree, asked: paths } = settle(treeAt(1));
-    const root = ranking([]);
-    expect(root.kind).toBe("ranked");
-    if (root.kind !== "ranked") {
-      return;
-    }
-    const best = root.moves.slice(0, BEST);
-    const opened = best.filter((move) => move.next.kind === "toMove").map((move) => [move.vertex]);
-    // The root first, then its best moves in order: nothing else is asked for.
-    expect(paths).toEqual([[], ...opened]);
-    const shown = items(tree);
-    expect(
-      moveItems(shown)
-        .filter((item) => item.level === 1)
-        .map((item) => item.path),
-    ).toEqual(best.map((move) => [move.vertex]));
-    for (const item of moveItems(shown).filter((item) => item.level === 2)) {
-      expect(opened.map(keyOf)).toContain(keyOf(item.path.slice(0, 1)));
-    }
-    // A position with more than the best few moves offers the rest.
-    expect(shown.some((item) => item.kind === "more")).toBe(root.moves.length > BEST);
+  it("asks for nothing before the study's first step, and never for the origin", () => {
+    const tree = apply(treeAt(1), { kind: "expand", path: [0] });
+    expect(wanted(tree)).toBeUndefined();
+    const ranked = answered(tree, 1, [], ranking([]));
+    expect(wanted({ ...ranked, steps: 1 })).not.toEqual([]);
   });
 
   it(
-    "asks for exactly the shown nodes that are expanded and open, one at a time, whatever the " +
-      "player does, and shows every known move of them in the panel's order",
+    "asks for exactly the drawn nodes that are expanded and open, each once per step, whatever " +
+      "the player does; a collapse or a run closed asks nothing",
     async () => {
       await fc.assert(
         fc.property(arbitraryCommands, (commands) => {
           let { tree } = settle(treeAt(1));
           const ever = new Set(tree.children.keys());
           for (const { pick, kind } of commands) {
-            const before = new Set(tree.expanded);
-            const settled = settle(apply(tree, commandOn(tree, pick, kind)));
+            const command = commandOn(tree, pick, kind);
+            const settled = settle(apply(tree, command));
             tree = settled.tree;
             for (const path of settled.asked) {
-              // Only shown, expanded, open nodes, never asked twice.
-              expect(visible(tree, path)).toBe(true);
+              expect(drawn(tree, path)).toBe(true);
               expect(tree.expanded.has(keyOf(path))).toBe(true);
               expect(openable(tree, path)).toBe(true);
               expect(ever.has(keyOf(path))).toBe(false);
               ever.add(keyOf(path));
             }
-            // A collapse asks nothing; only an expansion or a focus opens nodes.
-            if (kind === "collapse") {
+            if (kind === "collapse" || kind === "closeTie") {
               expect(settled.asked).toEqual([]);
             }
-            if (kind !== "focus") {
-              expect(
-                [...tree.expanded].filter((key) => !before.has(key)).length,
-              ).toBeLessThanOrEqual(kind === "expand" ? 1 : 0);
-            }
             expect(wanted(tree)).toBeUndefined();
-            // Every item shown is a move of a ranked, shown, expanded node, at its depth.
-            for (const item of moveItems(items(tree))) {
-              const parent = item.path.slice(0, -1);
-              expect(visible(tree, item.path)).toBe(true);
-              expect(tree.children.get(keyOf(parent))?.kind).toBe("ranked");
-              expect(item.level).toBe(item.path.length - tree.focus.length);
-              expect(item.move).toEqual(moveAt(tree, item.path));
-            }
           }
         }),
       );
     },
   );
 
-  it("focuses a move: it becomes the root, opened two levels deep, with a trail back", async () => {
-    await fc.assert(
-      fc.property(arbitraryCommands, fc.nat(), (commands, pick) => {
-        let { tree } = settle(treeAt(1));
-        for (const { pick: at, kind } of commands) {
-          tree = settle(apply(tree, commandOn(tree, at, kind))).tree;
-        }
-        const target = commandOn(tree, pick, "focus").path;
-        const focused = settle(apply(tree, { kind: "focus", path: target })).tree;
-        if (!openable(tree, target)) {
-          expect(focused).toEqual(tree);
-          return;
-        }
-        expect(focused.focus).toEqual(target);
-        // The trail runs from the position on the board to the focus, through each move.
-        const crumbs = trail(focused);
-        expect(crumbs.map((crumb) => crumb.path)).toEqual(
-          Array.from({ length: target.length + 1 }, (_, length) => target.slice(0, length)),
-        );
-        expect(crumbs[0]?.move).toBeUndefined();
-        for (const crumb of crumbs.slice(1)) {
-          expect(crumb.move?.vertex).toBe(crumb.path.at(-1));
-        }
-        // Its moves are the panel's first level, and its best few open moves are expanded.
-        const children = focused.children.get(keyOf(target));
-        expect(children?.kind).toBe("ranked");
-        if (children?.kind !== "ranked") {
-          return;
-        }
-        const first = moveItems(items(focused)).filter((item) => item.level === 1);
-        expect(first.map((item) => item.path)).toEqual(
-          (focused.all.has(keyOf(target)) ? children.moves : children.moves.slice(0, BEST)).map(
-            (move) => [...target, move.vertex],
-          ),
-        );
-        for (const item of first.slice(0, BEST).filter((item) => item.openable)) {
-          expect(item.expanded).toBe(true);
-        }
-        // A breadcrumb zooms back out: the origin's tree is the one before, still known.
-        const back = apply(focused, { kind: "focus", path: [] });
-        expect(back.focus).toEqual([]);
-        expect(wanted(back)).toBeUndefined();
-      }),
-    );
-  });
+  it(
+    "shows an expanded node's best few entries, a run of equal moves as one, and any other " +
+      "node its first move",
+    async () => {
+      await fc.assert(
+        fc.property(arbitraryCommands, (commands) => {
+          const tree = played(commands);
+          for (const [key, children] of tree.children) {
+            if (children.kind !== "ranked") {
+              continue;
+            }
+            const path = key === "" ? [] : key.split(" ").map(Number);
+            const view = shown(tree, path, children);
+            if (!tree.expanded.has(key)) {
+              expect(view.mode).toBe("line");
+              expect(view.entries).toEqual(
+                children.moves[0] === undefined ? [] : [{ kind: "move", move: children.moves[0] }],
+              );
+              continue;
+            }
+            // The entries, and those hidden, are the runs of equal moves, in order.
+            const flat = view.entries.flatMap((entry) =>
+              entry.kind === "move" ? [entry.move] : entry.moves,
+            );
+            expect(flat).toEqual(children.moves.slice(0, flat.length));
+            for (const entry of view.entries) {
+              if (entry.kind === "tie") {
+                expect(entry.moves.length).toBeGreaterThan(1);
+                expect(entry.moves.every((move) => move.tie === entry.tie)).toBe(true);
+              }
+            }
+            expect(view.entries.length).toBeLessThanOrEqual(tree.all.has(key) ? Infinity : BEST);
+            const runs = new Set(children.moves.map((move) => move.tie)).size;
+            expect(view.entries.length + view.hidden).toBe(runs);
+            expect(view.hidden === 0 || !tree.all.has(key)).toBe(true);
+          }
+        }),
+      );
+    },
+  );
 
-  it("starts afresh for a new position, and ignores answers about the last one", async () => {
+  it("ignores answers about another position", async () => {
     await fc.assert(
       fc.property(arbitraryCommands, (commands) => {
-        let { tree } = settle(treeAt(1));
-        for (const { pick, kind } of commands) {
-          tree = settle(apply(tree, commandOn(tree, pick, kind))).tree;
-        }
-        // The answer to a request made before the board moved on comes after it did.
-        const pending = wanted(apply(tree, commandOn(tree, 0, "showAll"))) ?? [];
+        const tree = played(commands);
         const next = treeAt(2);
-        expect(next.focus).toEqual([]);
-        expect(next.children.size).toBe(0);
-        expect(wanted(next)).toEqual([]);
-        expect(answered(next, 1, pending, ranking(pending))).toBe(next);
         expect(answered(next, 1, [], ranking([]))).toBe(next);
-        expect(settle(next).tree.children.get(keyOf([]))).toEqual(ranking([]));
+        expect(answered(tree, 2, [0], ranking([0]))).toBe(tree);
+        expect(lined(tree, 2, [0], ranking([0]))).toBe(tree);
       }),
     );
   });
-});
 
-describe("the analysis tree's keys", () => {
-  it("follow the WAI-ARIA tree pattern", async () => {
-    await fc.assert(
-      fc.property(arbitraryCommands, fc.nat(), (commands, pick) => {
-        let { tree } = settle(treeAt(1));
-        for (const { pick: at, kind } of commands) {
-          tree = settle(apply(tree, commandOn(tree, at, kind))).tree;
-        }
-        const shown = items(tree);
-        const index = pick % shown.length;
-        const item = shown[index];
-        if (item === undefined) {
-          return;
-        }
-        const press = (key: string) => keyAction(shown, item.id, key);
-        expect(press("ArrowDown")).toEqual(
-          shown[index + 1] === undefined ? {} : { to: shown[index + 1]?.id },
-        );
-        expect(press("ArrowUp")).toEqual(
-          shown[index - 1] === undefined ? {} : { to: shown[index - 1]?.id },
-        );
-        expect(press("Home")).toEqual({ to: shown[0]?.id });
-        expect(press("End")).toEqual({ to: shown.at(-1)?.id });
-        expect(press("x")).toBeUndefined();
-        const parent = item.kind === "move" ? item.path.slice(0, -1) : item.parent;
-        const toParent = item.level > 1 ? { to: moveId(parent) } : {};
-        switch (item.kind) {
-          case "more":
-            expect(press("Enter")).toEqual({ command: { kind: "showAll", path: item.parent } });
-            expect(press("ArrowLeft")).toEqual(toParent);
-            expect(press("ArrowRight")).toEqual({});
-            expect(press("f")).toEqual({});
-            break;
-          case "move":
-            if (!item.openable) {
-              expect(press("Enter")).toEqual({});
-              expect(press("ArrowRight")).toEqual({});
-              expect(press("ArrowLeft")).toEqual(toParent);
-              expect(press("F")).toEqual({});
-            } else if (item.expanded) {
-              expect(press("Enter")).toEqual({ command: { kind: "collapse", path: item.path } });
-              expect(press("ArrowLeft")).toEqual({
-                command: { kind: "collapse", path: item.path },
-              });
-              // Right moves to the first child, which follows it.
-              expect(press("ArrowRight")).toEqual({ to: shown[index + 1]?.id });
-              expect(shown[index + 1]?.level).toBe(item.level + 1);
-              expect(press("F")).toEqual({ command: { kind: "focus", path: item.path } });
-            } else {
-              expect(press("Enter")).toEqual({ command: { kind: "expand", path: item.path } });
-              expect(press("ArrowRight")).toEqual({ command: { kind: "expand", path: item.path } });
-              expect(press("ArrowLeft")).toEqual(toParent);
-              expect(press("f")).toEqual({ command: { kind: "focus", path: item.path } });
-            }
-            break;
-        }
-        // A parent that the focus moves to is an item shown.
-        const left = press("ArrowLeft");
-        if (left?.to !== undefined) {
-          expect(shown.some((shownItem) => shownItem.id === left.to)).toBe(true);
-        }
-      }),
-    );
-  });
-});
-
-/**
- * The trees the panel shows after `command` on `tree`, as the analyst does it: the command, with
- * the node it then wants asked for, then each answer in turn, with the next node asked for.
- */
-function afterCommand(tree: Tree, command: Command): readonly Tree[] {
-  const shown: Tree[] = [];
-  let current = apply(tree, command);
-  for (let path = wanted(current); ; path = wanted(current)) {
-    shown.push(path === undefined ? current : asked(current, path));
-    if (path === undefined) {
-      return shown;
-    }
-    current = answered(asked(current, path), current.position, path, ranking(path));
-    expect(shown.length).toBeLessThan(500);
-  }
-}
-
-/** Every place the keyboard focus can be in the panel showing `tree`. */
-function spotsOf(tree: Tree): readonly Spot[] {
-  const shown = items(tree);
-  return [
-    ...shown.map((item): Spot => ({ kind: "item", id: item.id })),
-    ...(tree.focus.length > 0
-      ? trail(tree).map((crumb): Spot => ({ kind: "crumb", path: crumb.path }))
-      : []),
-    ...(shown.length === 0 ? [{ kind: "waiting", root: tree.focus } satisfies Spot] : []),
-  ];
-}
-
-/** Where the focus ends up from `at` through the trees `shown`, in turn, from `tree`. */
-function follow(tree: Tree, shown: readonly Tree[], at: Spot): Spot {
-  let before = tree;
-  let place = at;
-  for (const after of shown) {
-    const to = refocus(before, after, place);
-    // It stays exactly where it is still shown, and otherwise goes to a place shown.
-    expect(to === undefined).toBe(spotShown(after, place));
-    if (to !== undefined) {
-      expect(spotShown(after, to)).toBe(true);
-      place = to;
-    }
-    before = after;
-  }
-  return place;
-}
-
-describe("the analysis panel's focus", () => {
   it(
-    "stays where it still is shown, and otherwise goes to a place shown, whatever the player " +
-      "does, as the answers come: it is never dropped, and it waits only for an answer",
-    async () => {
-      await fc.assert(
-        fc.property(arbitraryCommands, fc.nat(), (commands, at) => {
-          let tree = settle(treeAt(1)).tree;
-          for (const { pick, kind } of commands) {
-            const spots = spotsOf(tree);
-            const spot = spots[at % spots.length];
-            if (spot === undefined) {
-              throw new Error("the panel shows no place for the focus");
-            }
-            // A command the panel can give: on one of its moves.
-            const moves = moveItems(items(tree));
-            const on = moves[pick % moves.length];
-            if (on === undefined) {
-              throw new Error("the panel shows no move");
-            }
-            const shown = afterCommand(tree, { kind, path: on.path });
-            expect(follow(tree, shown, spot).kind).not.toBe("waiting");
-            tree = shown.at(-1) ?? tree;
-          }
-        }),
-      );
+    "shares what did not change: the same answer again keeps every move's object, and a " +
+      "changed move gets a new one alone",
+    () => {
+      const tree = settle(treeAt(1)).tree;
+      const again = answered(tree, 1, [], ranking([]));
+      const before = tree.children.get(keyOf([]));
+      const after = again.children.get(keyOf([]));
+      expect(before?.kind === "ranked" && after?.kind === "ranked").toBe(true);
+      if (before?.kind !== "ranked" || after?.kind !== "ranked") {
+        return;
+      }
+      expect(after.moves).toBe(before.moves);
+      const [first, ...rest] = after.moves;
+      if (first === undefined) {
+        return;
+      }
+      const changed = answered(again, 1, [], {
+        ...after,
+        moves: [
+          { ...first, score: { kind: "estimate", value: -5 } },
+          ...rest.map((m) => ({ ...m })),
+        ],
+      }).children.get(keyOf([]));
+      expect(changed?.kind).toBe("ranked");
+      if (changed?.kind === "ranked") {
+        expect(changed.moves[0]).not.toBe(first);
+        changed.moves.slice(1).forEach((move, index) => {
+          expect(move).toBe(rest[index]);
+        });
+      }
     },
   );
+});
 
+describe("re-rooting the tree after a move on the board", () => {
   it(
-    "goes from a move focused before its replies are known to the new root's first move, " +
-      "through its area while they are asked for; and from the origin's crumb to its first move",
+    "keeps exactly what is known below the node played, from it, as coming from an earlier " +
+      "study, with what was opened there; and starts its steps again",
     async () => {
       await fc.assert(
-        fc.property(arbitraryCommands, fc.nat(), (commands, pick) => {
-          let tree = settle(treeAt(1)).tree;
-          for (const { pick: on, kind } of commands) {
-            tree = settle(apply(tree, commandOn(tree, on, kind))).tree;
-          }
-          const unknown = moveItems(items(tree)).filter(
-            (item) => item.openable && !tree.children.has(keyOf(item.path)),
-          );
-          const item = unknown[pick % unknown.length];
-          if (item === undefined) {
+        fc.property(arbitraryCommands, fc.nat(), fc.nat(), (commands, a, b) => {
+          const tree = played(commands);
+          // Two moves played: one of the origin's, and one of its known replies, if any.
+          const origin = tree.children.get(keyOf([]));
+          const first =
+            origin?.kind === "ranked" ? origin.moves[a % origin.moves.length] : undefined;
+          if (first === undefined) {
             return;
           }
-          const press = keyAction(items(tree), item.id, "F");
-          expect(press).toEqual({ command: { kind: "focus", path: item.path } });
-          const shown = afterCommand(tree, { kind: "focus", path: item.path });
-          const [first, ...rest] = shown;
-          if (first === undefined) {
-            throw new Error("a focus shows a tree");
+          const replies = tree.children.get(keyOf([first.vertex]));
+          const second =
+            replies?.kind === "ranked" ? replies.moves[b % replies.moves.length] : undefined;
+          const moves = second === undefined ? [first.vertex] : [first.vertex, second.vertex];
+          const next = reroot(tree, moves, 7);
+          expect(next.position).toBe(7);
+          expect(next.steps).toBe(0);
+          expect(next.pending.size).toBe(0);
+          expect(next.expanded.has(keyOf([]))).toBe(true);
+          for (const [key, children] of tree.children) {
+            const path = key === "" ? [] : key.split(" ").map(Number);
+            const below = moves.every((vertex, index) => path[index] === vertex);
+            const kept = next.children.get(keyOf(path.slice(moves.length)));
+            if (below && children.kind === "ranked") {
+              expect(kept).toEqual({ ...children, source: { kind: "earlier" } });
+              expect(next.expanded.has(keyOf(path.slice(moves.length)))).toBe(
+                tree.expanded.has(key) || path.length === moves.length,
+              );
+            }
           }
-          expect(refocus(tree, first, { kind: "item", id: item.id })).toEqual({
-            kind: "waiting",
-            root: item.path,
-          });
-          const focused = shown.at(-1) ?? first;
-          expect(follow(first, rest, { kind: "waiting", root: item.path })).toEqual({
-            kind: "item",
-            id: items(focused)[0]?.id,
-          });
-          // The origin's crumb goes with the trail.
-          const back = afterCommand(focused, { kind: "focus", path: [] });
-          expect(follow(focused, back, { kind: "crumb", path: [] })).toEqual({
-            kind: "item",
-            id: items(back.at(-1) ?? focused)[0]?.id,
-          });
+          for (const key of next.children.keys()) {
+            const path = key === "" ? [] : key.split(" ").map(Number);
+            const before = tree.children.get(keyOf([...moves, ...path]));
+            expect(before !== undefined || key === "").toBe(true);
+          }
+          if (!tree.children.has(keyOf(moves))) {
+            expect(next.children.get(keyOf([]))).toEqual({ kind: "waiting" });
+          }
+          // Nothing is asked before the new study's first step; then the nodes expanded are.
+          expect(wanted(next)).toBeUndefined();
+          const studied = settle(answered(next, 7, [], ranking(moves)));
+          for (const path of studied.asked) {
+            expect(next.expanded.has(keyOf(path))).toBe(true);
+          }
+          // The study of the position left is stale.
+          expect(answered(next, tree.position, [], ranking([]))).toBe(next);
         }),
       );
     },
   );
 
-  it('goes from a "show all" to the first move it shows', async () => {
-    await fc.assert(
-      fc.property(arbitraryCommands, fc.nat(), (commands, pick) => {
-        let tree = settle(treeAt(1)).tree;
-        for (const { pick: on, kind } of commands) {
-          tree = settle(apply(tree, commandOn(tree, on, kind))).tree;
-        }
-        const mores = items(tree).filter((item) => item.kind === "more");
-        const more = mores[pick % mores.length];
-        if (more === undefined) {
-          return;
-        }
-        const shown = afterCommand(tree, { kind: "showAll", path: more.parent });
-        const place = follow(tree, shown, { kind: "item", id: more.id });
-        const parent = tree.children.get(keyOf(more.parent));
-        expect(parent?.kind).toBe("ranked");
-        if (parent?.kind === "ranked") {
-          expect(place).toEqual({
-            kind: "item",
-            id: moveId([...more.parent, parent.moves[BEST]?.vertex ?? -1]),
-          });
-        }
-      }),
-    );
+  it("keeps the runs opened and the focus below the node played", () => {
+    const opened = settle(apply(settle(treeAt(1)).tree, { kind: "expand", path: [0] })).tree;
+    const tree = apply(apply(opened, { kind: "openTie", path: [0, 1], tie: 2 }), {
+      kind: "focus",
+      path: [0, 1],
+    });
+    expect(tree.focus).toEqual([0, 1]);
+    const next = reroot(tree, [0], 2);
+    expect(next.ties.has(tieKey([1], 2))).toBe(true);
+    expect(next.focus).toEqual([1]);
+    expect(reroot(tree, [1], 3).focus).toEqual([]);
+    expect(reroot(tree, [1], 3).ties.size).toBe(0);
   });
+});
+
+/** A position of a made-up study: someone is to move at every node, by the parity of its depth. */
+function positionAt(path: Path): TreePosition {
+  return {
+    path: [...path],
+    board: boardAt(path),
+    next: { kind: "toMove", player: path.length % 2 },
+    effect: { explosions: 0, captured: 0, settling: { kind: "stable" } },
+  };
+}
+
+/** A made-up ranking of three moves, in two runs, each with a line of `length` moves. */
+function lineRanking(path: Path, length: number): Ranking {
+  const move = (vertex: number, value: number) => ({
+    vertex,
+    score: { kind: "estimate", value } as const,
+    line: Array.from({ length }, (_, index) => (vertex + index + 1) % 3),
+    spread: { kind: "unmeasured" } as const,
+  });
+  return {
+    mover: path.length % 2,
+    ties: [
+      { score: { kind: "estimate", value: 2 }, moves: [move(0, 2), move(1, 2)] },
+      { score: { kind: "estimate", value: 1 }, moves: [move(2, 1)] },
+    ],
+  };
+}
+
+/** `tree` once the study's `ranking` of the node at `path`, at `steps` steps, is known. */
+function learnt(tree: Tree, path: Path, ranking: Ranking, steps: number): Tree {
+  const { node, lines } = fromRanking(path, ranking, steps, positionAt);
+  return lines.reduce(
+    (grown, line) => lined(grown, tree.position, line.path, line.children),
+    answered(tree, tree.position, path, node),
+  );
+}
+
+describe("the analysis tree's lines and steps", () => {
+  it(
+    "gives each node along a move's line the move expected there, keeps it shown while the " +
+      "node's every move is asked for once the player expands it, and lets a ranking replace it",
+    () => {
+      let tree = learnt(treeAt(1), [], lineRanking([], 4), 1);
+      expect(tree.steps).toBe(1);
+      const root = tree.children.get(keyOf([]));
+      expect(root?.kind === "ranked" ? root.moves.map((m) => [m.vertex, m.tie]) : []).toEqual([
+        [0, 0],
+        [1, 0],
+        [2, 1],
+      ]);
+      // Along the line of the first move: one child each, with the move's score.
+      const along = [[0], [0, 1], [0, 1, 2]];
+      along.forEach((path, index) => {
+        const children = tree.children.get(keyOf(path));
+        expect(children).toMatchObject({ kind: "ranked", source: { kind: "line" } });
+        expect(children?.kind === "ranked" ? children.moves.map((m) => m.vertex) : []).toEqual([
+          (index + 1) % 3,
+        ]);
+        expect(children?.kind === "ranked" ? children.moves[0]?.score : undefined).toEqual({
+          kind: "estimate",
+          value: 2,
+        });
+        // The line is drawn: each node shows the move expected after it.
+        expect(drawn(tree, [...path, (index + 1) % 3])).toBe(true);
+      });
+      // Nothing is expanded but the origin, whose moves the study ranks: nothing is asked.
+      expect(wanted(tree)).toBeUndefined();
+      // Expanding a node of a line asks for its every move; the line's move stays shown.
+      tree = apply(tree, { kind: "expand", path: [0, 1] });
+      expect(wanted(tree)).toEqual([0, 1]);
+      tree = asked(tree, [0, 1]);
+      expect(wanted(tree)).toBeUndefined();
+      expect(tree.children.get(keyOf([0, 1]))).toMatchObject({ source: { kind: "line" } });
+      tree = learnt(tree, [0, 1], lineRanking([0, 1], 1), 1);
+      expect(tree.children.get(keyOf([0, 1]))).toMatchObject({
+        source: { kind: "ranking", steps: 1 },
+      });
+      expect(tree.pending.size).toBe(0);
+      // Its own lines come from nearer than the origin's, which they replace.
+      expect(tree.children.get(keyOf([0, 1, 2]))).toMatchObject({
+        moves: [{ vertex: 0 }],
+        source: { kind: "line", from: keyOf([0, 1]) },
+      });
+      expect(tree.children.get(keyOf([0, 1, 0]))).toMatchObject({ moves: [{ vertex: 1 }] });
+      expect(wanted(tree)).toBeUndefined();
+      // A new step of the origin leaves them, and gives the nodes beyond them its own.
+      tree = learnt(tree, [], lineRanking([], 4), 1);
+      expect(tree.children.get(keyOf([0, 1, 2]))).toMatchObject({
+        source: { kind: "line", from: keyOf([0, 1]) },
+      });
+      expect(tree.children.get(keyOf([0, 1, 2, 0]))).toMatchObject({
+        moves: [{ vertex: 1 }],
+        source: { kind: "line", from: keyOf([]) },
+      });
+    },
+  );
+
+  it("asks again for the nodes ranked at a shallower step once the study goes deeper", () => {
+    let tree = learnt(treeAt(1), [], lineRanking([], 3), 1);
+    tree = apply(tree, { kind: "expand", path: [0, 1] });
+    tree = learnt(asked(tree, [0, 1]), [0, 1], lineRanking([0, 1], 1), 1);
+    expect(wanted(tree)).toBeUndefined();
+    // A deeper step of the origin, with the same lines: the node stays shown, and is asked again.
+    const known = tree.children.get(keyOf([0, 1]));
+    tree = learnt(tree, [], lineRanking([], 3), 2);
+    expect(tree.steps).toBe(2);
+    expect(tree.children.get(keyOf([0, 1]))).toBe(known);
+    expect(wanted(tree)).toEqual([0, 1]);
+    tree = learnt(asked(tree, [0, 1]), [0, 1], lineRanking([0, 1], 1), 2);
+    expect(wanted(tree)).toBeUndefined();
+  });
+
+  it(
+    "asks a node once per step, even when its answer is shallower than the study, so that the " +
+      "nodes after it are asked too",
+    () => {
+      let tree = learnt(treeAt(1), [], lineRanking([], 3), 1);
+      tree = learnt(tree, [], lineRanking([], 3), 2);
+      tree = apply(apply(tree, { kind: "expand", path: [0, 1] }), {
+        kind: "expand",
+        path: [2, 0],
+      });
+      expect(wanted(tree)).toEqual([0, 1]);
+      // The worker had time for one step only: the answer is shallower than the study.
+      tree = learnt(asked(tree, [0, 1]), [0, 1], lineRanking([0, 1], 1), 1);
+      expect(tree.children.get(keyOf([0, 1]))).toMatchObject({
+        source: { kind: "ranking", steps: 1 },
+      });
+      // It is not asked again at this step: the next node is.
+      expect(wanted(tree)).toEqual([2, 0]);
+      tree = learnt(asked(tree, [2, 0]), [2, 0], lineRanking([2, 0], 1), 1);
+      expect(wanted(tree)).toBeUndefined();
+      // Once the study goes deeper, both are asked again, once each.
+      tree = learnt(tree, [], lineRanking([], 3), 3);
+      expect(wanted(tree)).toEqual([0, 1]);
+      tree = learnt(asked(tree, [0, 1]), [0, 1], lineRanking([0, 1], 1), 1);
+      expect(wanted(tree)).toEqual([2, 0]);
+    },
+  );
+
+  it(
+    "drops the ranking of a node no longer expanded once the study goes deeper, so that the " +
+      "origin's new line shows through it",
+    () => {
+      let tree = learnt(treeAt(1), [], lineRanking([], 3), 1);
+      tree = apply(tree, { kind: "expand", path: [0, 1] });
+      tree = learnt(asked(tree, [0, 1]), [0, 1], lineRanking([0, 1], 1), 1);
+      tree = apply(tree, { kind: "collapse", path: [0, 1] });
+      // At the same step, the collapsed node keeps its ranking, which agrees with the line.
+      tree = learnt(tree, [], lineRanking([], 3), 1);
+      expect(tree.children.get(keyOf([0, 1]))).toMatchObject({ source: { kind: "ranking" } });
+      // A deeper step drops it, and its own lines: the origin's line gives it its move.
+      tree = learnt(tree, [], lineRanking([], 3), 2);
+      expect(tree.children.get(keyOf([0, 1]))).toMatchObject({
+        moves: [{ vertex: 2 }],
+        source: { kind: "line", from: "" },
+      });
+      expect(
+        [...tree.children.values()].some(
+          (known) =>
+            known.kind === "ranked" &&
+            known.source.kind === "line" &&
+            known.source.from === keyOf([0, 1]),
+        ),
+      ).toBe(false);
+      // A node still expanded keeps its ranking shown until it is asked again.
+      tree = apply(tree, { kind: "expand", path: [0, 1] });
+      tree = learnt(asked(tree, [0, 1]), [0, 1], lineRanking([0, 1], 1), 2);
+      tree = learnt(tree, [], lineRanking([], 3), 3);
+      expect(tree.children.get(keyOf([0, 1]))).toMatchObject({
+        source: { kind: "ranking", steps: 2 },
+      });
+      expect(wanted(tree)).toEqual([0, 1]);
+    },
+  );
+
+  it("counts the decided scores kept after a move on the board from the new origin", () => {
+    const won = { kind: "won", moves: 5 } as const;
+    const lost = { kind: "lost", moves: 4 } as const;
+    const decided: Ranking = {
+      mover: 1,
+      ties: [
+        {
+          score: won,
+          moves: [
+            {
+              vertex: 2,
+              score: won,
+              line: [],
+              spread: { kind: "measured", worst: lost, best: won },
+            },
+          ],
+        },
+      ],
+    };
+    let tree = learnt(treeAt(1), [], lineRanking([], 3), 1);
+    tree = apply(tree, { kind: "expand", path: [0, 1] });
+    tree = learnt(asked(tree, [0, 1]), [0, 1], decided, 1);
+    const next = reroot(tree, [0, 1], 2);
+    expect(next.children.get(keyOf([]))).toMatchObject({
+      source: { kind: "earlier" },
+      moves: [
+        {
+          vertex: 2,
+          score: { kind: "won", moves: 3 },
+          spread: {
+            kind: "measured",
+            worst: { kind: "lost", moves: 2 },
+            best: { kind: "won", moves: 3 },
+          },
+        },
+      ],
+    });
+  });
+
+  it("lets a line replace what an earlier study knew, and a ranking replace a line", () => {
+    const tree = reroot(learnt(treeAt(1), [], lineRanking([], 4), 1), [0], 2);
+    expect(tree.children.get(keyOf([]))).toMatchObject({ source: { kind: "earlier" } });
+    const next = learnt(tree, [], lineRanking([0], 3), 1);
+    expect(next.children.get(keyOf([1]))).toMatchObject({ source: { kind: "line", from: "" } });
+    expect(moveAt(next, [0])?.vertex).toBe(0);
+  });
+});
+
+describe("the moves suggested on the board", () => {
+  it(
+    "are whole runs of equal moves, the best first, ranked 1, 2, … with no gap, no more than " +
+      "the most allowed, and stop at the first run that does not fit; a best run too long is " +
+      "suggested whole and unranked, and nothing when every move is as good",
+    async () => {
+      await fc.assert(
+        fc.property(
+          fc.array(fc.integer({ min: 0, max: 30 }), { maxLength: 40 }),
+          fc.integer({ min: 0, max: 8 }),
+          (seeds, most) => {
+            const children = ranking(seeds);
+            if (children.kind !== "ranked") {
+              return;
+            }
+            const { moves } = children;
+            const shown = suggested(moves, most);
+            const runs = [...new Set(moves.map((move) => move.tie))];
+            const best = moves.filter((move) => move.tie === runs[0]);
+            if (runs.length <= 1) {
+              expect(shown).toEqual([]);
+              return;
+            }
+            if (best.length > most) {
+              expect(shown).toEqual(best.map((move) => ({ vertex: move.vertex, rank: undefined })));
+              return;
+            }
+            expect(shown.length).toBeLessThanOrEqual(most);
+            const ranks = [...new Set(shown.map((suggestion) => suggestion.rank))];
+            expect(ranks).toEqual(ranks.map((_, index) => index + 1));
+            // Each run shown is whole, and the runs shown are the first ones.
+            ranks.forEach((rank, index) => {
+              const run = moves.filter((move) => move.tie === runs[index]);
+              expect(
+                shown.filter((suggestion) => suggestion.rank === rank).map((s) => s.vertex),
+              ).toEqual(run.map((move) => move.vertex));
+            });
+            // The next run, if any, would not have fitted.
+            const next = runs[ranks.length];
+            if (next !== undefined) {
+              const after = moves.filter((move) => move.tie === next).length;
+              expect(shown.length + after).toBeGreaterThan(most);
+            }
+          },
+        ),
+      );
+    },
+  );
 });
