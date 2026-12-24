@@ -22,3 +22,6 @@ mostly iroh and its TLS and relay code, which hot-seat and computer games never 
     measured, with headroom), so the split cannot quietly erode.
   - The architecture document and the build (`scripts/build-wasm`, the flake, Vite) are updated
     to match; Vite emits the network module as a separate chunk.
+  - **Strip the debug names** (2026-12-24): the release WebAssembly carried a 1.7 MB "name"
+    section that only debuggers use (6.45 → 4.74 MB raw, 1.25 → 1.13 MB brotli, measured). Both
+    modules are built without it.
