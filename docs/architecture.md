@@ -592,7 +592,7 @@ failure `notLoaded` of the open or the join, which asks the player to check the 
 reload the page: the chunk's files are named by their hash, so a page loaded before the site was
 deployed again cannot fetch them once they changed, and trying again helps only when the page was
 offline. The
-exceptions are the tests: `layout.test.ts` and `previewer.test.ts` import the engine's generated
+exceptions are the tests: `layout.test.ts`, `previewer.test.ts` and `undo.test.ts` import the engine's generated
 module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsInclude` in
 [vite.config.ts](../web/vite.config.ts)) and pass it to `loadEngine` as a `data:` URL, and
 `qr.test.ts` passes the network's (`chain_reaction_wasm_net_bg.wasm?inline`) to `loadNet`.
@@ -606,10 +606,11 @@ module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsIn
 | [match.svelte.ts](../web/src/lib/match.svelte.ts)                                   | the match loop: ask the seat to move, play, animate, repeat; the reaction after an endless move                  |
 | [moves.svelte.ts](../web/src/lib/moves.svelte.ts)                                   | `MoveSource = (request, signal) => Promise<Vertex>`; `localSeat` (picks on the board)                            |
 | [preview.ts](../web/src/lib/preview.ts), [previewer.svelte.ts](../web/src/lib/previewer.svelte.ts) | the reaction preview: which picks are previewed and which move is made (`spreads`, `act`, pure), its keys (`previewKey`) and its cells' contents as announced (`spokenOf`); `createPreviewer`, which plays the preview's frames and skips them |
-| [computer.svelte.ts](../web/src/lib/computer.svelte.ts)                             | the computer as a move source: `createComputer` (`source`, `stop`, `fault`), `moveSeed`, `workerConnect`, `faultText` |
+| [computer.svelte.ts](../web/src/lib/computer.svelte.ts)                             | the computer as a move source: `createComputer` (`source`, `stop`, `cancel`, `fault`), `moveSeed`, `workerConnect`, `faultText` |
 | [computer.worker.ts](../web/src/lib/computer.worker.ts), [computer-protocol.ts](../web/src/lib/computer-protocol.ts) | the Web Worker that runs `computerMove`; the messages between it and the page   |
-| [analysis-tree.ts](../web/src/lib/analysis-tree.ts) | the analysis panel's game tree, pure: what is known and opened, the study's rankings and lines merged in with structural sharing (`fromRanking`, `answered`, `lined`), what to ask next (`wanted`), the commands (`apply`), re-rooting after a move on the board (`reroot`), what a node shows (`shown`), the moves suggested on the board (`suggested`) and the cells a card points at (`Hint`) |
-| [analyst.svelte.ts](../web/src/lib/analyst.svelte.ts) | `createAnalyst` (`tree`, `progress`, `failure`, `history`, `show`, `played`, `act`, `freeze`, `stop`): starts the study of the position you are to move in, merges each step and expansion into the tree, asks for the nodes expanded, one at a time, and re-roots the tree after each move on the board; `ANALYSIS_MS` |
+| [analysis-tree.ts](../web/src/lib/analysis-tree.ts) | the analysis panel's game tree, pure: what is known and opened, the study's rankings and lines merged in with structural sharing (`fromRanking`, `answered`, `lined`), what to ask next (`wanted`), the commands (`apply`), re-rooting after a move on the board (`reroot`), the tree of an earlier position shown again after an undo (`revisit`), what a node shows (`shown`), the moves suggested on the board (`suggested`) and the cells a card points at (`Hint`) |
+| [analyst.svelte.ts](../web/src/lib/analyst.svelte.ts) | `createAnalyst` (`tree`, `progress`, `failure`, `history`, `show`, `played`, `act`, `freeze`, `stop`): starts the study of the position you are to move in, merges each step and expansion into the tree, asks for the nodes expanded, one at a time, and re-roots the tree after each move on the board, keeping the trees of the positions left for an undo; `ANALYSIS_MS` |
+| [undo.ts](../web/src/lib/undo.ts) | the analysis mode's undo, pure: how many moves are left when your last move and the replies after it are taken back (`undoneLength`), and the keys that ask for it (`isUndoKey`) |
 | [analysis.worker.ts](../web/src/lib/analysis.worker.ts), [analysis-protocol.ts](../web/src/lib/analysis-protocol.ts) | the Web Worker that holds a `Study`; the messages between it and the page |
 | [analysis-server.ts](../web/src/lib/analysis-server.ts) | what the analysis worker does, apart from the worker: `createAnalysisServer` (one study at a time, expansions first, then one step per task until its time is spent); `EXPAND_MS` |
 | [analysis-text.ts](../web/src/lib/analysis-text.ts) | the words of the analysis: a score, in chips ahead or behind (`scoreText`, `scoreWords`), a move next to the best (`relativeText`, `chipsText`), what a move does (`effectText`), a run of equal moves (`tieText`), a cell's name and the board's coordinates (`cellName`, `columnName`, `rowName`), an error, a refusal, the study's progress (`progressText`) |
@@ -668,7 +669,8 @@ a `Phase`: `awaiting { player, legal }`, `animating { report }` or `over { end }
 is `toMove`, it asks `seat(player)` for a vertex with a `MoveRequest` (the game's setup, its
 history, the view, the player and the legal vertices), calls `game.play`, asks again on a
 rejection, and on success animates the report and rests on the engine's final board. The match
-keeps the history: the moves the engine took, in order. `newGame(setup, history)`
+keeps the history: the moves the engine took, in order (`history`), and the player who made each,
+as its report says (`movers`). `newGame(setup, history)`
 restarts the engine (a rejected setup leaves the game in progress), aborts the previous loop,
 replays `history` without animation up to the first rejected move, and starts the loop; a move that
 arrives during that replay cuts it short. `main.ts` never calls `match.start()`: the loop starts
@@ -803,6 +805,33 @@ its decided scores ("wins in 5") counted from the new position, and the position
 reported are re-keyed from there; a position not in the tree starts
 from nothing. The root's mini board (`origin` in App.svelte) is taken at the same moments.
 
+**Undo** ([design](design/analysis-mode.md), the *Undo* bullet). In the analysis mode only, the
+toolbar has an Undo button ("Undo your last move", the `undo` icon), and Ctrl+Z or Cmd+Z
+(`isUndoKey`, once per press, not in a text field) does the same; on a layout whose key there is not
+ASCII (Cyrillic, Greek), the key where a US layout has Z (`code` `KeyZ`). `undoneLength(match.movers, you)`
+is the number of moves before your last one, after which you were to move, or undefined before
+your first move, which disables the button. App.svelte's `undo` cancels a preview, skips the
+animation in progress (your own move's, the computer's, or the reaction behind the banner), and
+calls `play.rewind(setup, history.slice(0, left))`, which in a `computer` mode calls
+`computer.cancel()` (a worker with a request in flight is terminated, its search with it, and the
+next request starts another; an idle worker is kept; the fault is forgotten) and `restart`, that
+is `match.newGame(setup, history)`: the engine restarts and replays the moves left without
+animation, so the board is exactly the earlier position, and a game that had ended is open again.
+The mode, and so the seed and the analysis, stay. App.svelte marks the rebuilt game's last move as
+followed, so that the panel does not take the replayed moves for new ones; the new request of the
+local seat then calls `analyst.show`, as for any position. The analyst keeps a trail of the trees
+of the positions it moved on from (each as it was when left, with the positions its study
+reported), and when `show` comes with a history that is a prefix of its origin's in the same game
+(setups compared by value, since the rebuilt game's setup is a fresh object) and view, it takes
+that position's tree off the trail, dropping the later ones, and shows it again with `revisit`:
+everything known marked `earlier` until the new study replaces it, with what was expanded and
+opened, the focus back on the origin and the steps from 0; a position it no longer has starts from
+nothing. The panel, whose base changed, zooms back out to the root, and the cards it still has
+slide to their places. The live region says how many moves went back and the move to be made next
+(`undoneAnnouncement`, "Took back 2 moves, back to move 4."), before whose turn it is, until the
+game moves on, so that each undo in a row is heard; an undo that disables the Undo button (back at
+your first turn) moves the focus to the board. There is no redo.
+
 The panel ([AnalysisPanel.svelte](../web/src/lib/AnalysisPanel.svelte)) draws the tree left to
 right on a canvas: the position (the root, "Now") at the left, your moves in a column to its right,
 the replies further right. `outline` ([tree-outline.ts](../web/src/lib/tree-outline.ts)) lists the
@@ -889,12 +918,14 @@ the computer, its fault, if any, is shown under the bar as an alert (`faultText`
 as current is the one to move, or the mover while animating. A visually hidden live region
 announces moves, skips, outs, whose turn it is ("Blue (the computer) is thinking." while the
 computer thinks), that a move is previewed ("Preview of row 1, column 1."; nothing about its
-captures), how many players are still awaited, and the end (`endAnnouncement`).
+captures), how many players are still awaited, the end (`endAnnouncement`), and, in the analysis
+mode, how many moves an undo took back (`undoneAnnouncement`).
 The focus is moved explicitly: to the board after Hot-seat, Against the computer and Analyse
 against the computer, after the
 game-over banner and when the lobby goes; to Explode when a preview starts, and back to the board
 when it ends, if nothing else took it, and back to Explode after the toolbar's Skip skips a preview
-(the button, disabled, drops it); to the invitation once hosting opens; to Against the computer
+(the button, disabled, drops it); to the board after an undo that disables the Undo button, if
+the focus was on it (or on nothing); to the invitation once hosting opens; to Against the computer
 on the start screen. An
 `$effect` keeps the URL: `history.replaceState` with the pathname alone on the start screen, and
 pathname plus `play.fragment` (a guest's `#join=<ticket>`) on the game screen. Another keeps the
@@ -1004,7 +1035,8 @@ screen for everything else, a failed join included. `hostChoices(players, you)` 
   (see [the life of a move](#the-life-of-a-move)). There is one strength.
 - **Analyse against the computer**: `play.againstComputer(setup, youPlay, "analysis")`, the same
   game with `display: "analysis"`, which App.svelte shows with the analysis panel (see
-  [the analysis panel](#web-ui)). New game keeps the display.
+  [the analysis panel](#web-ui)), and with Undo, which takes your last move back with
+  `play.rewind` (see *Undo* there). New game keeps the display.
 - **Host online**: `play.host(setup, youPlay)` enters `opening` while the network's module loads
   (the first time) and `NetHost.open` runs with a fresh `PeerKey`, with the seat `seatOf(youPlay, players, drawSeed)` `here` and the others `open`
   (`hostChoices`); a random seat is drawn when the game is opened, from the same `drawSeed` (no
@@ -1102,7 +1134,7 @@ The web UI's scripts ([web/package.json](../web/package.json)), run from `web/`:
 (`eslint --max-warnings 0`), `format` and `format:check` (Prettier), and `test` (`vitest run`).
 `npm run build`, `npm run check` and `npm test` do not build the engine. They use whatever is in
 `web/src/lib/wasm`, and `check` and `test` fail outright on a fresh checkout (layout.test.ts,
-previewer.test.ts and qr.test.ts import the modules) until `npm run wasm` or `npm run dev` has run.
+previewer.test.ts, undo.test.ts and qr.test.ts import the modules) until `npm run wasm` or `npm run dev` has run.
 
 **The flake.** [flake.nix](../flake.nix) is defined for `aarch64-darwin` and `x86_64-linux`.
 
@@ -1227,8 +1259,9 @@ Each layer is tested through its public interface, with property tests first.
   nothing; an expansion keeps to its time, all the depths it tries sharing one deadline.
 - **Web** (Vitest and fast-check). [play.test.ts](../web/src/lib/play.test.ts) tests the modes
   against a `controlledNetwork` whose answers arrive in an order fast-check generates, and the seats
-  and seeds of games against the computer, that leaving such a game stops the computer, and that a
-  new game starts without the last one's fault;
+  and seeds of games against the computer, that leaving such a game stops the computer, that a
+  new game starts without the last one's fault, and that `rewind` cancels the computer's move and
+  rebuilds the game in the same mode, only against the computer;
   [match.test.ts](../web/src/lib/match.test.ts) tests the match against a scripted fake game,
 including the setup and history each request carries, and the reaction of an endless move against
 a fake cursor on Vitest's fake timers (its pace, skip, replay with a fresh cursor, a new game,
@@ -1237,7 +1270,8 @@ running);
 [computer.test.ts](../web/src/lib/computer.test.ts) tests the computer against fake workers: the
 request sent and its seed, answers matched to requests in any order, the minimum time, abandoning,
 every failure shown as a fault (an illegal answer and a worker that cannot be started or sent a
-request included), a failed worker never asked again; over random sequences of games, failures
+request included), a failed worker never asked again, `cancel` stopping a worker only while it
+thinks and forgetting the fault; over random sequences of games, failures
 and moments of leaving, a fault never outlives its game and every move settles with a legal vertex
 or the game's abandonment; `workerConnect` against a fake `Worker`; `moveSeed` is injective in
 each argument;
@@ -1256,7 +1290,8 @@ each argument;
   when its answer is shallower, so that the nodes after it are asked too; a node no longer
   expanded drops a shallower ranking at the next step, and the origin's line shows through it;
   re-rooting keeps what is known below the node played, its decided scores counted from the new
-  origin, the runs opened and the focus; and the moves suggested on the board are whole runs, the
+  origin, the runs opened and the focus; revisiting keeps all a tree knew, marked earlier, with
+  what was opened, the focus back on the origin; and the moves suggested on the board are whole runs, the
   best first, ranked without gaps, at most 5, or the whole best run unranked when it alone is
   longer, and nothing when every move is as good.
   [tree-outline.test.ts](../web/src/lib/tree-outline.test.ts) checks the outline (each item once,
@@ -1279,7 +1314,13 @@ each argument;
   at a time, asked again after a deeper step, a stale answer ignored, a failure shown and a new
   worker for the next position, `freeze` stopping the study and learning nothing more about the
   position left, `played` re-rooting the tree at the node a move leads to and a position of
-  another game starting afresh, `stop`);
+  another game starting afresh, moves taken back showing the tree the earlier position had until
+  its new study replaces it, `stop`);
+  [undo.test.ts](../web/src/lib/undo.test.ts) plays random games on the real engine: an undo
+  leaves the moves before your last one, after which you are to move, never the computer, and
+  the same moves again give the same game, through the engine and through the match rebuilt with
+  `newGame`; repeated, it stops at each of your turns back to your first, and no further; and
+  Ctrl+Z or Cmd+Z, without Shift or Alt, asks for it;
   [analysis-server.test.ts](../web/src/lib/analysis-server.test.ts) drives the worker's logic
   against a fake engine, clock and scheduler (steps with the time left until it is spent, an exact
   step ending the study, an expansion answered between two steps, a new study or a stop ending

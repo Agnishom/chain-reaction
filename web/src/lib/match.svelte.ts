@@ -127,7 +127,9 @@ export function createMatch(options: MatchOptions) {
   let phase = $state.raw<Phase>(restingPhase(initial));
   let last = $state.raw<MoveReport | undefined>();
   /** The moves made in the game in progress, in order: the game is `setup` after them. */
-  let history: readonly Vertex[] = [];
+  let history = $state.raw<readonly Vertex[]>([]);
+  /** The player who made each move of `history`, as the engine reported it. */
+  let movers = $state.raw<readonly Player[]>([]);
 
   /** Aborted when the game in progress is abandoned. */
   let abandon = new AbortController();
@@ -252,6 +254,7 @@ export function createMatch(options: MatchOptions) {
             break;
           case "played":
             history = [...history, vertex];
+            movers = [...movers, result.report.mover];
             view = result.report.view;
             last = result.report;
             await show(result.report, signal);
@@ -286,6 +289,14 @@ export function createMatch(options: MatchOptions) {
     get last(): MoveReport | undefined {
       return last;
     },
+    /** The moves made in the game in progress, in order: the game is its setup after them. */
+    get history(): readonly Vertex[] {
+      return history;
+    },
+    /** The player who made each move of `history`, as the engine reported it. */
+    get movers(): readonly Player[] {
+      return movers;
+    },
     /** Settles when the game in progress is over or abandoned. */
     get done(): Promise<void> {
       return loop;
@@ -312,15 +323,18 @@ export function createMatch(options: MatchOptions) {
           setup = game.setup();
           let report: MoveReport | undefined;
           const made: Vertex[] = [];
+          const by: Player[] = [];
           for (const vertex of moves) {
             const played = game.play(vertex);
             if (played.kind === "rejected") {
               break;
             }
             made.push(vertex);
+            by.push(played.report.mover);
             report = played.report;
           }
           history = made;
+          movers = by;
           view = report?.view ?? result.view;
           last = report;
           frame = restingFrame(view);

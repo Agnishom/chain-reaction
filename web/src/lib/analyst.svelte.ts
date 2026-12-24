@@ -10,8 +10,9 @@
 // computer's move. Once the player has moved, the study of the position left is stopped, and the
 // tree follows the game: each move made on the board re-roots it at the node the move leads to
 // (`played`), keeping what is known below it, so that the panel does not start again from
-// nothing; the next study fills in what is missing (`show`). An answer about a position left is
-// ignored. A failure of the worker is shown, never ignored: nothing more is asked until the next
+// nothing; the next study fills in what is missing (`show`). The tree of each position left is
+// kept, so that taking moves back (the analysis mode's undo) shows the tree the position had,
+// again filled in by its next study. An answer about a position left is ignored. A failure of the worker is shown, never ignored: nothing more is asked until the next
 // position. See docs/design/analysis-mode.md.
 
 import type { FromAnalyst, ToAnalyst } from "./analysis-protocol";
@@ -28,6 +29,7 @@ import {
   keyOf,
   lined,
   reroot,
+  revisit,
   treeAt,
   wanted,
 } from "./analysis-tree";
@@ -75,6 +77,19 @@ export interface AnalystOptions {
   readonly budgetMs?: number;
 }
 
+/** Whether the moves of `short` begin those of `long`. */
+function prefix(short: readonly Vertex[], long: readonly Vertex[]): boolean {
+  return short.length <= long.length && short.every((vertex, index) => long[index] === vertex);
+}
+
+/**
+ * Whether two setups are the same game's: compared by value, since the match's setup is a fresh
+ * object when the game is rebuilt (moves were taken back). A setup is plain data.
+ */
+function sameSetup(a: Setup, b: Setup): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
 /** The analyst, asking a worker that `options.connect` starts. */
 export function createAnalyst(options: AnalystOptions) {
   const { connect } = options;
@@ -105,6 +120,17 @@ export function createAnalyst(options: AnalystOptions) {
    */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   const positions = new Map<string, TreePosition>();
+  /**
+   * The trees of the earlier positions of the game, back to the first one shown, each kept as it
+   * was when the board moved on from it, with the positions its study reported: so that taking
+   * moves back shows the tree the position had (`revisit`). Each entry's moves are a prefix of the
+   * next's, and of the origin's. Not state: nothing shows them.
+   */
+  let trail: {
+    readonly history: readonly Vertex[];
+    readonly tree: Tree;
+    readonly positions: ReadonlyMap<string, TreePosition>;
+  }[] = [];
   /** The channel to the worker, once started, until it fails or the analysis stops. */
   let channel: Channel<ToAnalyst> | undefined;
   /** The node whose moves are asked for, if any. */
@@ -152,7 +178,9 @@ export function createAnalyst(options: AnalystOptions) {
   /**
    * Moves the tree's origin to the position after `history` of `setup`, for `viewer`, numbered
    * `number`: re-rooted at the node of the moves made since, if the tree is of the same game and
-   * view and `history` extends its own; afresh otherwise.
+   * view and `history` extends its own (the tree left is kept on the trail); back to the tree an
+   * earlier position had, if `history` is a prefix of its own and that position is on the trail
+   * (moves were taken back); afresh otherwise.
    */
   function follow(
     setup: Position["setup"],
@@ -162,18 +190,34 @@ export function createAnalyst(options: AnalystOptions) {
   ): void {
     const known = origin;
     const grown = tree;
-    if (
+    const game =
       known !== undefined &&
       grown !== undefined &&
-      known.setup === setup &&
       known.viewer === viewer &&
-      known.history.length <= history.length &&
-      known.history.every((vertex, index) => history[index] === vertex)
-    ) {
+      sameSetup(known.setup, setup);
+    if (game && prefix(known.history, history)) {
       const moves = history.slice(known.history.length);
+      if (moves.length > 0) {
+        // A copy, never changed: not state.
+        // eslint-disable-next-line svelte/prefer-svelte-reactivity
+        trail.push({ history: known.history, tree: grown, positions: new Map(positions) });
+      }
       rerootPositions(moves);
       tree = reroot(grown, moves, number);
+    } else if (game && prefix(history, known.history)) {
+      const earlier = trail.find((entry) => entry.history.length === history.length);
+      trail = trail.filter((entry) => entry.history.length < history.length);
+      positions.clear();
+      if (earlier === undefined) {
+        tree = treeAt(number);
+      } else {
+        for (const [key, position] of earlier.positions) {
+          positions.set(key, position);
+        }
+        tree = revisit(earlier.tree, number);
+      }
     } else {
+      trail = [];
       positions.clear();
       tree = treeAt(number);
     }
@@ -367,7 +411,8 @@ export function createAnalyst(options: AnalystOptions) {
     /**
      * Shows the tree of `position`, which the player is to move in, and starts its study: the
      * tree is re-rooted from the last position shown if `position` follows it in the same game,
-     * keeping what is known, and starts afresh otherwise. The worker ends any study before it.
+     * keeping what is known; it is the tree `position` had, if moves were taken back to it and the
+     * analyst still has it; and it starts afresh otherwise. The worker ends any study before it.
      */
     show(position: Position): void {
       numbered += 1;
@@ -423,6 +468,7 @@ export function createAnalyst(options: AnalystOptions) {
       progress = undefined;
       failure = undefined;
       positions.clear();
+      trail = [];
     },
   };
 }

@@ -17,6 +17,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-24 [An endless reaction keeps going on screen](entries/2026-12-24-endless-animation.md) · [web](#web) [engine](#engine)
 - 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md) · [algorithm](#algorithm) [web](#web)
 - 2026-12-24 [CI with Nix, deployed to GitHub Pages](entries/2026-12-24-ci.md) · [build](#build) [ci](#ci) [decision](#decision)
+- 2026-12-24 [Undo in analysis mode](entries/2026-12-24-analysis-undo-built.md) · [web](#web) [analysis](#analysis)
 - 2026-12-24 [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md) · [decision](#decision) [web](#web) [algorithm](#algorithm)
 - 2026-12-24 [Analysis mode: one consistent study, drawn as a tree](entries/2026-12-24-analysis-mode-built.md) · [web](#web) [algorithm](#algorithm) [analysis](#analysis)
 - 2026-12-23 [A start screen decides the mode](entries/2026-12-23-start-screen.md) · [web](#web) [network](#network) [decisions](#decisions)
@@ -49,6 +50,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### analysis
 
+- 2026-12-24 [Undo in analysis mode](entries/2026-12-24-analysis-undo-built.md)
 - 2026-12-24 [Analysis mode: one consistent study, drawn as a tree](entries/2026-12-24-analysis-mode-built.md)
 
 ### build
@@ -171,6 +173,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-24 [GitHub Pages, and the remote's older history in old/](entries/2026-12-24-github-pages.md)
 - 2026-12-24 [An endless reaction keeps going on screen](entries/2026-12-24-endless-animation.md)
 - 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md)
+- 2026-12-24 [Undo in analysis mode](entries/2026-12-24-analysis-undo-built.md)
 - 2026-12-24 [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
 - 2026-12-24 [Analysis mode: one consistent study, drawn as a tree](entries/2026-12-24-analysis-mode-built.md)
 - 2026-12-23 [A start screen decides the mode](entries/2026-12-23-start-screen.md)

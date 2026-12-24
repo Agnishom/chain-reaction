@@ -662,9 +662,25 @@ function renumbered(tree: Tree, position: number): Tree {
  * known.
  */
 export function reroot(tree: Tree, moves: Path, position: number): Tree {
-  if (moves.length === 0) {
-    return renumbered(tree, position);
-  }
+  return moves.length === 0 ? renumbered(tree, position) : keptBelow(tree, moves, position);
+}
+
+/**
+ * The tree of an earlier position, kept when the board moved on from it, numbered `position` as
+ * that position is on the board again (moves were taken back): what it knew is kept, marked as
+ * coming from the study of an earlier position (`earlier`), until the new study replaces it, with
+ * what was opened; the focus goes back to the origin. Nothing is pending or tried, and the study's
+ * steps start again from 0, as after `reroot`.
+ */
+export function revisit(tree: Tree, position: number): Tree {
+  return { ...keptBelow(tree, [], position), focus: [] };
+}
+
+/**
+ * What `reroot` and `revisit` keep of `tree`: the nodes below the node `moves` lead to, from it,
+ * marked `earlier`, for the position numbered `position`.
+ */
+function keptBelow(tree: Tree, moves: Path, position: number): Tree {
   const under = (key: string): string | undefined => {
     const path = pathOf(key);
     return moves.every((vertex, index) => path[index] === vertex)
@@ -688,9 +704,11 @@ export function reroot(tree: Tree, moves: Path, position: number): Tree {
               kept,
               {
                 ...known,
-                moves: known.moves.some((move) => sooner(move, moves.length) !== move)
-                  ? known.moves.map((move) => sooner(move, moves.length))
-                  : known.moves,
+                moves:
+                  moves.length > 0 &&
+                  known.moves.some((move) => sooner(move, moves.length) !== move)
+                    ? known.moves.map((move) => sooner(move, moves.length))
+                    : known.moves,
                 source: { kind: "earlier" },
               },
             ],

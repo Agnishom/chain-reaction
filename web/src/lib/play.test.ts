@@ -175,6 +175,7 @@ function playOver(network: Network) {
   const local = localSeat();
   let seeds = 0;
   let stops = 0;
+  let cancels = 0;
   const play = createPlay({
     local,
     network,
@@ -186,6 +187,9 @@ function playOver(network: Network) {
       source: seedPlayer,
       stop: () => {
         stops += 1;
+      },
+      cancel: () => {
+        cancels += 1;
       },
     },
     drawSeed: () => {
@@ -200,6 +204,10 @@ function playOver(network: Network) {
     /** How many times the computer was stopped. */
     get stops(): number {
       return stops;
+    },
+    /** How many times the computer's move was cancelled. */
+    get cancels(): number {
+      return cancels;
     },
   };
 }
@@ -530,6 +538,7 @@ describe("play", () => {
         return Promise.resolve(0);
       },
       stop: () => undefined,
+      cancel: () => undefined,
     };
     let draws = 0;
     const play = createPlay({
@@ -618,6 +627,37 @@ describe("play", () => {
       expect(started.every((worker) => worker.closed)).toBe(true);
     }
   });
+
+  it(
+    "takes moves back against the computer: cancels its move and rebuilds the game from the " +
+      "moves left, in the same mode; and does nothing in any other mode",
+    async () => {
+      const net = controlledNetwork();
+      const played = playOver(net.network);
+      const { play, restarts } = played;
+      play.againstComputer(SETUP, 0, "analysis");
+      const mode = play.mode;
+      const stops = played.stops;
+      play.rewind(SETUP, [4, 0]);
+      expect(play.mode).toBe(mode);
+      expect(played.cancels).toBe(1);
+      // The computer is not stopped: only its move is cancelled.
+      expect(played.stops).toBe(stops);
+      expect(restarts).toEqual([
+        [SETUP, []],
+        [SETUP, [4, 0]],
+      ]);
+      play.playHere(SETUP);
+      play.rewind(SETUP, [4]);
+      play.home();
+      play.rewind(SETUP, [4]);
+      void play.host(SETUP, 0);
+      await flush();
+      play.rewind(SETUP, [4]);
+      expect(played.cancels).toBe(1);
+      expect(restarts.filter(([, history]) => history.length > 0)).toEqual([[SETUP, [4, 0]]]);
+    },
+  );
 
   it("seats you in the seat chosen against the computer, which plays every other seat", () => {
     expect(computerSeats(3, 0)).toEqual([

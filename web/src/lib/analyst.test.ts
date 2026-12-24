@@ -263,10 +263,67 @@ describe("the analyst", () => {
         source: { kind: "ranking", steps: 1 },
       });
       // Another game: afresh.
-      analyst.show({ ...A, setup: setupOf({ rows: 3, cols: 3, players: 2 }) });
+      analyst.show({ ...A, setup: setupOf({ rows: 3, cols: 4, players: 2 }) });
       expect(analyst.tree?.children.get(keyOf([]))).toEqual({ kind: "waiting" });
       // A move to a node not known: the root waits.
       analyst.played([0]);
+      expect(analyst.tree?.children.get(keyOf([]))).toEqual({ kind: "waiting" });
+    },
+  );
+
+  it(
+    "shows again the tree an earlier position had when moves are taken back to it, as known " +
+      "from an earlier study until its new study replaces it, the focus back on the origin; " +
+      "and starts afresh for a position it no longer has",
+    () => {
+      const workers = fakeWorkers();
+      const analyst = createAnalyst({ connect: workers.connect, budgetMs: BUDGET });
+      analyst.show(A);
+      workers.say({ kind: "depth", id: 1, result: deepened(2, 3) });
+      analyst.act({ kind: "expand", path: [1] });
+      workers.say({ kind: "expanded", id: 1, path: [1], result: expanded([1], 2, 2) });
+      analyst.act({ kind: "focus", path: [1] });
+      const left = analyst.tree;
+      const leftRoot = left?.children.get(keyOf([]));
+      // You move, and the computer answers: the tree follows, and the position after is studied.
+      analyst.freeze();
+      analyst.played([1]);
+      analyst.played([0]);
+      const after: Position = { ...A, history: [...A.history, 1, 0] };
+      analyst.show(after);
+      workers.say({ kind: "depth", id: workers.sent.at(-1)?.id ?? -1, result: deepened(1, 2) });
+
+      // Taken back, in a rebuilt game (its setup a fresh object of the same value).
+      analyst.show({ ...A, setup: { ...A.setup }, history: [...A.history] });
+      const id = workers.sent.at(-1)?.id;
+      expect(workers.sent.at(-1)).toMatchObject({ kind: "study", request: { history: A.history } });
+      expect(analyst.history).toEqual(A.history);
+      const back = analyst.tree;
+      expect(back?.position).toBe(id);
+      expect(back?.steps).toBe(0);
+      expect(back?.focus).toEqual([]);
+      expect(back?.expanded).toEqual(left?.expanded);
+      const root = back?.children.get(keyOf([]));
+      expect(root).toEqual(
+        leftRoot?.kind === "ranked" ? { ...leftRoot, source: { kind: "earlier" } } : undefined,
+      );
+      // Each move keeps its object, so that the panel draws nothing again.
+      if (root?.kind === "ranked" && leftRoot?.kind === "ranked") {
+        expect(root.moves).toBe(leftRoot.moves);
+      }
+      expect(back?.children.get(keyOf([1]))).toMatchObject({ source: { kind: "earlier" } });
+      // The new study replaces it, and asks again for the node expanded.
+      workers.say({ kind: "depth", id: id ?? -1, result: deepened(1, 3) });
+      expect(analyst.tree?.children.get(keyOf([]))).toMatchObject({
+        source: { kind: "ranking", steps: 1 },
+      });
+      expect(workers.sent.at(-1)).toEqual({ kind: "expand", id, path: [1] });
+
+      // Further back than the first position shown: afresh.
+      analyst.show({ ...A, history: [] });
+      expect(analyst.tree?.children.get(keyOf([]))).toEqual({ kind: "waiting" });
+      // And forward again to a position whose tree was dropped: re-rooted from what is known.
+      analyst.show(after);
       expect(analyst.tree?.children.get(keyOf([]))).toEqual({ kind: "waiting" });
     },
   );

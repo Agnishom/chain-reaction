@@ -222,6 +222,47 @@ describe("the computer", () => {
     expect(computer.fault).toBeUndefined();
   });
 
+  it(
+    "cancels the move it is thinking of: its worker stops, the request rejects with its game, " +
+      "and the next starts another; an idle worker is kept, and a fault is forgotten",
+    async () => {
+      const fake = fakeWorkers();
+      const computer = createComputer({ connect: fake.connect, sleep: instant });
+      // Idle: nothing to cancel, and the worker stays.
+      const first = settled(computer.source(1)(request([]), new AbortController().signal));
+      await flush();
+      fake.say({ kind: "answered", id: fake.sent[0]?.id ?? -1, result: chosen(0) });
+      await flush();
+      expect(first.value).toBe(0);
+      computer.cancel();
+      expect(fake.workers.map((worker) => worker.closed)).toEqual([false]);
+
+      // Thinking: the worker stops, and the request rejects when its game is abandoned.
+      const abandon = new AbortController();
+      const thinking = settled(computer.source(1)(request([0, 1]), abandon.signal));
+      await flush();
+      computer.cancel();
+      expect(fake.workers.map((worker) => worker.closed)).toEqual([true]);
+      abandon.abort(new Error("abandoned"));
+      await flush();
+      expect(thinking.error).toEqual(new Error("abandoned"));
+
+      // A fault of the position left is forgotten; the next request starts another worker.
+      const abandonNext = new AbortController();
+      const faulty = settled(computer.source(1)(request([], SETUP, [0]), abandonNext.signal));
+      await flush();
+      expect(fake.workers).toHaveLength(2);
+      fake.say({ kind: "answered", id: fake.sent.at(-1)?.id ?? -1, result: chosen(5) });
+      await flush();
+      expect(computer.fault).toEqual({ kind: "illegal", vertex: 5 });
+      computer.cancel();
+      expect(computer.fault).toBeUndefined();
+      abandonNext.abort(new Error("abandoned"));
+      await flush();
+      expect(faulty.error).toEqual(new Error("abandoned"));
+    },
+  );
+
   it("reports a failure as its fault, and waits until the game is abandoned", async () => {
     const failures: {
       readonly heard: (id: number) => Heard;

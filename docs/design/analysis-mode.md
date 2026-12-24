@@ -83,6 +83,17 @@ A way to play against the computer while studying the game tree. The game stays 
     the earlier position. The panel zooms back out to that position, reusing the tree it had if
     it still has it.
   - A game that has ended can be undone too, which reopens it.
+  - *As built* ([entry](../../devlog/entries/2026-12-24-analysis-undo-built.md)): Undo stays
+    enabled during every animation once you have moved (your move's, the computer's, and the
+    reaction behind the banner): pressing it skips the animation, then undoes, which is how the
+    second call above was read. "Back to the start of the game" was read as back to your first
+    turn, since one undo goes back to a turn of yours: when you play second, the computer's
+    opening move stays. A screen reader hears each undo ("Took back 2 moves, back to move 4."),
+    and Ctrl/Cmd+Z works on non-Latin layouts too (the key where a US layout has Z). The computer's search is cancelled by terminating its worker, as
+    leaving a game does, but only while it thinks; the next move starts another. The analyst keeps
+    the tree of each position it moved on from, as it was when left, back to the first one shown;
+    an undo shows that tree again, its contents marked as from an earlier study (faded) until the
+    new study replaces them, with what was expanded kept and the focus back on the position.
 - **Playing from the panel (owner, 2026-12-24):** a move can be made by clicking it in the
   panel. The lead's calls: each card for one of *your* moves from the current position (the top
   level only, on your turn) has a *Play* button in your colour (the explosion icon, with a

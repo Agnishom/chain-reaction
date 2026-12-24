@@ -254,6 +254,19 @@ export function createComputer(options: ComputerOptions) {
     },
 
     /**
+     * Abandons the move it is thinking of, if any, as moves are taken back: a worker with a
+     * request in flight is stopped, its search with it (the next request starts another; an idle
+     * worker is kept), and its fault, of a position no longer on the board, is forgotten. The
+     * request rejects when its game is abandoned, as the game is rebuilt.
+     */
+    cancel(): void {
+      if (waiting.size > 0) {
+        release();
+      }
+      fault = undefined;
+    },
+
+    /**
      * The computer's moves in a game of seed `game`. The seed of each move derives from the
      * game's and the number of moves made (`moveSeed`). The source resolves with the vertex the
      * worker chose, no sooner than `minimumMs` after it was asked, and rejects once `signal` is

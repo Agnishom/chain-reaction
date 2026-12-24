@@ -2,7 +2,8 @@
 // without the analysis panel), or online as the host or a guest of a game, one player per device.
 // It decides where each seat's moves come from (the board, the computer, or the session), and
 // starts the match's games: a fresh one when hot-seat play or a game against the computer begins
-// or a game is opened, and the host's game, replayed without animation, when a guest joins. See
+// or a game is opened, the host's game, replayed without animation, when a guest joins, and a game
+// against the computer rebuilt from the moves left when moves are taken back (`rewind`). See
 // docs/design/online.md, docs/design/play-vs-computer.md and docs/design/analysis-mode.md.
 
 import type { Player, Setup, Vertex } from "./engine";
@@ -99,6 +100,11 @@ export interface ComputerPlayer {
   source(seed: number): MoveSource;
   /** Leaves the game in progress: the computer stops thinking, and forgets why it could not move. */
   stop(): void;
+  /**
+   * Abandons the move it is thinking of, if any, as moves are taken back: its search stops, and
+   * it forgets why it could not move.
+   */
+  cancel(): void;
 }
 
 /** What play needs. */
@@ -344,6 +350,20 @@ export function createPlay(options: PlayOptions) {
     },
 
     join,
+
+    /**
+     * Takes moves back in a game against the computer (docs/design/analysis-mode.md, the Undo
+     * bullet): the computer's search, if it is thinking, is cancelled, and the game of `setup` is
+     * rebuilt by replaying `history`, the moves left, through the engine. The mode stays, its
+     * seed with it. Outside a game against the computer, nothing happens.
+     */
+    rewind(setup: Setup, history: readonly Vertex[]): void {
+      if (mode.kind !== "computer") {
+        return;
+      }
+      computer.cancel();
+      restart(setup, history);
+    },
 
     /**
      * Goes back to the start screen, leaving the online game, the computer's (whose worker

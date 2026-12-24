@@ -28,6 +28,7 @@
   import Start from "./lib/Start.svelte";
   import Toolbar from "./lib/Toolbar.svelte";
   import type { Motion } from "./lib/timeline";
+  import { isUndoKey, undoneAnnouncement, undoneLength } from "./lib/undo";
   import type { YouPlay } from "./lib/you-play";
 
   let {
@@ -116,6 +117,14 @@
   /** The game against the computer shown with the analysis panel, if this is one. */
   const analysis = $derived(
     mode.kind === "computer" && mode.display === "analysis" ? mode : undefined,
+  );
+
+  /**
+   * How many moves are left when your last move is taken back, with the replies after it, in the
+   * analysis mode: undefined outside it, and before your first move.
+   */
+  const undoTo = $derived(
+    analysis === undefined ? undefined : undoneLength(match.movers, analysis.you),
   );
 
   /** Whether going home leaves an online game, or the attempt to reach one. */
@@ -333,6 +342,12 @@
       : `row ${String(cell.row + 1)}, column ${String(cell.col + 1)}`;
   }
 
+  /**
+   * The last undo: how many moves it took back, and the history it left, announced until the
+   * game moves on from it (a move, or another game).
+   */
+  let undone = $state.raw<{ taken: number; history: readonly Vertex[] }>();
+
   /** What a screen reader announces. */
   const announcement = $derived.by(() => {
     if (open > 0) {
@@ -342,6 +357,13 @@
       case "awaiting":
         if (preview !== undefined) {
           return `Preview of ${placeOf(preview.report.vertex)}.`;
+        }
+        if (undone?.history === match.history) {
+          // Not the outs and skips of the last move replayed, announced when it was made.
+          return [
+            undoneAnnouncement(undone.taken, match.history.length),
+            turnOf(phase.player),
+          ].join(" ");
         }
         return [
           ...eliminated.map((p) => `${playerTitle(p)} is out.`),
@@ -511,6 +533,46 @@
     }
   }
 
+  /**
+   * Takes your last move back, with the computer's replies after it, in the analysis mode
+   * (docs/design/analysis-mode.md, the Undo bullet): a preview is cancelled and an animation
+   * skipped, then the game is rebuilt from the moves left (`play.rewind`, which cancels the
+   * computer's search; a finished game reopens). The panel follows with the next request, which
+   * shows the position with the tree it had, if the analyst still has it. The live region says
+   * how many moves went back (`undone`). An Undo button that this disables gives the focus to the
+   * board.
+   */
+  function undo(): void {
+    const left = undoTo;
+    if (left === undefined) {
+      return;
+    }
+    previewer.act({ kind: "cancel" });
+    match.skip();
+    hinted = undefined;
+    const taken = match.history.length - left;
+    play.rewind(match.setup, match.history.slice(0, left));
+    undone = { taken, history: match.history };
+    // The moves the rebuilt game replays are not moves for the panel to follow.
+    followed = match.last;
+    unfollowed = [];
+    void tick().then(() => {
+      const held = document.activeElement;
+      // The browser moves the focus off a disabled control only at its next rendering.
+      if (held === null || held === document.body || held.matches(":disabled")) {
+        board?.focus();
+      }
+    });
+  }
+
+  /** Whether a key pressed on `target` is for a text field, which has its own undo. */
+  function editing(target: EventTarget | null): boolean {
+    return (
+      target instanceof HTMLElement &&
+      (target.isContentEditable || target.closest("input, textarea") !== null)
+    );
+  }
+
   /** Opens a game of the setup shown; once it is open, the focus moves to its invitation. */
   async function host(): Promise<void> {
     await play.host(chosen, youPlay);
@@ -525,13 +587,19 @@
    * closes on Escape instead (the browser closes it after this handler). While a move is
    * previewed, the keys are `previewKey`'s: Escape cancels it, Enter or Space makes it, unless a
    * control has the focus, and a held Enter or Space is blocked. Otherwise Escape stops what can
-   * be stopped.
+   * be stopped. In the analysis mode, Ctrl+Z (Cmd+Z on a Mac) takes your last move back, once per
+   * press (a held key's repeats are blocked).
    */
   function onkeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented || document.querySelector(":popover-open") !== null) {
       return;
     }
-    if (preview !== undefined) {
+    if (analysis !== undefined && isUndoKey(event) && !editing(event.target)) {
+      event.preventDefault();
+      if (!event.repeat) {
+        undo();
+      }
+    } else if (preview !== undefined) {
       const pressed = previewKey(event, ownKeys(event.target));
       if (pressed !== "pass") {
         // Blocked too: a held key's repeats do not press the button that has the focus.
@@ -614,9 +682,11 @@
           invitation={lobby ? undefined : invitation}
           {stoppable}
           canReplay={match.last !== undefined && !animating}
+          canUndo={undoTo !== undefined}
           rule={match.setup.endRule}
           onhome={home}
           onnewgame={again}
+          onundo={analysis === undefined ? undefined : undo}
           onreplay={() => {
             previewer.act({ kind: "cancel" });
             match.replay();

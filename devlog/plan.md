@@ -8,9 +8,8 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 
 In the owner's order of priority, from `queue.toml`.
 
-1. [Undo in analysis mode](#analysis-undo) (feature, active)
-2. [Analyse a finished game](#game-review) (feature, active)
-3. [Which end rule is most natural?](#compare-end-rules) (question, open)
+1. [Analyse a finished game](#game-review) (feature, active)
+2. [Which end rule is most natural?](#compare-end-rules) (question, open)
 
 ## Waiting for the owner
 
@@ -23,7 +22,7 @@ In the owner's order of priority, from `queue.toml`.
 flowchart LR
   algorithm_baselines["Random and greedy players, and a match runner"]:::done
   analysis_mode["Analysis mode: play the computer with the game tree beside the board"]:::done
-  analysis_undo["Undo in analysis mode"]:::active
+  analysis_undo["Undo in analysis mode"]:::done
   board_ui["Board view in the web UI"]:::done
   ci["Continuous integration"]:::active
   cite_literature["Cite the literature in the theory"]:::open
@@ -133,7 +132,6 @@ flowchart LR
 
 ## Active
 
-- [Undo in analysis mode](#analysis-undo) (feature)
 - [Continuous integration](#ci) (task)
 - [Analyse a finished game](#game-review) (feature)
 
@@ -185,9 +183,9 @@ flowchart LR
 
 **Undo in analysis mode**
 
-- feature · active · [note](items/analysis-undo.md)
+- feature · done · [note](items/analysis-undo.md)
 - Depends on: [Analysis mode: play the computer with the game tree beside the board](#analysis-mode)
-- Log: [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
+- Log: [Undo in analysis mode](entries/2026-12-24-analysis-undo-built.md), [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
 
 ### board-ui
 

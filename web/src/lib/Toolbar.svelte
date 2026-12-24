@@ -1,8 +1,8 @@
 <!--
   The match's controls: back to the start screen (leaving an online game), a new game of the same
-  setup (hot-seat only), the invitation to a game hosted here, replaying the last move,
-  skipping an animation (or stopping the reaction of a move that never ends), and the game's end
-  rule, to look up.
+  setup (hot-seat and against the computer), the invitation to a game hosted here, taking your
+  last move back (the analysis mode only), replaying the last move, skipping an animation (or
+  stopping the reaction of a move that never ends), and the game's end rule, to look up.
 -->
 <script lang="ts">
   import { tick } from "svelte";
@@ -18,9 +18,11 @@
     invitation,
     stoppable,
     canReplay,
+    canUndo,
     rule,
     onhome,
     onnewgame,
+    onundo,
     onreplay,
     onskip,
   }: {
@@ -37,12 +39,16 @@
     /** Whether an animation, or the reaction of a move that never ends, can be stopped. */
     stoppable: boolean;
     canReplay: boolean;
+    /** Whether there is a move of yours to take back. */
+    canUndo: boolean;
     /** The game's end rule. */
     rule: EndRule;
     /** Goes back to the start screen. */
     onhome: () => void;
     /** Starts a new game of the same setup, where that is offered (hot-seat). */
     onnewgame: (() => void) | undefined;
+    /** Takes your last move back, and the replies after it, where that is offered (analysis). */
+    onundo: (() => void) | undefined;
     onreplay: () => void;
     onskip: () => void;
   } = $props();
@@ -88,6 +94,21 @@
       popovertarget="invite-popover"
     >
       <Icon name="share" />
+    </button>
+  {/if}
+  {#if onundo !== undefined}
+    <button
+      type="button"
+      class="tool"
+      title="Undo your last move"
+      aria-label="Undo your last move"
+      aria-keyshortcuts="Control+Z Meta+Z"
+      disabled={!canUndo}
+      onclick={() => {
+        onundo();
+      }}
+    >
+      <Icon name="undo" />
     </button>
   {/if}
   <button

@@ -13,6 +13,7 @@ import {
   moveAt,
   openable,
   reroot,
+  revisit,
   shown,
   suggested,
   tieKey,
@@ -206,6 +207,43 @@ describe("re-rooting the tree after a move on the board", () => {
           }
           // The study of the position left is stale.
           expect(answered(next, tree.position, [], ranking([]))).toBe(next);
+        }),
+      );
+    },
+  );
+
+  it(
+    "revisits a tree kept when moves are taken back: all it knew, as coming from an earlier " +
+      "study, with what was opened there and the focus back on the origin; steps from 0",
+    async () => {
+      await fc.assert(
+        fc.property(arbitraryCommands, (commands) => {
+          const tree = played(commands);
+          const back = revisit(tree, 9);
+          expect(back.position).toBe(9);
+          expect(back.steps).toBe(0);
+          expect(back.pending.size).toBe(0);
+          expect(back.tried.size).toBe(0);
+          expect(back.focus).toEqual([]);
+          expect(back.expanded).toEqual(tree.expanded);
+          expect(back.all).toEqual(tree.all);
+          expect(back.ties).toEqual(tree.ties);
+          expect(back.wants).toEqual(tree.wants);
+          for (const [key, children] of tree.children) {
+            if (children.kind === "ranked") {
+              const kept = back.children.get(key);
+              expect(kept).toEqual({ ...children, source: { kind: "earlier" } });
+              // The moves keep their objects, so that the panel draws nothing again.
+              expect(kept?.kind === "ranked" ? kept.moves : undefined).toBe(children.moves);
+            }
+          }
+          for (const [key, children] of back.children) {
+            expect(children.kind === "ranked" || (key === "" && children.kind === "waiting")).toBe(
+              true,
+            );
+          }
+          expect(wanted(back)).toBeUndefined();
+          expect(answered(back, tree.position, [], ranking([]))).toBe(back);
         }),
       );
     },
