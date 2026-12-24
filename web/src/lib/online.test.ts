@@ -242,6 +242,39 @@ describe("online play", () => {
     expect(served.value()).toBe(3);
   });
 
+  it("as a host in the second seat, is asked only for its own seat, after the guest's first move", async () => {
+    const fake = fakeSession();
+    const local = localSeat();
+    const online = createOnline(fake.session, local, { kind: "hosting" });
+    const signal = new AbortController().signal;
+    const seats = [open, here];
+    const setup = { ...SETUP, players: 2 };
+    fake.push({ kind: "state", seats, record: { setup, moves: [] } });
+    const first = settled(online.source(0)(request(0, 0), signal));
+    await flush();
+    // The seat of the guest, still open, is not asked of this device.
+    expect(local.request).toBeUndefined();
+    fake.push({ kind: "state", seats: [remote, here], record: { setup, moves: [] } });
+    await flush();
+    // The game has started: the first seat is the guest's, whose move this device waits for.
+    expect(local.request).toBeUndefined();
+    expect(first.value()).toBeUndefined();
+    fake.push({ kind: "state", seats: [remote, here], record: { setup, moves: [4] } });
+    await flush();
+    expect(first.value()).toBe(4);
+    // The match now asks the host's own seat, which is the second.
+    const second = settled(online.source(1)(request(1, 1), signal));
+    await flush();
+    expect(local.request?.view.moves).toBe(1);
+    local.pick(5);
+    await flush();
+    expect(fake.submissions).toEqual([[5, 1]]);
+    // The move is served once the host confirms it.
+    fake.push({ kind: "state", seats: [remote, here], record: { setup, moves: [4, 5] } });
+    await flush();
+    expect(second.value()).toBe(5);
+  });
+
   it("waits for the connection and the host's state to pick, and picks again after a loss", async () => {
     const fake = fakeSession();
     const local = localSeat();

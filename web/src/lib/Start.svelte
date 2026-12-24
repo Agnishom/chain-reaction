@@ -44,7 +44,7 @@
     limits: SetupLimits;
     boards: BoardOracle;
     mode: Mode;
-    /** The seat the player takes against the computer, as chosen. */
+    /** The seat the player takes against the computer and when hosting, as chosen. */
     youPlay: YouPlay;
     /** Changes the seat the player takes. */
     onyouplay: (choice: YouPlay) => void;
@@ -312,26 +312,24 @@
       <Icon name="here" />
       Play here
     </button>
-    <div class="computer">
-      <button type="button" class="choice" onclick={oncomputer}>
-        <Icon name="computer" />
-        Against the computer
-      </button>
-      <label class="seat" title="The seat you take against the computer">
-        <span>You play</span>
-        <select
-          value={String(seat)}
-          onchange={(event) => {
-            const value = event.currentTarget.value;
-            onyouplay(value === "random" ? "random" : Number(value));
-          }}
-        >
-          {#each seatChoices as choice (choice)}
-            <option value={String(choice)}>{youPlayName(choice)}</option>
-          {/each}
-        </select>
-      </label>
-    </div>
+    <label class="seat" title="The seat you take against the computer, or when hosting online">
+      <span>You play</span>
+      <select
+        value={String(seat)}
+        onchange={(event) => {
+          const value = event.currentTarget.value;
+          onyouplay(value === "random" ? "random" : Number(value));
+        }}
+      >
+        {#each seatChoices as choice (choice)}
+          <option value={String(choice)}>{youPlayName(choice)}</option>
+        {/each}
+      </select>
+    </label>
+    <button type="button" class="choice" onclick={oncomputer}>
+      <Icon name="computer" />
+      Against the computer
+    </button>
     <!-- Not disabled while the game is being opened, which would drop the focus it holds. -->
     <button
       type="button"
@@ -657,18 +655,16 @@
     width: 100%;
   }
 
-  .computer {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 10px;
-  }
-
+  /* The seat taken against the computer and online, above the two ways to play that use it: set
+     apart from Play here, so that it reads as theirs. */
   .seat {
-    display: grid;
-    align-content: center;
-    gap: 2px;
+    margin-top: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
     color: var(--muted);
-    font-size: 0.75rem;
+    font-size: 0.85rem;
   }
 
   .seat select {

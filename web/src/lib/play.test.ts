@@ -210,7 +210,12 @@ type Step =
   | { readonly kind: "playHere"; readonly setup: Setup }
   | { readonly kind: "computer"; readonly setup: Setup; readonly youPlay: YouPlay }
   | { readonly kind: "home" }
-  | { readonly kind: "host"; readonly setup: Setup; readonly outcome: Outcome }
+  | {
+      readonly kind: "host";
+      readonly setup: Setup;
+      readonly youPlay: YouPlay;
+      readonly outcome: Outcome;
+    }
   | { readonly kind: "join"; readonly ticket: string; readonly outcome: Outcome }
   | { readonly kind: "answer"; readonly index: number };
 
@@ -236,6 +241,7 @@ const arbitraryStep: fc.Arbitrary<Step> = fc.oneof(
   fc.record({
     kind: fc.constant("host" as const),
     setup: arbitrarySize.map(setupOf),
+    youPlay: arbitraryYouPlay,
     outcome: arbitraryOutcome,
   }),
   fc.record({
@@ -329,7 +335,7 @@ describe("play", () => {
                 break;
               case "host":
                 net.control.upcoming = step.outcome;
-                void play.host(step.setup);
+                void play.host(step.setup, step.youPlay);
                 expect(play.mode.kind).toBe("opening");
                 expect(screenOf(play.mode)).toBe("start");
                 break;
@@ -388,9 +394,12 @@ describe("play", () => {
               expect(you).toBe(last.youPlay);
             }
           }
-          // One player per device: the host takes the first seat, and every other is open.
+          // One player per device: the host takes one seat, and every other is open.
           for (const lobby of net.lobbies) {
-            expect(lobby.seats).toEqual(hostChoices(lobby.setup.players));
+            expect(lobby.seats.filter((seat) => seat.kind === "here")).toHaveLength(1);
+            expect(lobby.seats.filter((seat) => seat.kind === "open")).toHaveLength(
+              lobby.setup.players - 1,
+            );
           }
         }),
       );
@@ -612,8 +621,45 @@ describe("play", () => {
     ]);
   });
 
-  it("opens a game with the host in the first seat and the others open", () => {
-    expect(hostChoices(3)).toEqual([{ kind: "here" }, { kind: "open" }, { kind: "open" }]);
+  it("opens a game with the host in the seat chosen and the others open", async () => {
+    expect(hostChoices(3, 0)).toEqual([{ kind: "here" }, { kind: "open" }, { kind: "open" }]);
+    expect(hostChoices(3, 1)).toEqual([{ kind: "open" }, { kind: "here" }, { kind: "open" }]);
+    expect(hostChoices(3, 2)).toEqual([{ kind: "open" }, { kind: "open" }, { kind: "here" }]);
+    await fc.assert(
+      fc.property(fc.integer({ min: 2, max: 6 }), fc.nat({ max: 5 }), (players, any) => {
+        const you = any % players;
+        const choices = hostChoices(players, you);
+        expect(choices).toHaveLength(players);
+        choices.forEach((choice, seat) => {
+          expect(choice.kind).toBe(seat === you ? "here" : "open");
+        });
+      }),
+    );
+  });
+
+  it("hosts in the seat chosen, and draws a random one for each hosted game from the source", async () => {
+    const net = controlledNetwork();
+    const { play } = playOver(net.network);
+    for (const you of youPlayChoices(SETUP.players).filter((choice) => choice !== "random")) {
+      const opening = play.host(SETUP, you);
+      net.answer(0);
+      await opening;
+      expect(net.lobbies.at(-1)?.seats).toEqual(hostChoices(SETUP.players, you));
+    }
+    // The source draws 1, 2, 3, ...: a hosted game draws one seat (no seed), modulo the players.
+    for (let game = 0; game < 6; game += 1) {
+      const opening = play.host(SETUP, "random");
+      net.answer(0);
+      await opening;
+      expect(net.lobbies.at(-1)?.seats).toEqual(
+        hostChoices(SETUP.players, (game + 1) % SETUP.players),
+      );
+    }
+    // A seat the game does not have is the first.
+    const opening = play.host(SETUP, 7);
+    net.answer(0);
+    await opening;
+    expect(net.lobbies.at(-1)?.seats).toEqual(hostChoices(SETUP.players, 0));
   });
 
   it("as a guest, starts the host's game from its first record, and leaves it for home", async () => {
@@ -640,7 +686,7 @@ describe("play", () => {
   it("as a host, starts a fresh game and gives the link to it", async () => {
     const net = controlledNetwork();
     const { play, restarts } = playOver(net.network);
-    const opening = play.host(SETUP);
+    const opening = play.host(SETUP, 0);
     net.answer(0);
     await opening;
     expect(play.mode).toMatchObject({ kind: "hosting", link: "https://example.org/#join=abc" });
@@ -652,7 +698,7 @@ describe("play", () => {
     const net = controlledNetwork();
     net.control.upcoming = "fault";
     const { play } = playOver(net.network);
-    const opening = play.host(SETUP);
+    const opening = play.host(SETUP, 0);
     net.answer(0);
     await opening;
     expect(play.mode).toEqual({
@@ -712,7 +758,7 @@ describe("play", () => {
                   break;
                 case "host":
                   net.control.upcoming = step.outcome;
-                  void play.host(step.setup);
+                  void play.host(step.setup, step.youPlay);
                   break;
                 case "join":
                   net.control.upcoming = step.outcome;
@@ -772,7 +818,7 @@ describe("play", () => {
       join: () => Promise.resolve({ kind: "failed", error: { kind: "badTicket" } }),
     };
     const { play } = playOver(network);
-    await play.host(SETUP);
+    await play.host(SETUP, 0);
     // An unhandled rejection would fail the test run.
     play.close();
     play.home();

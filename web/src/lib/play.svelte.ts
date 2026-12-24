@@ -129,10 +129,13 @@ export function screenOf(mode: Mode): Screen {
   }
 }
 
-/** The seats of a game opened online: one player per device, so the host's first, the rest open. */
-export function hostChoices(players: number): SeatChoice[] {
+/**
+ * The seats of a game opened online: one player per device, so the host's is `you` and the rest
+ * are open, for guests to take in the order they join.
+ */
+export function hostChoices(players: number, you: Player): SeatChoice[] {
   return Array.from({ length: players }, (_, player) => ({
-    kind: player === 0 ? "here" : "open",
+    kind: player === you ? "here" : "open",
   }));
 }
 
@@ -279,10 +282,14 @@ export function createPlay(options: PlayOptions) {
       restart(setup, []);
     },
 
-    /** Opens a game of `setup` for guests, with the first seat here and the others open. */
-    async host(setup: Setup): Promise<void> {
+    /**
+     * Opens a game of `setup` for guests, with the seat `youPlay` chooses here (a random one is
+     * drawn from `drawSeed`) and the others open.
+     */
+    async host(setup: Setup, youPlay: YouPlay): Promise<void> {
       const signal = attempt({ kind: "opening" });
-      const lobby = { setup, seats: hostChoices(setup.players) };
+      const you = seatOf(youPlay, setup.players, drawSeed);
+      const lobby = { setup, seats: hostChoices(setup.players, you) };
       const hosted = await network
         .host(lobby)
         .catch((error: unknown): Hosted => ({ kind: "failed", error: faultOf(error) }));

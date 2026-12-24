@@ -525,7 +525,7 @@ generated module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by
 | [main.ts](../web/src/main.ts)                                                       | bootstrap: load the engine with the kept setup, create the play and the match, mount `App`                       |
 | [engine.ts](../web/src/lib/engine.ts)                                               | `loadEngine` (whose game is a `GameHandle` with `preview`), `GameHandle` (the part of `Game` the match uses) and `ReactionHandle` (of `Reaction`), the engine's implementation of `BoardOracle`; `loadComputer`, for the worker |
 | [play.svelte.ts](../web/src/lib/play.svelte.ts)                                     | the modes of play and the switching between them; `screenOf`, `hostChoices`, `computerSeats`                     |
-| [you-play.ts](../web/src/lib/you-play.ts)                                           | the seat you take against the computer: `YouPlay`, `seatOf`, `offered`, `parseYouPlay`                           |
+| [you-play.ts](../web/src/lib/you-play.ts)                                           | the seat you take against the computer or when hosting: `YouPlay`, `seatOf`, `offered`, `parseYouPlay`                           |
 | [match.svelte.ts](../web/src/lib/match.svelte.ts)                                   | the match loop: ask the seat to move, play, animate, repeat; the reaction after an endless move                  |
 | [moves.svelte.ts](../web/src/lib/moves.svelte.ts)                                   | `MoveSource = (request, signal) => Promise<Vertex>`; `localSeat` (picks on the board)                            |
 | [preview.ts](../web/src/lib/preview.ts), [previewer.svelte.ts](../web/src/lib/previewer.svelte.ts) | the reaction preview: which picks are previewed and which move is made (`spreads`, `act`, pure), its keys (`previewKey`) and its cells' contents as announced (`spokenOf`); `createPreviewer`, which plays the preview's frames and skips them |
@@ -755,7 +755,7 @@ fresh key, so that each game has its own link; a guest keeps its tab's key in `s
 `opening`, `hosting { online, link }`, `joining { ticket }`, `guest { online, ticket }` or
 `failed { failure }`.
 `screenOf(mode)` shows the start screen for `start`, `opening` and a failed open, and the game
-screen for everything else, a failed join included. `hostChoices(players)` gives the lobby's seats.
+screen for everything else, a failed join included. `hostChoices(players, you)` gives the lobby's seats.
 
 - **Play here**: `hotSeat`, then `newGame(setup, [])`. The toolbar has a New game button, which
   restarts the same setup, in hot-seat play and against the computer. In the online modes the
@@ -775,8 +775,12 @@ screen for everything else, a failed join included. `hostChoices(players)` gives
   random); Home goes back to the
   start screen, and the game is abandoned when the next one starts. Either stops the computer
   (see [the life of a move](#the-life-of-a-move)). There is one strength.
-- **Host online**: `opening` while `NetHost.open` runs with a fresh `PeerKey`, with seat 0 `here` and
-  the others `open`; then `hosting` and `newGame(setup, [])`. The lobby panel (`Invite`) is shown
+- **Host online**: `play.host(setup, youPlay)` enters `opening` while `NetHost.open` runs with a
+  fresh `PeerKey`, with the seat `seatOf(youPlay, players, drawSeed)` `here` and the others `open`
+  (`hostChoices`); a random seat is drawn when the game is opened, from the same `drawSeed` (no
+  seed is drawn: online, the host's record fixes the game). `Host` seats a joining guest in the
+  lowest open seat, so with the host second the first guest moves first, and the online seat
+  source asks this device only on the seat the session reports `here`. Then `hosting` and `newGame(setup, [])`. The lobby panel (`Invite`) is shown
   until the game starts, when the focus moves to the board; from then on, the invitation stays
   available, as the toolbar's Invite button and popover, for as long as this device hosts.
 - **Join**: a link `#join=<ticket>` ([link.ts](../web/src/lib/link.ts)) calls `play.join` before the
@@ -794,8 +798,8 @@ The start screen ([Start.svelte](../web/src/lib/Start.svelte)) shows a preview o
 from the setup alone by `layout.ts cellsOf` and `outline`), the board kind (Classic, Random,
 Hexagon), steppers for players, rows and columns, the end rule and a *Preview reactions* checkbox
 under "Advanced", and the three
-ways to play, one per row: Play here, Against the computer (with a *You play* select beside it:
-one option per seat, then Random) and Host online. Every change
+ways to play, one per row: Play here, Against the computer and Host online, with one *You play* select
+above the two (one option per seat, then Random), which both use. Every change
 goes through `setup.ts choose`, which keeps the setup _offered_: its rule is available for its
 players, its board is accepted by the engine, and a fixed horizon is within the board's bounds. The
 seed of a random board is drawn in Start.svelte with `crypto.getRandomValues` (`drawSeed`); a "New
@@ -804,7 +808,7 @@ their size. A note says when a change of players made the end rule fall back. Pl
 focus by default, and Host online is `aria-disabled` rather than `disabled` while a game is being
 opened, so as not to drop the focus. The setup is kept in `localStorage` (`chain-reaction.setup`,
 by [kept-setup.ts](../web/src/lib/kept-setup.ts)), never in the URL; the only URL state is a
-guest's join fragment. The *You play* choice is kept beside it (`chain-reaction.you-play`,
+guest's join fragment. The *You play* choice (shared by both) is kept beside it (`chain-reaction.you-play`,
 `keepYouPlay` and `keptYouPlayText`, parsed by `parseYouPlay`; a missing or invalid value is the first
 seat). `App` holds the choice, and `offered` shows the first seat when the players are fewer than the
 seat kept (the kept value itself stays). The preview option is kept too (`chain-reaction.preview`,

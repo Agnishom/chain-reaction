@@ -60,7 +60,7 @@
    */
   let edited = $state.raw<Setup>();
   const chosen = $derived(edited ?? match.setup);
-  /** The seat the player takes against the computer, as last chosen. */
+  /** The seat the player takes against the computer and when hosting, as last chosen. */
   // svelte-ignore state_referenced_locally
   let youPlay = $state<YouPlay>(kept);
 
@@ -349,7 +349,7 @@
 
   /** Opens a game of the setup shown; once it is open, the focus moves to its invitation. */
   async function host(): Promise<void> {
-    await play.host(chosen);
+    await play.host(chosen, youPlay);
     if (play.mode.kind === "hosting") {
       await tick();
       invite?.focus();

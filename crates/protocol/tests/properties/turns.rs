@@ -13,7 +13,7 @@
 //!   disconnected. Once the game has started, every seat keeps its holder.
 
 use chain_reaction_protocol::grid::Vertex;
-use chain_reaction_protocol::host::{Effect, Host, HostSeat};
+use chain_reaction_protocol::host::{Effect, Host, HostSeat, SeatChoice};
 use chain_reaction_protocol::message::{Rejection, ToGuest, ToHost};
 use proptest::collection::vec;
 use proptest::prelude::*;
@@ -329,5 +329,32 @@ proptest! {
                 started_with = host.started().then(|| holders(&host));
             }
         }
+    }
+}
+
+proptest! {
+    /// A host that owns any one seat leaves the others open, and its guests fill them in the
+    /// order they join; the game starts once the last has joined.
+    #[test]
+    fn the_host_owns_any_one_seat_and_guests_fill_the_rest_in_order(
+        (rules, own) in rules().prop_flat_map(|rules| {
+            let players = rules.player_count();
+            (Just(rules), 0..players)
+        }),
+    ) {
+        let players = rules.player_count();
+        let seats: Vec<SeatChoice> = (0..players)
+            .map(|seat| if seat == own { SeatChoice::Here } else { SeatChoice::Open })
+            .collect();
+        let mut host: Host<usize> = Host::new(rules, &seats).unwrap();
+        prop_assert!(!host.started());
+        let others: Vec<usize> = (0..players).filter(|&seat| seat != own).collect();
+        for (guest, &seat) in others.iter().enumerate() {
+            prop_assert!(!host.started());
+            host = host.receive(&guest, ToHost::Join).0;
+            prop_assert_eq!(&host.seats()[seat], &HostSeat::Guest { peer: guest, connected: true });
+            prop_assert_eq!(&host.seats()[own], &HostSeat::Here);
+        }
+        prop_assert!(host.started());
     }
 }

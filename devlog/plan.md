@@ -8,9 +8,8 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 
 In the owner's order of priority, from `queue.toml`.
 
-1. [Choose your seat when hosting online](#host-seat-choice) (feature, open)
-2. [Analysis mode: play the computer with the game tree beside the board](#analysis-mode) (feature, open)
-3. [Which end rule is most natural?](#compare-end-rules) (question, open)
+1. [Analysis mode: play the computer with the game tree beside the board](#analysis-mode) (feature, open)
+2. [Which end rule is most natural?](#compare-end-rules) (question, open)
 
 ## Waiting for the owner
 
@@ -40,7 +39,7 @@ flowchart LR
   fires_at_most_n_minus_2["Does a finite stabilization of a move leave two vertices unfired?"]:::open
   firing_bound["How many firings before a stabilization ends?"]:::open
   firing_order["Does the order of firing matter?"]:::done
-  host_seat_choice["Choose your seat when hosting online"]:::open
+  host_seat_choice["Choose your seat when hosting online"]:::done
   hotseat_review["Does hot-seat play look and feel right?"]:::open
   iroh_relays["Which relays for iroh in the browser?"]:::done
   join_qr["A QR code for the join link"]:::done
@@ -140,7 +139,6 @@ None.
 - [Interactive pages explaining what we find](#explainers) (feature)
 - [Does a finite stabilization of a move leave two vertices unfired?](#fires-at-most-n-minus-2) (question)
 - [How many firings before a stabilization ends?](#firing-bound) (question)
-- [Choose your seat when hosting online](#host-seat-choice) (feature)
 - [Does hot-seat play look and feel right?](#hotseat-review) (question)
 - [The end rules in Lean](#lean-end-rules) (task)
 - [Resume a hosted game after a reload](#online-host-resume) (task)
@@ -314,7 +312,7 @@ None.
 
 **Choose your seat when hosting online**
 
-- feature · open · [note](items/host-seat-choice.md)
+- feature · done · [note](items/host-seat-choice.md)
 - Depends on: [Choose your seat against the computer](#seat-choice), [Preview a long reaction before making the move](#reaction-preview)
 - Log: [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md)
 
