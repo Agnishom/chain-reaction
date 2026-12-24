@@ -32,6 +32,7 @@
       case "start":
       case "hotSeat":
       case "computer":
+      case "review":
         return undefined;
       case "opening":
         return { icon: "online", text: "Opening the game…" };
@@ -64,6 +65,7 @@
       case "opening":
       case "joining":
       case "failed":
+      case "review":
         return [];
     }
   });

@@ -1,6 +1,6 @@
 <!--
   The result of a game that is over, and why it ended, beside the board, which stays fully
-  visible.
+  visible; a new game, the last move replayed, or the game analysed (its review).
 -->
 <script lang="ts">
   import type { End } from "./engine";
@@ -15,12 +15,15 @@
     moves,
     onnewgame,
     onreplay,
+    onanalyse,
   }: {
     end: End;
     /** The number of moves made. */
     moves: number;
     onnewgame: () => void;
     onreplay: () => void;
+    /** Opens the finished game in a review (docs/design/analysis-mode.md). */
+    onanalyse: () => void;
   } = $props();
 
   let newGame = $state<HTMLButtonElement>();
@@ -72,6 +75,15 @@
       onclick={onreplay}
     >
       <Icon name="replay" />
+    </button>
+    <button
+      type="button"
+      class="action"
+      title="Analyse the game"
+      aria-label="Analyse the game"
+      onclick={onanalyse}
+    >
+      <Icon name="analyse" />
     </button>
   </div>
 </div>

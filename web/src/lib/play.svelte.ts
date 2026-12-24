@@ -12,6 +12,7 @@ import type { LocalSeat, MoveSource } from "./moves.svelte";
 import type { JoinError, OpenError, QrMatrix, SeatChoice } from "./net";
 import type { Hosted, Joined, Network } from "./network";
 import { type Online, type Seat, createOnline, messageOf } from "./online.svelte";
+import type { Finished } from "./review";
 import { type YouPlay, seatOf } from "./you-play";
 
 /**
@@ -54,7 +55,19 @@ export type Mode =
   /** This device is a guest of the game of `ticket`. */
   | { readonly kind: "guest"; readonly online: Online; readonly ticket: string }
   /** A game could not be opened or joined. */
-  | { readonly kind: "failed"; readonly failure: Failure };
+  | { readonly kind: "failed"; readonly failure: Failure }
+  /**
+   * A finished game, reviewed at this device (docs/design/analysis-mode.md, "Analysing a finished
+   * game"): `you`, the player here if one seat was this device's, takes the chart's side; `back`
+   * is the mode the review was opened from, to go back to, in hot-seat play and against the
+   * computer (an online game was left when its review opened).
+   */
+  | {
+      readonly kind: "review";
+      readonly game: Finished;
+      readonly you: Player | undefined;
+      readonly back: Extract<Mode, { kind: "hotSeat" | "computer" }> | undefined;
+    };
 
 /** A failure of the bindings themselves, with their message. */
 export interface Fault {
@@ -136,6 +149,7 @@ function ticketOf(mode: Mode): string | undefined {
     case "computer":
     case "opening":
     case "hosting":
+    case "review":
       return undefined;
   }
 }
@@ -160,6 +174,7 @@ export function screenOf(mode: Mode): Screen {
     case "hosting":
     case "joining":
     case "guest":
+    case "review":
       return "game";
   }
 }
@@ -203,6 +218,7 @@ export function createPlay(options: PlayOptions) {
       case "opening":
       case "joining":
       case "failed":
+      case "review":
         return undefined;
     }
   }
@@ -278,6 +294,7 @@ export function createPlay(options: PlayOptions) {
         case "opening":
         case "joining":
         case "failed":
+        case "review":
           return undefined;
       }
     },
@@ -295,6 +312,7 @@ export function createPlay(options: PlayOptions) {
         case "opening":
         case "joining":
         case "failed":
+        case "review":
           return local.source;
       }
     },
@@ -366,6 +384,29 @@ export function createPlay(options: PlayOptions) {
     },
 
     /**
+     * Opens the review of `finished`, the game just over (docs/design/analysis-mode.md,
+     * "Analysing a finished game"), with `you` the player here, if one seat was this device's.
+     * The game in progress is left as any change of mode leaves it: an online session is closed,
+     * so that nothing more is sent, and the computer stops. From hot-seat play or a game against
+     * the computer, the review can go back to the game (`leaveReview`); the match keeps it.
+     */
+    review(finished: Finished, you: Player | undefined): void {
+      const left = mode;
+      const back = left.kind === "hotSeat" || left.kind === "computer" ? left : undefined;
+      attempt({ kind: "review", game: finished, you, back });
+    },
+
+    /**
+     * Leaves the review: back to the game it was opened from, over as it was, in hot-seat play
+     * and against the computer; to the start screen otherwise.
+     */
+    leaveReview(): void {
+      if (mode.kind === "review") {
+        mode = mode.back ?? { kind: "start" };
+      }
+    },
+
+    /**
      * Goes back to the start screen, leaving the online game, the computer's (whose worker
      * stops) or the attempt to reach one, if any. The game in progress is abandoned when the next
      * one starts.
@@ -398,6 +439,7 @@ export function createPlay(options: PlayOptions) {
         case "hotSeat":
         case "computer":
         case "failed":
+        case "review":
           break;
         case "opening":
         case "hosting":

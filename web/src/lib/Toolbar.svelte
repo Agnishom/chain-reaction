@@ -2,7 +2,8 @@
   The match's controls: back to the start screen (leaving an online game), a new game of the same
   setup (hot-seat and against the computer), the invitation to a game hosted here, taking your
   last move back (the analysis mode only), replaying the last move, skipping an animation (or
-  stopping the reaction of a move that never ends), and the game's end rule, to look up.
+  stopping the reaction of a move that never ends), and the game's end rule, to look up. The
+  review of a finished game has no replay or skip, and goes back to the game instead.
 -->
 <script lang="ts">
   import { tick } from "svelte";
@@ -25,6 +26,7 @@
     onundo,
     onreplay,
     onskip,
+    onback,
   }: {
     /** Whether going home leaves an online game, or the attempt to join one. */
     leaves: boolean;
@@ -49,8 +51,12 @@
     onnewgame: (() => void) | undefined;
     /** Takes your last move back, and the replies after it, where that is offered (analysis). */
     onundo: (() => void) | undefined;
-    onreplay: () => void;
-    onskip: () => void;
+    /** Replays the last move, where that is offered (not in a review). */
+    onreplay: (() => void) | undefined;
+    /** Skips the animation, where that is offered (not in a review). */
+    onskip: (() => void) | undefined;
+    /** Leaves the review for the game it was opened from, where that is offered. */
+    onback?: (() => void) | undefined;
   } = $props();
 
   /** Whether the invitation's popover is open; its content is made afresh at each opening. */
@@ -111,27 +117,48 @@
       <Icon name="undo" />
     </button>
   {/if}
-  <button
-    type="button"
-    class="tool"
-    title="Replay last move"
-    aria-label="Replay last move"
-    disabled={!canReplay}
-    onclick={onreplay}
-  >
-    <Icon name="replay" />
-  </button>
-  <button
-    type="button"
-    class="tool"
-    title="Skip animation"
-    aria-label="Skip animation"
-    aria-keyshortcuts="Escape"
-    disabled={!stoppable}
-    onclick={onskip}
-  >
-    <Icon name="skip" />
-  </button>
+  {#if onback !== undefined}
+    <button
+      type="button"
+      class="tool"
+      title="Back to the game"
+      aria-label="Back to the game"
+      onclick={() => {
+        onback();
+      }}
+    >
+      <Icon name="dismiss" />
+    </button>
+  {/if}
+  {#if onreplay !== undefined}
+    <button
+      type="button"
+      class="tool"
+      title="Replay last move"
+      aria-label="Replay last move"
+      disabled={!canReplay}
+      onclick={() => {
+        onreplay();
+      }}
+    >
+      <Icon name="replay" />
+    </button>
+  {/if}
+  {#if onskip !== undefined}
+    <button
+      type="button"
+      class="tool"
+      title="Skip animation"
+      aria-label="Skip animation"
+      aria-keyshortcuts="Escape"
+      disabled={!stoppable}
+      onclick={() => {
+        onskip();
+      }}
+    >
+      <Icon name="skip" />
+    </button>
+  {/if}
   <button
     type="button"
     class="tool"

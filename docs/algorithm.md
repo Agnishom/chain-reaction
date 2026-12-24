@@ -308,6 +308,20 @@ own instance of the WebAssembly module, so that the search never blocks the page
   of each ranking, and the first move of each of its first 5 runs, get their spread (`SPREADS`). Each answer names the positions it mentions with
   their boards, what follows them and what their last move did (explosions, chips captured,
   endless), only those not reported before in the same study.
+- **The review of a finished game:** each move is rated by a study of the position before it, for
+  the player who made it, in a worker of the review's own (the rater, in
+  [rater.svelte.ts](../web/src/lib/rater.svelte.ts)), one position after another in the background,
+  each for `RATING_MS` = `ANALYSIS_MS`, the same second as the analysis, so that the rating and the
+  study the panel shows for the same position usually reach the same steps, where the fixed seed
+  makes their scores agree. The move played is compared with the best of the same ranking (the
+  first run), so both are valued by one search at one depth, from the mover's point of view
+  ([review.ts](../web/src/lib/review.ts)): best when its score equals the best's; otherwise the
+  chips given away, a win missed, a slower win, a loss walked into or a sooner loss. The best
+  score of each position, the position's value for its mover, is the chart of the advantage. Under
+  the paranoid reduction a position's value for its mover is not exactly the opposite of its value
+  for the other of two players (the evaluation scores each side's critical vertices), so the
+  chart, which turns each value to one player's side, reads each position as its mover's study
+  saw it.
 
 ## The arena
 

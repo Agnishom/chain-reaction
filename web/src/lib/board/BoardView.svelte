@@ -18,7 +18,9 @@
   moves, as ghost chips with a rank badge, which never take a click from the cell; light the cells
   pointed at from outside it (a card of the analysis panel), in the colour of the player whose
   move it is; and report the cell pointed at on it (`onpoint`), hovered or focused: the gaps
-  between cells keep the last one, and only leaving the board points at none.
+  between cells keep the last one, and only leaving the board points at none. For the review of a
+  finished game it marks the move played from the position shown (`played`): a dashed ring in its
+  mover's colour, with the mover's ghost chip, and its cell's name says so.
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";
@@ -51,6 +53,7 @@
     coordinates = false,
     suggestions = [],
     onpoint,
+    played,
   }: {
     rows: number;
     cols: number;
@@ -94,6 +97,8 @@
     suggestions?: readonly { readonly vertex: Vertex; readonly rank: number | undefined }[];
     /** Called with the cell pointed at (hovered or focused), or with none when it is left. */
     onpoint?: ((vertex: Vertex | undefined) => void) | undefined;
+    /** The move played from the position shown, in a review: its cell and who made it. */
+    played?: { readonly vertex: Vertex; readonly mover: Player } | undefined;
   } = $props();
 
   /** The rank of each suggested vertex. */
@@ -152,7 +157,7 @@
       content,
       playable: playable.has(place.vertex),
       area: gridArea(place, tiling.kind),
-      label: cellLabel(place, said, faded),
+      label: `${cellLabel(place, said, faded)}${played?.vertex === place.vertex ? ", the move played" : ""}`,
     };
     switch (content.kind) {
       case "empty":
@@ -255,6 +260,7 @@
   class="holder"
   style:--accent={current === undefined ? undefined : playerColour(current)}
   style:--hint={hinted === undefined ? undefined : playerColour(hinted.mover)}
+  style:--played={played === undefined ? undefined : playerColour(played.mover)}
 >
   <div
     bind:this={grid}
@@ -333,6 +339,7 @@
                   full: cell.full,
                   suggested: ranks.get(cell.place.vertex) !== undefined,
                   hinted: ownHint && hints.has(cell.place.vertex),
+                  played: played?.vertex === cell.place.vertex,
                 },
               ]}
               style:--owner={cell.owner === undefined ? undefined : playerColour(cell.owner)}
@@ -355,6 +362,9 @@
                   {#if frame.placed === cell.place.vertex}
                     <path class="placed" d={HEXAGON_PLACED} />
                   {/if}
+                  {#if played?.vertex === cell.place.vertex}
+                    <path class="played" d={HEXAGON} />
+                  {/if}
                   {#if hints.has(cell.place.vertex)}
                     <path class="hint" d={HEXAGON} />
                   {:else if ranks.get(cell.place.vertex) !== undefined}
@@ -373,7 +383,11 @@
               <CellFace
                 threshold={cell.place.threshold}
                 content={cell.content}
-                ghost={cell.playable ? current : undefined}
+                ghost={cell.playable
+                  ? current
+                  : played?.vertex === cell.place.vertex
+                    ? played.mover
+                    : undefined}
               />
               {#if ranks.get(cell.place.vertex) !== undefined}
                 <span class="badge">{ranks.get(cell.place.vertex)}</span>
@@ -383,6 +397,9 @@
               {#if !hex}
                 {#if frame.placed === cell.place.vertex}
                   <span class="mark placed"></span>
+                {/if}
+                {#if played?.vertex === cell.place.vertex}
+                  <span class="mark played"></span>
                 {/if}
                 {#if hints.has(cell.place.vertex)}
                   <span class="mark hint"></span>
@@ -655,6 +672,13 @@
     stroke-dasharray: 2 3;
   }
 
+  .tile .played {
+    fill: none;
+    stroke: var(--played);
+    stroke-width: 3px;
+    stroke-dasharray: 5 3;
+  }
+
   .tile .hint {
     fill: color-mix(in srgb, var(--hint, var(--fg)) 16%, transparent);
     stroke: var(--hint, var(--fg));
@@ -697,6 +721,17 @@
     border-radius: 5px;
     box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
     background: color-mix(in srgb, var(--accent) 7%, transparent);
+  }
+
+  /* The move played from the position shown, in a review: a dashed ring in its mover's colour. */
+  .mark.played {
+    inset: 1px;
+    border: 3px dashed var(--played);
+    border-radius: 6px;
+  }
+
+  .cell.played :global(.ghost) {
+    opacity: 0.75;
   }
 
   /* A cell pointed at from the analysis panel: lit in the mover's colour. */

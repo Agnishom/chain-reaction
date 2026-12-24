@@ -84,6 +84,7 @@
     now,
     lit,
     canPlay,
+    offersPlay = true,
     motion,
     onact,
     onhint,
@@ -114,6 +115,11 @@
     lit: Vertex | undefined;
     /** Whether you can make a move from here: it is your turn, and nothing is being played. */
     canPlay: boolean;
+    /**
+     * Whether the cards offer Play buttons at all: not in the review of a finished game, where
+     * nothing is played.
+     */
+    offersPlay?: boolean;
     /** How to animate: with reduced motion, the view jumps and reactions are not played. */
     motion: Motion;
     /** Does a command to the tree. */
@@ -909,7 +915,7 @@
                 {placeOf}
                 tabbable={card.placed !== undefined && card.placed.item.id === cursor}
                 lit={card.placed !== undefined && card.placed.item.id === litId}
-                playable={card.placed !== undefined && candidate(card.placed.item)}
+                playable={offersPlay && card.placed !== undefined && candidate(card.placed.item)}
                 reacting={card.placed !== undefined && reacting?.id === card.placed.item.id
                   ? reacting.geometry
                   : undefined}

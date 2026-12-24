@@ -436,8 +436,10 @@ for the host, which works because their Cargo.toml ([wasm](../crates/wasm/Cargo.
 [wasm-net](../crates/wasm-net/Cargo.toml)) declare `crate-type = ["cdylib", "rlib"]`. This is why
 the plain twins exist: the wrappers cannot be called natively. Nothing runs the WebAssembly build
 under a Rust test harness; the only tests of the real modules are
-[layout.test.ts](../web/src/lib/layout.test.ts) and
-[previewer.test.ts](../web/src/lib/previewer.test.ts) (the engine's) and
+[layout.test.ts](../web/src/lib/layout.test.ts),
+[previewer.test.ts](../web/src/lib/previewer.test.ts),
+[undo.test.ts](../web/src/lib/undo.test.ts) and
+[replay.test.ts](../web/src/lib/replay.test.ts) (the engine's) and
 [qr.test.ts](../web/src/lib/qr.test.ts) (the network's), under Vitest.
 
 - [wasm-interface](../crates/wasm-interface/src/lib.rs) defines the data types the two modules
@@ -566,7 +568,9 @@ game only through the engine's public interface, and reads every end from `End::
 measured strength. The app uses `Search`, under a time budget, through the binding
 `computerMove` (see [WebAssembly bindings](#webassembly-bindings)), in a Web Worker (see
 [Against the computer](#modes-and-the-start-screen)), and, in the analysis mode, the study of a position
-(`search::study`), under a time budget, through the binding `Study`, in a second worker.
+(`search::study`), under a time budget, through the binding `Study`, in a second worker; the
+review of a finished game uses the same study in two workers of its own, one for its panel and one
+that rates every move.
 
 ## Web UI
 
@@ -585,14 +589,14 @@ the engine's, when the page opens on a join link. Every other import of net.ts i
 which leaves no import in the built code, so Vite emits net.ts, its bindings and the network's
 `.wasm` as a chunk of their own: a page that never plays online fetches `index.html`, the page's
 script and stylesheet and the engine's `.wasm` (and a worker's script for a game against the
-computer or the analysis), never the network's. While the module loads, the page is in the
+computer, the analysis or a review), never the network's. While the module loads, the page is in the
 `opening` or `joining` mode, and shows "Opening the game…" or "Joining…" (a guest's "Connecting to
 the host…" comes after, once `NetGuest.join` has resolved). A module that could not be loaded is the
 failure `notLoaded` of the open or the join, which asks the player to check the connection or
 reload the page: the chunk's files are named by their hash, so a page loaded before the site was
 deployed again cannot fetch them once they changed, and trying again helps only when the page was
 offline. The
-exceptions are the tests: `layout.test.ts`, `previewer.test.ts` and `undo.test.ts` import the engine's generated
+exceptions are the tests: `layout.test.ts`, `previewer.test.ts`, `undo.test.ts` and `replay.test.ts` import the engine's generated
 module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsInclude` in
 [vite.config.ts](../web/vite.config.ts)) and pass it to `loadEngine` as a `data:` URL, and
 `qr.test.ts` passes the network's (`chain_reaction_wasm_net_bg.wasm?inline`) to `loadNet`.
@@ -600,8 +604,8 @@ module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsIn
 | Module                                                                              | Responsibility                                                                                                   |
 | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | [main.ts](../web/src/main.ts)                                                       | bootstrap: load the engine with the kept setup (and on a join link, the network's module alongside), create the play and the match, mount `App` |
-| [engine.ts](../web/src/lib/engine.ts)                                               | `loadEngine` (whose game is a `GameHandle` with `preview`), `GameHandle` (the part of `Game` the match uses) and `ReactionHandle` (of `Reaction`), the engine's implementation of `BoardOracle`; `loadComputer` and `loadAnalysis`, for the workers |
-| [play.svelte.ts](../web/src/lib/play.svelte.ts)                                     | the modes of play and the switching between them; `screenOf`, `hostChoices`, `computerSeats`                     |
+| [engine.ts](../web/src/lib/engine.ts)                                               | `loadEngine` (whose game is a `GameHandle` with `preview`), `GameHandle` (the part of `Game` the match uses) and `ReactionHandle` (of `Reaction`), the engine's implementation of `BoardOracle`; `rehearse` and `replay` (the views after each prefix of a game's moves, for the review), each on a game of its own; `loadComputer` and `loadAnalysis`, for the workers |
+| [play.svelte.ts](../web/src/lib/play.svelte.ts)                                     | the modes of play and the switching between them, the review of a finished game included (`review`, `leaveReview`); `screenOf`, `hostChoices`, `computerSeats`                     |
 | [you-play.ts](../web/src/lib/you-play.ts)                                           | the seat you take against the computer or when hosting: `YouPlay`, `seatOf`, `offered`, `parseYouPlay`                           |
 | [match.svelte.ts](../web/src/lib/match.svelte.ts)                                   | the match loop: ask the seat to move, play, animate, repeat; the reaction after an endless move                  |
 | [moves.svelte.ts](../web/src/lib/moves.svelte.ts)                                   | `MoveSource = (request, signal) => Promise<Vertex>`; `localSeat` (picks on the board)                            |
@@ -610,10 +614,12 @@ module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsIn
 | [computer.worker.ts](../web/src/lib/computer.worker.ts), [computer-protocol.ts](../web/src/lib/computer-protocol.ts) | the Web Worker that runs `computerMove`; the messages between it and the page   |
 | [analysis-tree.ts](../web/src/lib/analysis-tree.ts) | the analysis panel's game tree, pure: what is known and opened, the study's rankings and lines merged in with structural sharing (`fromRanking`, `answered`, `lined`), what to ask next (`wanted`), the commands (`apply`), re-rooting after a move on the board (`reroot`), the tree of an earlier position shown again after an undo (`revisit`), what a node shows (`shown`), the moves suggested on the board (`suggested`) and the cells a card points at (`Hint`) |
 | [analyst.svelte.ts](../web/src/lib/analyst.svelte.ts) | `createAnalyst` (`tree`, `progress`, `failure`, `history`, `show`, `played`, `act`, `freeze`, `stop`): starts the study of the position you are to move in, merges each step and expansion into the tree, asks for the nodes expanded, one at a time, and re-roots the tree after each move on the board, keeping the trees of the positions left for an undo; `ANALYSIS_MS` |
+| [review.ts](../web/src/lib/review.ts) | the review of a finished game, pure: a move played rated against the best of a ranking of its position (`judged`, `compared`, `preference`, `isBest`), which position is rated next (`nextToRate`), stepping and its keys (`stepped`, `reviewKey`), the chart of the advantage (`chartOf`, `columnAt`), and the summary at the end (`summaryOf`, `severity`) |
+| [rater.svelte.ts](../web/src/lib/rater.svelte.ts) | `createRater` (`marks`, `done`, `failure`, `start`, `select`, `stop`): rates every move of a finished game in the background, one study per position for its mover, in a worker of its own; `RATING_MS` |
 | [undo.ts](../web/src/lib/undo.ts) | the analysis mode's undo, pure: how many moves are left when your last move and the replies after it are taken back (`undoneLength`), and the keys that ask for it (`isUndoKey`) |
 | [analysis.worker.ts](../web/src/lib/analysis.worker.ts), [analysis-protocol.ts](../web/src/lib/analysis-protocol.ts) | the Web Worker that holds a `Study`; the messages between it and the page |
 | [analysis-server.ts](../web/src/lib/analysis-server.ts) | what the analysis worker does, apart from the worker: `createAnalysisServer` (one study at a time, expansions first, then one step per task until its time is spent); `EXPAND_MS` |
-| [analysis-text.ts](../web/src/lib/analysis-text.ts) | the words of the analysis: a score, in chips ahead or behind (`scoreText`, `scoreWords`), a move next to the best (`relativeText`, `chipsText`), what a move does (`effectText`), a run of equal moves (`tieText`), a cell's name and the board's coordinates (`cellName`, `columnName`, `rowName`), an error, a refusal, the study's progress (`progressText`) |
+| [analysis-text.ts](../web/src/lib/analysis-text.ts) | the words of the analysis: a score, in chips ahead or behind (`scoreText`, `scoreWords`), a move next to the best (`relativeText`, `chipsText`), what a move does (`effectText`), a run of equal moves (`tieText`), a cell's name and the board's coordinates (`cellName`, `columnName`, `rowName`), an error, a refusal, the study's progress (`progressText`); in a review, a move's rating (`ratingText`, `ratingWords`) and where the review stands (`reviewStepText`) |
 | [tree-outline.ts](../web/src/lib/tree-outline.ts) | the tree's items in order, as a WAI-ARIA tree (`outline`: moves, runs of equal moves, "show all"), the trail back to now (`trail`), the keys (`keyAction`) and where the keyboard focus goes when the items change (`refocus`) |
 | [tree-layout.ts](../web/src/lib/tree-layout.ts) | where the drawn tree goes, left to right (`layout`, `cardsFor`), its branches (`curve`, `branchWidth`) and the view: panning and zooming (`zoomed`, `kept`, `revealing`, `centredOn`) and which cards are near it (`inView`) |
 | [mini-board.ts](../web/src/lib/mini-board.ts), [chips.ts](../web/src/lib/chips.ts) | a board in miniature as a few SVG paths (`miniBoard`, remembered per board by `rememberedBoard`); where a cell's chips sit (`slotsOf`, `chipRadius`), shared with `CellFace` |
@@ -630,8 +636,9 @@ module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsIn
 | [cell-label.ts](../web/src/lib/cell-label.ts)                                       | a cell's accessible name (`cellLabel`): where it is, what it holds, and whether in a preview                    |
 | [players.ts](../web/src/lib/players.ts)                                             | player identities: a colour and a glyph each [`player-identity` tag](../web/src/lib/players.ts)                  |
 | [App.svelte](../web/src/App.svelte)                                                 | the page: start screen or game screen                                                                            |
-| [board/BoardView.svelte](../web/src/lib/board/BoardView.svelte) | the board, agnostic of engine and turns, a frame faded or not, controls floating over it; for the analysis mode its coordinates (`coordinates`), moves suggested as ghost chips with rank badges (`suggestions`), the cells lit from the panel in their mover's colour (`hinted`) and the cell pointed at reported (`onpoint`); [CellFace](../web/src/lib/board/CellFace.svelte) draws one cell |
-| [AnalysisPanel.svelte](../web/src/lib/AnalysisPanel.svelte) | the analysis panel: the tree drawn left to right on a canvas that pans and zooms, as a WAI-ARIA tree, the trail, the end rule and the study's progress; [TreeCard.svelte](../web/src/lib/TreeCard.svelte) draws a node, [board/MiniBoard.svelte](../web/src/lib/board/MiniBoard.svelte) its mini board |
+| [board/BoardView.svelte](../web/src/lib/board/BoardView.svelte) | the board, agnostic of engine and turns, a frame faded or not, controls floating over it; for the analysis mode its coordinates (`coordinates`), moves suggested as ghost chips with rank badges (`suggestions`), the cells lit from the panel in their mover's colour (`hinted`) and the cell pointed at reported (`onpoint`); for a review the move played from the position marked (`played`); [CellFace](../web/src/lib/board/CellFace.svelte) draws one cell |
+| [Review.svelte](../web/src/lib/Review.svelte), [AdvantageChart.svelte](../web/src/lib/AdvantageChart.svelte) | the review of a finished game: the board, the scrubber with the move played and its rating, the chart of the advantage (a WAI-ARIA slider), the panel, and the summary at the end |
+| [AnalysisPanel.svelte](../web/src/lib/AnalysisPanel.svelte) | the analysis panel: the tree drawn left to right on a canvas that pans and zooms, as a WAI-ARIA tree, the trail, the end rule and the study's progress; Play buttons on your moves unless `offersPlay` is false (a review); [TreeCard.svelte](../web/src/lib/TreeCard.svelte) draws a node, [board/MiniBoard.svelte](../web/src/lib/board/MiniBoard.svelte) its mini board |
 
 The other components are [Start](../web/src/lib/Start.svelte), [Toolbar](../web/src/lib/Toolbar.svelte),
 [Scoreboard](../web/src/lib/Scoreboard.svelte), [GameOver](../web/src/lib/GameOver.svelte),
@@ -654,7 +661,8 @@ seat against the computer, and `local.source` otherwise. That is how a mode pick
 the match loop is the same for every mode. main.ts also creates the computer (`createComputer`)
 and passes it to `play`, with `drawGameSeed`, the previewer (`createPreviewer`), with
 `game.preview`, `local.pick` and `local.request`, and the analyst (`createAnalyst`, with its own
-worker's `workerConnect`), which it passes to `App`. Each game against the
+worker's `workerConnect`), which it passes to `App`, with the review's `reviewer` (an analyst and a
+rater, `createRater`, each with a worker of its own, also analysis.worker.ts) and `replay`. Each game against the
 computer has its own worker, started at the computer's first move; `play` stops it
 (`computer.stop()`) whenever it leaves a game for another mode, a new game or the start screen.
 
@@ -909,6 +917,75 @@ mid-range phone), a click on a cell hovered for a moment took 14–33 ms (median
 panel followed the pointer in the click's task, and takes 15–18 ms (median 16 ms, 6 clicks) since
 it follows it a frame late; an update then takes about 10 ms (median) to 20 ms.
 
+**The review of a finished game** ([design](design/analysis-mode.md), *Analysing a finished
+game*). The game-over banner has an *Analyse* button ("Analyse the game", the `analyse` icon) in
+every mode. App.svelte's `analyse` cancels a preview, stops the reaction behind the banner and
+calls `play.review(finished, you)` with the `Finished` game of [review.ts](../web/src/lib/review.ts)
+(the match's setup, `history`, `movers` and the end) and the player here: yours against the
+computer, the seat the session reports `here` online, none in hot-seat play. The mode becomes
+`review { game, you, back }` through `attempt`, as any change of mode does: an online session is
+closed, so that nothing more is sent (in headless Chrome the relay's socket closed within 100 ms,
+and nothing was sent while reviewing), and the computer stops. `back` keeps a hot-seat or computer
+mode, which the toolbar's *Back to the game* (`play.leaveReview`, the `dismiss` icon) restores: the
+match, untouched, still holds the finished game, and its banner shows again. App.svelte shows
+[Review.svelte](../web/src/lib/Review.svelte) instead of the game screen, keyed by the mode so that
+each review starts afresh. Its toolbar is the Toolbar without Replay and Skip: Home, *New game*
+(the same setup in the same mode and display; none in an online review) and the end rule.
+
+Review.svelte replays the game once through the engine (`replay` in engine.ts, on a game of its
+own) for the board before each move and at the end: n moves give n + 1 positions, the last the
+end. `selected` is the position shown, the first at the start; the step buttons (first, previous,
+next, the end), ←, →, Home and End (`reviewKey`, heard on the window, but not while a popover is
+open, nor for a key already taken (`defaultPrevented`), nor for one whose target is in a field, the
+board (`[role=grid]`), the tree (`[role=tree]`) or anywhere in the analysis panel (`.analysis`),
+whose buttons and tree have keys of their own) and a click on the chart (`columnAt`) change it,
+within the game (`stepped`).
+The board shows the position (`restingFrame`, the move before it marked as usual) with its
+coordinates, framed in the mover's colour, the move played from it marked (`played`: a dashed ring
+in its mover's colour with the mover's ghost chip, and its cell's name ends in ", the move
+played"), and takes no picks. The panel is AnalysisPanel with `offersPlay` false (no Play buttons)
+and `live`, driven by an analyst of the review's own, which `show`s each position selected with
+its mover as the viewer, so that its outcomes are that player's; the hints on the board and the
+link between board and panel work as in the analysis mode. At the end the panel gives way to a
+summary (`summaryOf`): each player's moves rated and best, and their 3 worst (by `severity`, a
+decided outcome thrown away above any chips), each a button that goes to it.
+
+The rater ([rater.svelte.ts](../web/src/lib/rater.svelte.ts)) rates every move, in its own worker:
+one study per position, for its mover, of `RATING_MS` = `ANALYSIS_MS` (so that a rating and the
+panel's study of the same position usually reach the same depth, where their scores agree), one
+position at a time, the one selected first if it is not yet rated, then the first not rated
+(`nextToRate`). Each step judges the move played (`judged`): the run of the ranking it is in,
+against the first run, so the move and the best are valued by the same search at the same depth
+(`compared`: the only move, best, chips given away, a win missed, a slower win, a loss walked into,
+a sooner loss). A rating shows at the first step and settles when the study stops (out of time,
+finished, or an exact step); a study that stops with no step, or is rejected, leaves its move
+unrated with the reason. A failure of the worker is shown, and nothing more is rated until the next
+review. Where a move's rating stands (`standingOf`, from its mark and the worker's failure) is
+rated, pending (a spinner, "rating…"; "not yet rated" in words), or unrated (a warning and the
+reason; "not rated" in words): a move the worker failed before reaching is unrated ("It was not
+rated."), not pending, since nothing more will rate it. The chart ([AdvantageChart.svelte](../web/src/lib/AdvantageChart.svelte), `chartOf`) has a
+column per position, the position's value (the best score for its mover) through `lean` and
+`scaleFor` of outcome-bar.ts: with two players a tug of war, up for the chart's player (you, or the
+first player in hot-seat play) and down for the other, a value turned to the chart player's side
+(sign changed, wins and losses swapped) when the other was to move; with more, each column is the
+advantage of the player to move, up or down, in its colour. The last column is the result, and a
+position not yet rated is a faint tick. The chart is the review's WAI-ARIA slider: its value is the
+position, and its value text (`reviewStepText`: "Move 5 of 23: Vermilion circle played c3, gave
+away 2 chips; best was b1.") is also the review's live region. Above the chart, the move played,
+its rating (`ratingText`: "best" with a check mark on the mover's colour, "−5 chips", "missed a win
+in 3") and the best move's cell; below it, "Rating the moves: 7 of 23" until every move is rated.
+The focus goes to the chart when the review opens, and when what held it goes (`keepFocus`): a
+step button that its step disables, at either end of the game, or a summary entry, gone with the
+summary once its move is selected. On a narrow screen (under 48rem) the review stacks the bar, the
+moves' card (compact there: the chart 40 px high, not 52), the board and the panel or summary; the
+board's stage keeps at least 30% of the height (`min-height: 30dvh`, and `.play` keeps its content's
+height), the panel (`flex-basis: 45dvh`) gives way down to that, and the summary takes what it
+needs up to 45dvh and scrolls. At 360 × 740 a 6 × 6 board is 222 px high, at the first move and at
+the end, with the panel 272 px while the moves are rated and 292 px after (room for its tree's 12rem
+either way); without the stage's share it was
+117 px, and 69 px at the end. Nothing in the review changes the game record; its analyst and rater
+stop, with their workers, when it is left.
+
 **The page.** App.svelte derives what it shows from `match.phase`. The board takes picks
 (`playable`, through the previewer) only while the phase is `awaiting` and the local seat has a
 request; so not while the
@@ -919,14 +996,17 @@ as current is the one to move, or the mover while animating. A visually hidden l
 announces moves, skips, outs, whose turn it is ("Blue (the computer) is thinking." while the
 computer thinks), that a move is previewed ("Preview of row 1, column 1."; nothing about its
 captures), how many players are still awaited, the end (`endAnnouncement`), and, in the analysis
-mode, how many moves an undo took back (`undoneAnnouncement`).
+mode, how many moves an undo took back (`undoneAnnouncement`). The review has a live region of its
+own (see *The review of a finished game*).
 The focus is moved explicitly: to the board after Hot-seat, Against the computer and Analyse
 against the computer, after the
 game-over banner and when the lobby goes; to Explode when a preview starts, and back to the board
 when it ends, if nothing else took it, and back to Explode after the toolbar's Skip skips a preview
 (the button, disabled, drops it); to the board after an undo that disables the Undo button, if
-the focus was on it (or on nothing); to the invitation once hosting opens; to Against the computer
-on the start screen. An
+the focus was on it (or on nothing); to the invitation once hosting opens; to the review's chart
+when a review opens, and when a step button or a summary entry that held the focus goes (disabled,
+or unmounted), and to the banner's New game when it goes back to the game; to Against the
+computer on the start screen. An
 `$effect` keeps the URL: `history.replaceState` with the pathname alone on the start screen, and
 pathname plus `play.fragment` (a guest's `#join=<ticket>`) on the game screen. Another keeps the
 start screen's setup (`keep`) while it is shown.
@@ -1010,10 +1090,11 @@ fresh key, so that each game has its own link; a guest keeps its tab's key in `s
 ## Modes and the start screen
 
 `Mode` ([play.svelte.ts](../web/src/lib/play.svelte.ts)) is `start`, `hotSeat`, `computer { seed, you, display }`,
-`opening`, `hosting { online, link, qr }`, `joining { ticket }`, `guest { online, ticket }` or
-`failed { failure }`.
+`opening`, `hosting { online, link, qr }`, `joining { ticket }`, `guest { online, ticket }`,
+`failed { failure }` or `review { game, you, back }`.
 `screenOf(mode)` shows the start screen for `start`, `opening` and a failed open, and the game
-screen for everything else, a failed join included. `hostChoices(players, you)` gives the lobby's seats.
+screen for everything else, a failed join and a review included (App.svelte shows a review with
+Review.svelte). `hostChoices(players, you)` gives the lobby's seats.
 
 - **Hot-seat**: `hotSeat`, then `newGame(setup, [])`. The toolbar has a New game button, which
   restarts the same setup, in hot-seat play and against the computer. In the online modes the
@@ -1045,6 +1126,10 @@ screen for everything else, a failed join included. `hostChoices(players, you)` 
   source asks this device only on the seat the session reports `here`. Then `hosting` and `newGame(setup, [])`. The lobby panel (`Invite`) is shown
   until the game starts, when the focus moves to the board; from then on, the invitation stays
   available, as the toolbar's Invite button and popover, for as long as this device hosts.
+- **Review**: *Analyse* on the game-over banner, in any of the modes above, calls `play.review`,
+  which leaves the game as any change of mode does (an online session is closed); `leaveReview`
+  goes back to a hot-seat or computer game, over as it was, or else to the start screen (see
+  [the review of a finished game](#web-ui)).
 - **Join**: a link `#join=<ticket>` ([link.ts](../web/src/lib/link.ts)) calls `play.join` before the
   page mounts: `joining` (the network's module, fetched from the start of the page, still loading,
   or its endpoint binding), then `guest` once `NetGuest.join` resolves, and the match starts from the
@@ -1134,7 +1219,7 @@ The web UI's scripts ([web/package.json](../web/package.json)), run from `web/`:
 (`eslint --max-warnings 0`), `format` and `format:check` (Prettier), and `test` (`vitest run`).
 `npm run build`, `npm run check` and `npm test` do not build the engine. They use whatever is in
 `web/src/lib/wasm`, and `check` and `test` fail outright on a fresh checkout (layout.test.ts,
-previewer.test.ts, undo.test.ts and qr.test.ts import the modules) until `npm run wasm` or `npm run dev` has run.
+previewer.test.ts, undo.test.ts, replay.test.ts and qr.test.ts import the modules) until `npm run wasm` or `npm run dev` has run.
 
 **The flake.** [flake.nix](../flake.nix) is defined for `aarch64-darwin` and `x86_64-linux`.
 
@@ -1260,8 +1345,9 @@ Each layer is tested through its public interface, with property tests first.
 - **Web** (Vitest and fast-check). [play.test.ts](../web/src/lib/play.test.ts) tests the modes
   against a `controlledNetwork` whose answers arrive in an order fast-check generates, and the seats
   and seeds of games against the computer, that leaving such a game stops the computer, that a
-  new game starts without the last one's fault, and that `rewind` cancels the computer's move and
-  rebuilds the game in the same mode, only against the computer;
+  new game starts without the last one's fault, that `rewind` cancels the computer's move and
+  rebuilds the game in the same mode, only against the computer, and that a review leaves an
+  online game (its session closed), stops the computer and goes back to a local game as it was;
   [match.test.ts](../web/src/lib/match.test.ts) tests the match against a scripted fake game,
 including the setup and history each request carries, and the reaction of an endless move against
 a fake cursor on Vitest's fake timers (its pace, skip, replay with a fresh cursor, a new game,
@@ -1321,6 +1407,23 @@ each argument;
   the same moves again give the same game, through the engine and through the match rebuilt with
   `newGame`; repeated, it stops at each of your turns back to your first, and no further; and
   Ctrl+Z or Cmd+Z, without Shift or Alt, asks for it;
+  [review.test.ts](../web/src/lib/review.test.ts) checks the review's pure part over made-up
+  scores and rankings: the preference of scores is a total order (a loss, estimates, a win; a
+  later loss and a sooner win better); a move is rated best exactly when it scores as well as the
+  best, and otherwise says what it gave away, consistently with both scores; a move is judged by
+  its run against the first run, a move not ranked not at all; the position selected is rated
+  first if it is not yet, and every position is rated once whatever is selected meanwhile;
+  stepping stays within the game, next and previous undo each other, and the keys step only
+  without a modifier; a click lands on the column under it; the chart has a column per position
+  and one for the end, leaning towards the player it is drawn in, mirrored when drawn for the
+  other of two players; the summary counts each player's moves and lists their worst, worst
+  first; and the words of the ratings. [rater.test.ts](../web/src/lib/rater.test.ts) drives the
+  rater against fake workers (a study per position for its mover, a rating at each step settled
+  when the study stops, the position selected next, stale answers ignored, every move rated once
+  whatever is selected, a failure shown until the next review, `stop`).
+  [replay.test.ts](../web/src/lib/replay.test.ts) plays random games on the real engine: `replay`
+  gives the board before each move and at the end, and refuses a move not allowed; and a real study
+  of every position, for its mover, ranks the move played, its best move rated best.
   [analysis-server.test.ts](../web/src/lib/analysis-server.test.ts) drives the worker's logic
   against a fake engine, clock and scheduler (steps with the time left until it is spent, an exact
   step ending the study, an expansion answered between two steps, a new study or a stop ending
@@ -1350,8 +1453,9 @@ each argument;
   [setup.test-support.ts](../web/src/lib/setup.test-support.ts). `.svelte.ts` modules (runes,
   `$state.raw`) are tested directly, with the Svelte plugin. Only
   [layout.test.ts](../web/src/lib/layout.test.ts) (which also checks `floatOver`: inside the board's
-  edges, and off the cell whenever there is room around it, beside it too) and previewer.test.ts
-  load the real WebAssembly module, so they need the output of `npm run wasm`. Components have no
+  edges, and off the cell whenever there is room around it, beside it too), previewer.test.ts,
+  undo.test.ts and replay.test.ts load the real WebAssembly module (and qr.test.ts the network's),
+  so they need the output of `npm run wasm`. Components have no
   tests and are checked in the browser. The worker modules are not run by any test: only through
   the browser.
 

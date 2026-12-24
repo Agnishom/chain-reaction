@@ -3,8 +3,9 @@ import App from "./App.svelte";
 import "./app.css";
 import type { FromAnalyst, ToAnalyst } from "./lib/analysis-protocol";
 import { createAnalyst } from "./lib/analyst.svelte";
+import { createRater } from "./lib/rater.svelte";
 import { createComputer, drawGameSeed, workerConnect } from "./lib/computer.svelte";
-import { type Setup, loadEngine, rehearse } from "./lib/engine";
+import { type Setup, loadEngine, rehearse, replay } from "./lib/engine";
 import {
   keepPreview,
   keepSetup,
@@ -51,11 +52,18 @@ const computer = createComputer({
 // The analysis mode ranks positions in a Web Worker of its own, beside the computer's, so that
 // an analysis never delays the computer's move; started at the first position analysed, and
 // stopped when the mode is left.
+const analysisWorker = (): Worker =>
+  new Worker(new URL("./lib/analysis.worker.ts", import.meta.url), { type: "module" });
 const analyst = createAnalyst({
-  connect: workerConnect<ToAnalyst, FromAnalyst>(
-    () => new Worker(new URL("./lib/analysis.worker.ts", import.meta.url), { type: "module" }),
-  ),
+  connect: workerConnect<ToAnalyst, FromAnalyst>(analysisWorker),
 });
+// The review of a finished game has an analyst of its own, for its panel, and a rater, which
+// rates every move in the background; each in its own worker, started when the review opens and
+// stopped when it is left (docs/design/analysis-mode.md).
+const reviewer = {
+  analyst: createAnalyst({ connect: workerConnect<ToAnalyst, FromAnalyst>(analysisWorker) }),
+  rater: createRater({ connect: workerConnect<ToAnalyst, FromAnalyst>(analysisWorker) }),
+};
 const play = createPlay({
   local,
   network: browserNetwork,
@@ -102,6 +110,7 @@ mount(App, {
     play,
     computer,
     analyst,
+    reviewer,
     previewer,
     youPlay: parseYouPlay(keptYouPlayText(storage)),
     keep: (setup: Setup, youPlay: YouPlay, previews: boolean) => {
@@ -110,6 +119,7 @@ mount(App, {
       keepPreview(storage, previews);
     },
     rehearse,
+    replay,
     motion,
   },
 });

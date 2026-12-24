@@ -157,3 +157,39 @@ A way to play against the computer while studying the game tree. The game stays 
   - Exploring in the review never changes the record. Online, the review is local: the session
     has ended or is left, and nothing is sent.
   - It reuses the analysis mode's search, worker and panel, so it comes after them.
+  - *As built* ([entry](../../devlog/entries/2026-12-24-game-review-built.md)), with these calls
+    of the lead:
+    - **Leaving and coming back.** Opening the review is a change of mode, so an online session is
+      left then (that is how "nothing is sent" holds), and the computer stops. From hot-seat play
+      or a game against the computer, a *Back to the game* button returns to the finished game and
+      its banner; the review's *New game* starts the same setup in the same mode (and display). An
+      online review has neither: Home only.
+    - **Positions.** A game of n moves has n + 1 positions: the board before each move, and the
+      end. The review opens on the first move. At the end, the panel gives way to a summary: each
+      player's moves rated and best, and their three worst moves, each a button that goes to it.
+    - **Ratings.** One study per position, for its mover, of the analysis's own second, in a worker
+      of its own beside the panel's (so the panel is never delayed), the position selected first
+      if it is not yet rated, then the rest in order. A rating shows from the study's first step
+      and firms up as it deepens. "The same depth" was read as the same ranking: the move played
+      and the best are valued by one search. The words: "best" (or "only move"), "−5 chips",
+      "missed a win in 3", "slower win: in 5, not 3", "walked into a loss in 4", "lost sooner: in
+      2, not 6"; the best move's cell beside them. A best move has a check mark, not a crown, since
+      the panel's crowns mean a win.
+    - **The chart.** One column per position, the end included, from the middle. With two players
+      it is a tug of war, up for you (the first player in hot-seat play), down for the other, each
+      position's value turned to your side; with more players each column is the advantage of the
+      player to move, in its colour, since a value is for one player against the rest. A position
+      not yet rated is a faint tick. The chart is the review's slider for the keyboard and screen
+      readers, its value text the move and its rating in words, which a live region also says.
+    - **The board** marks the move played with a dashed ring in its mover's colour and the mover's
+      ghost chip; the panel's cards have no Play button.
+    - **On a phone** the review has the moves' card (the step buttons, the move and its rating,
+      the chart) above the board as well as the panel below it, so the analysis mode's split
+      (the panel up to 45% of the height, the board the rest) left a 6 × 6 board 117 px high at
+      360 × 740. The board comes first in a review: it keeps at least 30% of the height, the card
+      is compact, and the panel gives way down to that, keeping room for its tree (or is
+      collapsed, for a larger board); the summary at the end takes what it needs and scrolls.
+      The phone layouts proper wait for [phone-layouts](../../devlog/items/phone-layouts.md).
+    - **The focus** stays in the review when what held it goes (a step button disabled at either
+      end of the game, a summary entry gone with the summary): the chart takes it, since the
+      arrows step on there and its value says where the review stands.

@@ -32,7 +32,13 @@ export type IconName =
   | "explode"
   | "tree"
   | "zoom"
-  | "chevron";
+  | "chevron"
+  | "analyse"
+  | "best"
+  | "first"
+  | "previous"
+  | "next"
+  | "last";
 
 /** The outline of an icon, as an SVG path in a 24 × 24 box. */
 export function iconPath(name: IconName): string {
@@ -95,6 +101,18 @@ export function iconPath(name: IconName): string {
       return "M12 2l1.9 5.4 5.2-2.5-2.5 5.2L22 12l-5.4 1.9 2.5 5.2-5.2-2.5L12 22l-1.9-5.4-5.2 2.5 2.5-5.2L2 12l5.4-1.9-2.5-5.2 5.2 2.5z";
     case "tree":
       return "M9.5 3h5v4h-5zM12 7v4M5.5 11h13M5.5 11v3M18.5 11v3M3 14h5v4H3zM16 14h5v4h-5zM12 11v6M10 17h4v4h-4z";
+    case "analyse":
+      return "M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 1 0 0-15M16 16l5 5M6.5 12.5l2.5-3 2 2 3-4";
+    case "best":
+      return "M5 12.5l4.5 4.5L19 7.5";
+    case "first":
+      return "M6 5v14M18 5l-8 7 8 7";
+    case "previous":
+      return "M15 5l-7 7 7 7";
+    case "next":
+      return "M9 5l7 7-7 7";
+    case "last":
+      return "M18 5v14M6 5l8 7-8 7";
     case "zoom":
       return "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13M15.5 15.5L20 20M10.5 8v5M8 10.5h5";
     case "chevron":

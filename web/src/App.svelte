@@ -1,7 +1,8 @@
 <!--
   The page: the start screen, where the mode is chosen, or a match at this device: hot-seat, with
   every player here, against the computer (with the analysis panel beside the board, or not), or
-  online, as the host or a guest of a game (see `play`).
+  online, as the host or a guest of a game (see `play`); or the review of a finished game
+  (Review.svelte).
 -->
 <script lang="ts">
   import AnalysisPanel from "./lib/AnalysisPanel.svelte";
@@ -10,7 +11,15 @@
   import BoardView from "./lib/board/BoardView.svelte";
   import { tick, untrack } from "svelte";
   import { type Computer, faultText } from "./lib/computer.svelte";
-  import type { Content, MoveReport, Player, Setup, SetupLimits, Vertex } from "./lib/engine";
+  import type {
+    Content,
+    GameView,
+    MoveReport,
+    Player,
+    Setup,
+    SetupLimits,
+    Vertex,
+  } from "./lib/engine";
   import { NO_VERTICES } from "./lib/frame";
   import GameOver from "./lib/GameOver.svelte";
   import Icon from "./lib/Icon.svelte";
@@ -22,6 +31,8 @@
   import { playerTitle } from "./lib/players";
   import { previewKey, spokenOf } from "./lib/preview";
   import type { Previewer } from "./lib/previewer.svelte";
+  import type { Rater } from "./lib/rater.svelte";
+  import Review from "./lib/Review.svelte";
   import { endAnnouncement } from "./lib/rules-text";
   import type { BoardOracle } from "./lib/setup";
   import Scoreboard from "./lib/Scoreboard.svelte";
@@ -39,10 +50,12 @@
     play,
     computer,
     analyst,
+    reviewer,
     previewer,
     youPlay: kept,
     keep,
     rehearse,
+    replay,
     motion,
   }: {
     match: Match;
@@ -50,6 +63,8 @@
     computer: Computer;
     /** The analysis mode's analyst, which keeps the tree its panel shows. */
     analyst: Analyst;
+    /** The review's analyst, for its panel, and its rater, which rates every move. */
+    reviewer: { readonly analyst: Analyst; readonly rater: Rater };
     limits: SetupLimits;
     boards: BoardOracle;
     play: Play;
@@ -61,6 +76,8 @@
     keep: (setup: Setup, youPlay: YouPlay, previews: boolean) => void;
     /** What the last of `moves` does in the game of `setup` after the others, if they are legal. */
     rehearse: (setup: Setup, moves: readonly Vertex[]) => MoveReport | undefined;
+    /** The views of the game of `setup` after each prefix of `moves`, if they are accepted. */
+    replay: (setup: Setup, moves: readonly Vertex[]) => readonly GameView[] | undefined;
     /** Whether to animate with reduced motion, asked when it matters. */
     motion: () => Motion;
   } = $props();
@@ -110,6 +127,7 @@
       case "joining":
       case "guest":
       case "failed":
+      case "review":
         return undefined;
     }
   });
@@ -565,6 +583,50 @@
     });
   }
 
+  /**
+   * Opens the finished game in a review (docs/design/analysis-mode.md, "Analysing a finished
+   * game"): a preview is cancelled and the reaction behind the banner stopped, then the mode
+   * becomes the review, which leaves an online game (nothing more is sent). The player here, if
+   * one seat was this device's, takes the chart's side.
+   */
+  function analyse(): void {
+    if (phase.kind !== "over") {
+      return;
+    }
+    previewer.act({ kind: "cancel" });
+    match.skip();
+    const here =
+      mode.kind === "computer"
+        ? mode.you
+        : (play.online?.seats.findIndex((seat) => seat.kind === "here") ?? -1);
+    play.review(
+      { setup: match.setup, moves: match.history, movers: match.movers, end: phase.end },
+      here >= 0 ? here : undefined,
+    );
+  }
+
+  /**
+   * A new game from a review: of the same setup and mode, in hot-seat play and against the
+   * computer (with a fresh seed); none for an online game, which goes home instead.
+   */
+  const reviewAgain = $derived.by((): (() => void) | undefined => {
+    if (mode.kind !== "review" || mode.back === undefined) {
+      return undefined;
+    }
+    const { game, back } = mode;
+    return () => {
+      switch (back.kind) {
+        case "hotSeat":
+          play.playHere(game.setup);
+          break;
+        case "computer":
+          play.againstComputer(game.setup, youPlay, back.display);
+          break;
+      }
+      void focusBoard();
+    };
+  });
+
   /** Whether a key pressed on `target` is for a text field, which has its own undo. */
   function editing(target: EventTarget | null): boolean {
     return (
@@ -671,6 +733,24 @@
       void host();
     }}
   />
+{:else if mode.kind === "review"}
+  {#key mode}
+    <Review
+      review={mode}
+      analyst={reviewer.analyst}
+      rater={reviewer.rater}
+      {replay}
+      {rehearse}
+      {motion}
+      onhome={home}
+      onnewgame={reviewAgain}
+      onback={mode.back === undefined
+        ? undefined
+        : () => {
+            play.leaveReview();
+          }}
+    />
+  {/key}
 {:else}
   <main class={{ analysing: analysis !== undefined }}>
     <h1 class="visually-hidden">Chain Reaction</h1>
@@ -726,6 +806,7 @@
             match.replay();
             void focusBoard();
           }}
+          onanalyse={analyse}
         />
       {/if}
       <div class="stage">

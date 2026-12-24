@@ -3,6 +3,7 @@
 // case, so that a new kind of score or error in the interface is a compile error here.
 
 import type { AnalysisError, Effect, Refusal, Score } from "./engine";
+import { type Rating, isBest } from "./review";
 
 /** The minus sign, which reads better beside a number than a hyphen. */
 const MINUS = "\u2212";
@@ -153,4 +154,96 @@ export function rowName(row: number): string {
  */
 export function cellName({ row, col }: { readonly row: number; readonly col: number }): string {
   return `${columnName(col)}${rowName(row)}`;
+}
+
+/** `count` plies, in words: "1 move", "3 moves" (every player's moves count). */
+function plies(count: number): string {
+  return counted(count, "move");
+}
+
+/**
+ * How a move played in a finished game compares with the best there, as the review shows it
+ * beside the move: "best", "only move", or what it gave away ("−5 chips", "missed a win in 3").
+ */
+export function ratingText(rating: Rating): string {
+  switch (rating.kind) {
+    case "only":
+      return "only move";
+    case "best":
+      return "best";
+    case "chips":
+      return `${MINUS}${chipsText(rating.given)}`;
+    case "missedWin":
+      return `missed a win in ${String(rating.moves)}`;
+    case "slowerWin":
+      return `slower win: in ${String(rating.moves)}, not ${String(rating.fastest)}`;
+    case "intoLoss":
+      return `walked into a loss in ${String(rating.moves)}`;
+    case "quickerLoss":
+      return `lost sooner: in ${String(rating.moves)}, not ${String(rating.longest)}`;
+  }
+}
+
+/** The same in words, for a screen reader: no signs. */
+export function ratingWords(rating: Rating): string {
+  switch (rating.kind) {
+    case "only":
+      return "the only move";
+    case "best":
+      return "the best move";
+    case "chips":
+      return `gave away ${chipsText(rating.given)}`;
+    case "missedWin":
+      return `missed a win within ${plies(rating.moves)}`;
+    case "slowerWin":
+      return `wins within ${plies(rating.moves)}, where ${plies(rating.fastest)} ${rating.fastest === 1 ? "was" : "were"} enough`;
+    case "intoLoss":
+      return `walked into a loss within ${plies(rating.moves)}`;
+    case "quickerLoss":
+      return `loses within ${plies(rating.moves)}, where it could have lasted ${plies(rating.longest)}`;
+  }
+}
+
+/** A move played in a finished game, as the review says it. */
+export interface MoveSaid {
+  /** Who made it, at the start of a sentence ("Vermilion circle"). */
+  readonly mover: string;
+  /** Its cell's name. */
+  readonly cell: string;
+  /**
+   * How it compares with the best there, with the best move's cell, once rated; or that it is not
+   * rated yet, or will not be (its rating failed, or the rater's worker did).
+   */
+  readonly rated:
+    | { readonly kind: "rated"; readonly rating: Rating; readonly best: string }
+    | { readonly kind: "pending" }
+    | { readonly kind: "unrated" };
+}
+
+/**
+ * Where the review stands, for a screen reader: the position selected, `index` of a game of
+ * `count` moves, with the move played from it, or the end, which `result` says ("Draw.").
+ */
+export function reviewStepText(
+  index: number,
+  count: number,
+  move: MoveSaid | undefined,
+  result: string,
+): string {
+  if (move === undefined || index >= count) {
+    return `The end, after ${plies(count)}: ${result}`;
+  }
+  const head = `Move ${String(index + 1)} of ${String(count)}: ${move.mover} played ${move.cell}`;
+  switch (move.rated.kind) {
+    case "pending":
+      return `${head}, not yet rated.`;
+    case "unrated":
+      return `${head}, not rated.`;
+    case "rated":
+      break;
+  }
+  const { rating, best } = move.rated;
+  return isBest(rating)
+    ? `${head}, ${ratingWords(rating)}.`
+    : `${head}, ${ratingWords(rating)}; best was ${best}.`;
 }

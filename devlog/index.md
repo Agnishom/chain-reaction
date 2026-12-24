@@ -16,6 +16,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-24 [A QR code for the join link: decision](entries/2026-12-24-join-qr.md) · [decision](#decision) [network](#network) [web](#web)
 - 2026-12-24 [Start screen and invitation touch-ups: Hot-seat last, QR by default, a You mark](entries/2026-12-24-hot-seat-last.md) · [web](#web) [decision](#decision)
 - 2026-12-24 [GitHub Pages, and the remote's older history in old/](entries/2026-12-24-github-pages.md) · [decision](#decision) [web](#web) [build](#build)
+- 2026-12-24 [Analysing a finished game: the review](entries/2026-12-24-game-review-built.md) · [web](#web) [analysis](#analysis)
 - 2026-12-24 [An endless reaction keeps going on screen](entries/2026-12-24-endless-animation.md) · [web](#web) [engine](#engine)
 - 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md) · [algorithm](#algorithm) [web](#web)
 - 2026-12-24 [CI with Nix, deployed to GitHub Pages](entries/2026-12-24-ci.md) · [build](#build) [ci](#ci) [decision](#decision)
@@ -52,6 +53,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### analysis
 
+- 2026-12-24 [Analysing a finished game: the review](entries/2026-12-24-game-review-built.md)
 - 2026-12-24 [Undo in analysis mode](entries/2026-12-24-analysis-undo-built.md)
 - 2026-12-24 [Analysis mode: one consistent study, drawn as a tree](entries/2026-12-24-analysis-mode-built.md)
 
@@ -184,6 +186,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-24 [A QR code for the join link: decision](entries/2026-12-24-join-qr.md)
 - 2026-12-24 [Start screen and invitation touch-ups: Hot-seat last, QR by default, a You mark](entries/2026-12-24-hot-seat-last.md)
 - 2026-12-24 [GitHub Pages, and the remote's older history in old/](entries/2026-12-24-github-pages.md)
+- 2026-12-24 [Analysing a finished game: the review](entries/2026-12-24-game-review-built.md)
 - 2026-12-24 [An endless reaction keeps going on screen](entries/2026-12-24-endless-animation.md)
 - 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md)
 - 2026-12-24 [Undo in analysis mode](entries/2026-12-24-analysis-undo-built.md)

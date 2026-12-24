@@ -20,6 +20,7 @@ import {
   hostChoices,
   screenOf,
 } from "./play.svelte";
+import type { Finished } from "./review";
 
 const SETUP: Setup = setupOf({ rows: 4, cols: 5, players: 3 });
 /** The game that the host of every joined game reports. */
@@ -659,6 +660,61 @@ describe("play", () => {
     },
   );
 
+  it(
+    "opens the review of a finished game: leaves an online game (closed, nothing more to send), " +
+      "stops the computer, and goes back to a local game as it was",
+    async () => {
+      const net = controlledNetwork();
+      const played = playOver(net.network);
+      const { play, restarts } = played;
+      const finished: Finished = {
+        setup: SETUP,
+        moves: [4, 0],
+        movers: [0, 1],
+        end: { kind: "oneOwner", winner: 0 },
+      };
+
+      // From a game against the computer: the computer stops, and going back restores the mode.
+      play.againstComputer(SETUP, 1, "analysis");
+      const game = play.mode;
+      const stops = played.stops;
+      play.review(finished, 1);
+      expect(play.mode).toEqual({ kind: "review", game: finished, you: 1, back: game });
+      expect(screenOf(play.mode)).toBe("game");
+      expect(play.fragment).toBe("");
+      expect(play.seats(2)).toBeUndefined();
+      expect(played.stops).toBe(stops + 1);
+      play.leaveReview();
+      expect(play.mode).toBe(game);
+
+      // From hot-seat play: the same, and no game is started by either.
+      play.playHere(SETUP);
+      const hotSeat = play.mode;
+      const games = restarts.length;
+      play.review(finished, undefined);
+      play.leaveReview();
+      expect(play.mode).toBe(hotSeat);
+      expect(restarts.length).toBe(games);
+
+      // From an online game: its session is closed, and leaving the review goes home.
+      const opening = play.host(SETUP, 0);
+      net.answer(0);
+      await opening;
+      expect(play.mode.kind).toBe("hosting");
+      play.review(finished, 0);
+      expect(net.sessions.every((session) => session.closed)).toBe(true);
+      expect(play.online).toBeUndefined();
+      expect(play.mode).toMatchObject({ kind: "review", back: undefined });
+      play.resume();
+      expect(play.mode.kind).toBe("review");
+      play.leaveReview();
+      expect(play.mode.kind).toBe("start");
+      // Outside a review, leaving one does nothing.
+      play.leaveReview();
+      expect(play.mode.kind).toBe("start");
+    },
+  );
+
   it("seats you in the seat chosen against the computer, which plays every other seat", () => {
     expect(computerSeats(3, 0)).toEqual([
       { kind: "here" },
@@ -846,6 +902,7 @@ describe("play", () => {
               case "hotSeat":
               case "computer":
               case "failed":
+              case "review":
                 expect(play.mode).toBe(left);
                 break;
               case "opening":

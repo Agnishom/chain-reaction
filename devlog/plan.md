@@ -8,13 +8,12 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 
 In the owner's order of priority, from `queue.toml`.
 
-1. [Analyse a finished game](#game-review) (feature, active)
-2. [A progress bar while the network's module downloads](#net-load-progress) (feature, open)
-3. [Installable and offline: manifest, icons, service worker](#pwa-shell) (feature, open)
-4. [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
-5. [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature, waiting for [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials))
-6. [Online play on phones: surviving the background](#online-mobile) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
-7. [Which end rule is most natural?](#compare-end-rules) (question, open)
+1. [A progress bar while the network's module downloads](#net-load-progress) (feature, open)
+2. [Installable and offline: manifest, icons, service worker](#pwa-shell) (feature, open)
+3. [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
+4. [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature, waiting for [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials))
+5. [Online play on phones: surviving the background](#online-mobile) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
+6. [Which end rule is most natural?](#compare-end-rules) (question, open)
 
 ## Waiting for the owner
 
@@ -45,7 +44,7 @@ flowchart LR
   fires_at_most_n_minus_2["Does a finite stabilization of a move leave two vertices unfired?"]:::open
   firing_bound["How many firings before a stabilization ends?"]:::open
   firing_order["Does the order of firing matter?"]:::done
-  game_review["Analyse a finished game"]:::active
+  game_review["Analyse a finished game"]:::done
   host_seat_choice["Choose your seat when hosting online"]:::done
   hotseat_review["Does hot-seat play look and feel right?"]:::open
   iroh_relays["Which relays for iroh in the browser?"]:::done
@@ -148,7 +147,6 @@ flowchart LR
 ## Active
 
 - [Continuous integration](#ci) (task)
-- [Analyse a finished game](#game-review) (feature)
 
 ## Ready to start
 
@@ -348,9 +346,9 @@ flowchart LR
 
 **Analyse a finished game**
 
-- feature · active · [note](items/game-review.md)
+- feature · done · [note](items/game-review.md)
 - Depends on: [Analysis mode: play the computer with the game tree beside the board](#analysis-mode)
-- Log: [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
+- Log: [Analysing a finished game: the review](entries/2026-12-24-game-review-built.md), [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
 
 ### host-seat-choice
 

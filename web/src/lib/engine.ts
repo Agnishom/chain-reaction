@@ -15,6 +15,7 @@ import initWasm, {
 import type {
   ComputerRequest,
   ComputerResult,
+  GameView,
   MoveReport,
   Reaction,
   Setup,
@@ -157,6 +158,32 @@ export function rehearse(setup: Setup, moves: readonly Vertex[]): MoveReport | u
     const legal = moves.slice(0, -1).every((vertex) => game.play(vertex).kind === "played");
     const result = legal ? game.preview(last) : undefined;
     return result?.kind === "played" ? result.report : undefined;
+  } finally {
+    game.free();
+  }
+}
+
+/**
+ * The views of the game of `setup` after each prefix of `moves`, from none to all (one more than
+ * the moves), if the setup and the moves are accepted: the review of a finished game shows the
+ * board before each move. Replayed on a game of its own, freed after; for a loaded engine.
+ */
+export function replay(setup: Setup, moves: readonly Vertex[]): readonly GameView[] | undefined {
+  const game = new Game();
+  try {
+    const started = game.restart(setup);
+    if (started.kind !== "started") {
+      return undefined;
+    }
+    const views: GameView[] = [started.view];
+    for (const vertex of moves) {
+      const played = game.play(vertex);
+      if (played.kind !== "played") {
+        return undefined;
+      }
+      views.push(played.report.view);
+    }
+    return views;
   } finally {
     game.free();
   }
