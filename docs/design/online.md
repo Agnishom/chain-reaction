@@ -227,3 +227,17 @@ owner (`online-seat-control`).
   ends are each reached (the host leaves, the guest leaves while reconnecting or in the lobby,
   an unexplained version mismatch, an endpoint that does not serve the game, a closed endpoint).
 - Browser: two tabs against the public relays, checked by hand.
+
+## QR code for the join link (2026-12-24)
+
+- **The owner:** a QR code of the join link, beside the copy button, so a guest in the same room
+  can join without typing. (Shortening the link itself was considered and set aside for now.)
+- **The lead's calls:**
+  - A QR button (icon, with a tooltip) next to the copy button in the invitation; it shows the
+    code of the exact link the copy button copies, and hides it again.
+  - The code is computed in Rust with the `qrcode` crate (pure Rust, pinned in `Cargo.lock`) and
+    returned to the page as a module matrix through the bindings; the page draws it as an SVG, so
+    no new npm dependency. Error correction level M.
+  - The code is always dark modules on a light background with its quiet zone, in both themes,
+    since inverted codes scan badly on many phones. It has an accessible name ("QR code of the
+    join link"); the link itself stays the text alternative.

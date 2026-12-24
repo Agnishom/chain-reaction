@@ -8,6 +8,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 - 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md) · [decision](#decision) [web](#web)
 - 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md) · [decision](#decision) [web](#web)
+- 2026-12-24 [A QR code for the join link: decision](entries/2026-12-24-join-qr.md) · [decision](#decision) [network](#network) [web](#web)
 - 2026-12-24 [An endless reaction keeps going on screen](entries/2026-12-24-endless-animation.md) · [web](#web) [engine](#engine)
 - 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md) · [algorithm](#algorithm) [web](#web)
 - 2026-12-24 [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md) · [decision](#decision) [web](#web) [algorithm](#algorithm)
@@ -42,6 +43,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 - 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md)
 - 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md)
+- 2026-12-24 [A QR code for the join link: decision](entries/2026-12-24-join-qr.md)
 - 2026-12-24 [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)
 
 ### decisions
@@ -80,6 +82,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### network
 
+- 2026-12-24 [A QR code for the join link: decision](entries/2026-12-24-join-qr.md)
 - 2026-12-23 [A start screen decides the mode](entries/2026-12-23-start-screen.md)
 - 2026-12-23 [Online play works in the browser](entries/2026-12-23-online-slice.md)
 - 2026-12-23 [Online play: review findings fixed](entries/2026-12-23-online-review.md)
@@ -133,6 +136,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 - 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md)
 - 2026-12-24 [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md)
+- 2026-12-24 [A QR code for the join link: decision](entries/2026-12-24-join-qr.md)
 - 2026-12-24 [An endless reaction keeps going on screen](entries/2026-12-24-endless-animation.md)
 - 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md)
 - 2026-12-24 [Analysis mode: decisions](entries/2026-12-24-analysis-mode.md)

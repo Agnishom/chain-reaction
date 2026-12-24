@@ -35,3 +35,11 @@ algorithm working end to end now, and tune it later.
     game's seed. Every other seat is the computer.
   - The scoreboard already marks which seat is yours ("at this device") and which are the
     computer's; nothing else changes. The analysis mode will reuse the choice.
+- **Hosted games too (owner, 2026-12-24):** the same choice applies when hosting online. The
+  lead's calls: there is one *You play* choice on the start screen, shared by *Against the
+  computer* and *Host online*, so it sits where it visibly applies to both. The host takes the
+  chosen seat and every other seat is open; guests take the open seats in the order they join, so
+  with the host second the first guest moves first. *Random* is drawn when the game is opened
+  (online, *New game* goes back to the start screen, so each hosted game draws afresh). The
+  protocol already lets the host mark any seat as its own (`SeatChoice`), so it does not change;
+  only `hostChoices` takes the seat.

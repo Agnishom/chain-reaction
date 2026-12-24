@@ -8,9 +8,11 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 
 In the owner's order of priority, from `queue.toml`.
 
-1. [Preview a long reaction before making the move](#reaction-preview) (feature, open)
-2. [Analysis mode: play the computer with the game tree beside the board](#analysis-mode) (feature, open)
-3. [Which end rule is most natural?](#compare-end-rules) (question, open)
+1. [Preview a long reaction before making the move](#reaction-preview) (feature, active)
+2. [A QR code for the join link](#join-qr) (feature, active)
+3. [Choose your seat when hosting online](#host-seat-choice) (feature, waiting for [Preview a long reaction before making the move](#reaction-preview))
+4. [Analysis mode: play the computer with the game tree beside the board](#analysis-mode) (feature, open)
+5. [Which end rule is most natural?](#compare-end-rules) (question, open)
 
 ## Waiting for the owner
 
@@ -40,8 +42,10 @@ flowchart LR
   fires_at_most_n_minus_2["Does a finite stabilization of a move leave two vertices unfired?"]:::open
   firing_bound["How many firings before a stabilization ends?"]:::open
   firing_order["Does the order of firing matter?"]:::done
+  host_seat_choice["Choose your seat when hosting online"]:::open
   hotseat_review["Does hot-seat play look and feel right?"]:::open
   iroh_relays["Which relays for iroh in the browser?"]:::done
+  join_qr["A QR code for the join link"]:::active
   lean_end_rules["The end rules in Lean"]:::open
   lean_graphs["Base the theory's graphs on Mathlib"]:::done
   lean_rules["Define the rules in Lean"]:::done
@@ -55,7 +59,7 @@ flowchart LR
   play_online["Play with others over the network"]:::done
   play_vs_algorithm["Play against the algorithm"]:::done
   random_boards["Play on random and hexagonal boards"]:::done
-  reaction_preview["Preview a long reaction before making the move"]:::open
+  reaction_preview["Preview a long reaction before making the move"]:::active
   seat_choice["Choose your seat against the computer"]:::done
   start_screen["A start screen that decides the mode"]:::done
   theory_vs_engine["How to test the Lean rules against the engine?"]:::open
@@ -83,7 +87,10 @@ flowchart LR
   random_boards --> endless_animation
   end_rules_choice --> endless_animation
   board_ui --> explainers
+  seat_choice --> host_seat_choice
+  reaction_preview --> host_seat_choice
   play_hotseat --> hotseat_review
+  play_online --> join_qr
   end_rules_choice --> lean_end_rules
   lean_rules --> lean_end_rules
   mathlib --> lean_graphs
@@ -122,7 +129,8 @@ flowchart LR
 
 ## Active
 
-None.
+- [A QR code for the join link](#join-qr) (feature)
+- [Preview a long reaction before making the move](#reaction-preview) (feature)
 
 ## Ready to start
 
@@ -140,7 +148,6 @@ None.
 - [Resume a hosted game after a reload](#online-host-resume) (task)
 - [Does online play look and feel right?](#online-review) (question)
 - [Let the host free a seat](#online-seat-control) (question)
-- [Preview a long reaction before making the move](#reaction-preview) (feature)
 - [How to test the Lean rules against the engine?](#theory-vs-engine) (question)
 - [Some player can always place](#thm-someone-can-place) (theorem)
 - [A TypeScript section in the preamble?](#typescript-guidelines) (question)
@@ -148,6 +155,7 @@ None.
 
 ## Blocked
 
+- [Choose your seat when hosting online](#host-seat-choice) (feature), waiting for [Preview a long reaction before making the move](#reaction-preview)
 - [There are no draws](#thm-no-draws) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
 - [On a tree, every game lasts n − 1 moves](#thm-trees) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
 
@@ -305,6 +313,14 @@ None.
 - question · done · [note](items/firing-order.md)
 - Log: [First decisions on the rules](entries/2026-12-23-rules-decisions.md), [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md), [The rule for endless stabilizations, and decisions for hot-seat play](entries/2026-12-23-endless-rule-and-hotseat-decisions.md)
 
+### host-seat-choice
+
+**Choose your seat when hosting online**
+
+- feature · open · [note](items/host-seat-choice.md)
+- Depends on: [Choose your seat against the computer](#seat-choice), [Preview a long reaction before making the move](#reaction-preview)
+- Log: [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md)
+
 ### hotseat-review
 
 **Does hot-seat play look and feel right?**
@@ -320,6 +336,14 @@ None.
 - question · done · [note](items/iroh-relays.md)
 - Needed by: [Play with others over the network](#play-online)
 - Log: [Public iroh relays](entries/2026-12-23-iroh-relays.md)
+
+### join-qr
+
+**A QR code for the join link**
+
+- feature · active · [note](items/join-qr.md)
+- Depends on: [Play with others over the network](#play-online)
+- Log: [A QR code for the join link: decision](entries/2026-12-24-join-qr.md)
 
 ### lean-end-rules
 
@@ -410,7 +434,7 @@ None.
 
 - feature · done · [note](items/play-online.md)
 - Depends on: [Play with others on one computer](#play-hotseat), [Design the network protocol](#network-protocol), [Which relays for iroh in the browser?](#iroh-relays)
-- Needed by: [Where is the web UI served from?](#deploy-web), [Resume a hosted game after a reload](#online-host-resume), [Does online play look and feel right?](#online-review), [Let the host free a seat](#online-seat-control), [A start screen that decides the mode](#start-screen)
+- Needed by: [Where is the web UI served from?](#deploy-web), [A QR code for the join link](#join-qr), [Resume a hosted game after a reload](#online-host-resume), [Does online play look and feel right?](#online-review), [Let the host free a seat](#online-seat-control), [A start screen that decides the mode](#start-screen)
 - Log: [A start screen decides the mode](entries/2026-12-23-start-screen.md), [Online play works in the browser](entries/2026-12-23-online-slice.md), [Online play: review findings fixed](entries/2026-12-23-online-review.md), [Online play: decisions and a spike](entries/2026-12-23-online-play.md)
 
 ### play-vs-algorithm
@@ -435,8 +459,9 @@ None.
 
 **Preview a long reaction before making the move**
 
-- feature · open · [note](items/reaction-preview.md)
+- feature · active · [note](items/reaction-preview.md)
 - Depends on: [An endless reaction keeps going on screen](#endless-animation)
+- Needed by: [Choose your seat when hosting online](#host-seat-choice)
 - Log: [Reaction preview: decisions](entries/2026-12-24-reaction-preview.md)
 
 ### seat-choice
@@ -445,6 +470,7 @@ None.
 
 - feature · done · [note](items/seat-choice.md)
 - Depends on: [Play against the algorithm](#play-vs-algorithm)
+- Needed by: [Choose your seat when hosting online](#host-seat-choice)
 - Log: [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md)
 
 ### start-screen
