@@ -30,10 +30,14 @@ jobs:
       # Every check of the flake but `theory`, which needs Lean and Mathlib: left out of CI for
       # now. A check added to the flake is picked up here without editing this file.
       - name: Run the checks
+        # The list is taken by a plain command substitution, so a failing `nix eval` fails the step
+        # (bash -e), and read into an array by mapfile, which, unlike read, does not fail at the
+        # end of its input.
         run: |
-          read -ra checks < <(nix eval --raw .#checks.x86_64-linux --apply 'checks:
-            builtins.concatStringsSep " " (map (name: ".#checks.x86_64-linux." + name)
+          list=$(nix eval --raw .#checks.x86_64-linux --apply 'checks:
+            builtins.concatStringsSep "\n" (map (name: ".#checks.x86_64-linux." + name)
               (builtins.filter (name: name != "theory") (builtins.attrNames checks)))')
+          mapfile -t checks <<<"$list"
           echo "Checks: ${checks[*]}"
           nix build --print-build-logs --no-link "${checks[@]}"
 
