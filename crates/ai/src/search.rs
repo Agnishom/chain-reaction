@@ -1,9 +1,11 @@
 //! Search: depth-limited alpha-beta with iterative deepening, under a budget.
 //!
 //! **Values.** Every position is valued from the point of view of the *root player*, the player
-//! to move where the search starts, as a [`Value`]: a game that is over is a loss, a draw (at 0)
+//! to move where the search starts, as a [`Value`]: a position *decided* for the root player (the
+//! game is over, or the root player is out; see [`crate::evaluation`]) is a loss, a draw (at 0)
 //! or a win, and a win sooner (a loss later) is worth more; a position at the search's horizon is
-//! the evaluation's estimate ([`crate::evaluation`]).
+//! the evaluation's estimate. A decided position is never expanded: a player who is out stays
+//! out, so every line below it is lost too.
 //!
 //! **The paranoid reduction.** With three or more players, every other player is assumed to play
 //! against the root player: positions where the root player is to move are *max* nodes, all
@@ -11,8 +13,8 @@
 //! win against any play of the others; a paranoid loss need not be one, since the others need
 //! not cooperate.
 //!
-//! **Minimax at depth `d`.** The depth-`d` value of a position is its exact value if the game is
-//! over, its estimate if `d = 0`, and otherwise the greatest (max node) or least (min node)
+//! **Minimax at depth `d`.** The depth-`d` value of a position is its exact value if it is
+//! decided, its estimate if `d = 0`, and otherwise the greatest (max node) or least (min node)
 //! depth-`(d − 1)` value of the positions after its legal moves. The move chosen at depth `d` is
 //! one of the root's moves with the greatest depth-`(d − 1)` value.
 //!
@@ -35,16 +37,16 @@
 //!
 //! A depth-`d` result is final in two cases:
 //!
-//! - **Exact:** the search saw the end of every line it visited, so no position was valued at the
-//!   horizon, and a deeper search visits the same positions with the same values.
+//! - **Exact:** every line the search visited reached a decided position, so no position was
+//!   valued at the horizon, and a deeper search visits the same positions with the same values.
 //! - **Decisive:** the value is [`Value::Won`]` { ply: p }` or [`Value::Lost`]` { ply: p }`, with
 //!   `p ≤ d`. A win at the root means that the root player has a strategy that wins within `p`
 //!   moves against every play of the others: a value at the horizon is an estimate, below every
 //!   win, so every line of that strategy ends, within the depth, in a game that is over. A deeper
 //!   search finds the same strategy, and no faster one, since a win within `q < p` moves would
 //!   have been found within depth `d` too. Symmetrically, a loss within `p` moves means that the
-//!   others can beat the root player within `p` moves whatever it plays, and no slower loss
-//!   exists. The same holds of each of the root's moves whose value is the root's, while the
+//!   others can beat the root player (win, or put it out) within `p` moves whatever it plays,
+//!   and no slower loss exists. The same holds of each of the root's moves whose value is the root's, while the
 //!   others stay below it (a win found deeper takes more than `d ≥ p` moves); so the best moves
 //!   are the same at every greater depth, and the first of them in the search order, which does
 //!   not change from one depth to the next, is the move chosen.
@@ -62,7 +64,7 @@ use rand::RngExt;
 
 use crate::agent::{Agent, SeededRng, Turn};
 use crate::budget::{Budget, Clock, Exhausted, Meter, Unclocked};
-use crate::evaluation::{Score, score};
+use crate::evaluation::{Score, exact, score};
 use crate::nonempty::NonEmpty;
 
 /// The number of moves from the root of a search to a position.
@@ -72,7 +74,8 @@ pub type Ply = u32;
 /// preference: losses (sooner worse), then estimates (lower worse), then wins (sooner better).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Value {
-    /// The game is over, lost, `ply` moves from the root.
+    /// Lost, `ply` moves from the root: the game is over and someone else won, or the root
+    /// player is out.
     Lost {
         /// How far from the root.
         ply: Ply,
@@ -105,8 +108,8 @@ impl Value {
         }
     }
 
-    /// Whether the value is a win or a loss, as opposed to an estimate or a draw: a game that is
-    /// over, within reach of the root whatever the others play (a win) or whatever the root
+    /// Whether the value is a win or a loss, as opposed to an estimate or a draw: a decided
+    /// position, within reach of the root whatever the others play (a win) or whatever the root
     /// player plays (a loss).
     #[must_use]
     pub fn is_decisive(self) -> bool {
@@ -142,7 +145,7 @@ impl PartialOrd for Value {
 /// Whether a search reached the end of every line it visited.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Certainty {
-    /// Every position the search valued was a game that is over: the value is the exact
+    /// Every position the search valued was decided: the value is the exact
     /// (paranoid) value of the root, and a deeper search would give the same.
     Exact,
     /// Some position was valued by the evaluation, at the horizon.
@@ -254,7 +257,7 @@ fn shallow<G: Graph + Clone>(children: &NonEmpty<Child<'_, G>>) -> Analysis<G::V
         best: head.vertex,
         value: head.value,
         depth: NonZeroU32::MIN,
-        certainty: if children.iter().all(|child| is_over(child.game)) {
+        certainty: if children.iter().all(|child| child.decided) {
             Certainty::Exact
         } else {
             Certainty::Estimated
@@ -263,19 +266,28 @@ fn shallow<G: Graph + Clone>(children: &NonEmpty<Child<'_, G>>) -> Analysis<G::V
     }
 }
 
-/// A move from a position, the game after it, how far that game is from the root, and its value
-/// as a leaf (exact if it is over, the estimate otherwise).
+/// A move from a position, the game after it, how far that game is from the root, whether it is
+/// decided for the root player, and its value as a leaf (exact if it is decided, the estimate
+/// otherwise).
 struct Child<'g, G: Graph> {
     vertex: G::Vertex,
     game: &'g Game<G>,
     ply: Ply,
+    decided: bool,
     value: Value,
 }
 
-fn is_over<G: Graph + Clone>(game: &Game<G>) -> bool {
-    match game.status() {
-        Status::Over { .. } => true,
-        Status::ToMove { .. } => false,
+impl<'g, G: Graph + Clone> Child<'g, G> {
+    /// The move `vertex` to `game`, `ply` moves from the root of `root`, valued as a leaf.
+    fn new(vertex: G::Vertex, game: &'g Game<G>, ply: Ply, root: Player) -> Self {
+        let exact = exact(game, root);
+        Self {
+            vertex,
+            game,
+            ply,
+            decided: exact.is_some(),
+            value: Value::of(exact.unwrap_or_else(|| score(game, root)), ply),
+        }
     }
 }
 
@@ -287,15 +299,7 @@ fn root_children<'g, G: Graph + Clone>(
 ) -> NonEmpty<Child<'g, G>> {
     let root = turn.player();
     turn.moves()
-        .map(|(vertex, game)| {
-            let child = Child {
-                vertex: *vertex,
-                game,
-                ply: 1,
-                value: Value::of(score(game, root), 1),
-            };
-            (child, rng.random::<u64>())
-        })
+        .map(|(vertex, game)| (Child::new(*vertex, game, 1, root), rng.random::<u64>()))
         .sorted_by(|(a, a_tie), (b, b_tie)| b.value.cmp(&a.value).then(a_tie.cmp(b_tie)))
         .map(|&(child, _)| child)
 }
@@ -444,6 +448,7 @@ impl<'c, C: Clock> Searcher<'c, C> {
     ) -> Result<Value, Exhausted> {
         let player = match child.game.status() {
             Status::Over { .. } => return Ok(child.value),
+            Status::ToMove { .. } if child.decided => return Ok(child.value),
             Status::ToMove { player, .. } => *player,
         };
         let Some(below) = depth.checked_sub(1) else {
@@ -460,12 +465,7 @@ impl<'c, C: Clock> Searcher<'c, C> {
         let ply = child.ply.saturating_add(1);
         let children = turn
             .moves()
-            .map(|(vertex, game)| Child {
-                vertex: *vertex,
-                game,
-                ply,
-                value: Value::of(score(game, self.root), ply),
-            })
+            .map(|(vertex, game)| Child::new(*vertex, game, ply, self.root))
             .sorted_by(|a, b| side.order(a.value, b.value));
         children
             .iter()

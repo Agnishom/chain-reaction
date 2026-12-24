@@ -6,6 +6,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ## Entries
 
+- 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md) · [algorithm](#algorithm) [web](#web)
 - 2026-12-23 [A start screen decides the mode](entries/2026-12-23-start-screen.md) · [web](#web) [network](#network) [decisions](#decisions)
 - 2026-12-23 [The start screen is in](entries/2026-12-23-start-screen-built.md) · [web](#web) [progress](#progress)
 - 2026-12-23 [First decisions on the rules](entries/2026-12-23-rules-decisions.md) · [rules](#rules) [decisions](#decisions) [theory](#theory)
@@ -27,6 +28,10 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 - 2026-12-23 [Random and hexagonal boards, and end rules, are in](entries/2026-12-23-boards-and-end-rules.md) · [engine](#engine) [web](#web) [rules](#rules) [progress](#progress)
 
 ## Tags
+
+### algorithm
+
+- 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md)
 
 ### decisions
 
@@ -114,6 +119,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### web
 
+- 2026-12-24 [Playing against the computer](entries/2026-12-24-computer-opponent.md)
 - 2026-12-23 [A start screen decides the mode](entries/2026-12-23-start-screen.md)
 - 2026-12-23 [The start screen is in](entries/2026-12-23-start-screen-built.md)
 - 2026-12-23 [Random and hexagonal boards: decisions](entries/2026-12-23-random-boards.md)

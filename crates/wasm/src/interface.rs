@@ -16,8 +16,10 @@
 //! The conversions from the engine's types are total and list every variant, so that a new
 //! variant in the engine fails to compile here until the interface says what it becomes.
 //!
-//! The types of online play are in [`online`].
+//! The types of online play are in [`online`], and those of playing against the computer in
+//! [`computer`].
 
+pub mod computer;
 pub mod online;
 
 use chain_reaction_engine::{board, game, player, stabilization};

@@ -2,14 +2,14 @@
   One pill per player: their glyph and chips, the player to move raised, the winner crowned, a
   player who is out faded and struck through. In
   an online game, each pill also says where the player is, and whether a remote player is
-  connected.
+  connected; against the computer, which players it plays.
 -->
 <script lang="ts">
   import type { Player, PlayerView } from "./engine";
   import Glyph from "./Glyph.svelte";
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
-  import type { Seat } from "./online.svelte";
+  import type { ShownSeat } from "./play.svelte";
   import { playerColour, playerName } from "./players";
 
   let {
@@ -27,8 +27,8 @@
     /** The players who are out (under Elimination). */
     out: ReadonlySet<Player>;
     winner: Player | undefined;
-    /** In an online game, the seats, one per player in turn order. */
-    seats: readonly Seat[] | undefined;
+    /** Online or against the computer, who plays each seat, one per player in turn order. */
+    seats: readonly ShownSeat[] | undefined;
   } = $props();
 
   /** How a seat is marked: an icon and its name. */
@@ -38,7 +38,7 @@
     readonly title: string;
   }
 
-  function mark(seat: Seat): Mark {
+  function mark(seat: ShownSeat): Mark {
     switch (seat.kind) {
       case "here":
         return { icon: "here", name: "at this device", title: "At this device" };
@@ -48,6 +48,8 @@
           : { icon: "disconnected", name: "disconnected", title: "Disconnected" };
       case "open":
         return { icon: "open", name: "open seat", title: "Open seat" };
+      case "computer":
+        return { icon: "computer", name: "the computer", title: "Computer" };
     }
   }
 

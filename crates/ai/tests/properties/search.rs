@@ -2,7 +2,8 @@
 //! value stays the same at greater depths; iterative deepening plays the move of alpha-beta at
 //! the depth it reaches, stops only when it must, and stops at the first final value; the choice
 //! is a function of the seed and the budget; and the search takes a win in one and avoids a loss
-//! in two, on random positions under every end rule, and on positions made by hand.
+//! in two (being put out counts as a loss), on random positions under every end rule, and on
+//! positions made by hand.
 
 use std::cell::Cell as Shared;
 use std::num::NonZeroU32;
@@ -13,7 +14,7 @@ use chain_reaction_ai::budget::{Budget, Clock};
 use chain_reaction_ai::evaluation::{Score, score};
 use chain_reaction_ai::greedy::Greedy;
 use chain_reaction_ai::search::{Analysis, Certainty, Ply, Search, Value, alpha_beta};
-use chain_reaction_engine::game::{EndRule, Game, Setup};
+use chain_reaction_engine::game::{EndRule, Game, Outcome, Setup, Status};
 use chain_reaction_engine::graph::{Cell, ConnectedGraph, Grid};
 use chain_reaction_engine::player::{Player, Players};
 use proptest::prelude::*;
@@ -41,13 +42,19 @@ fn most_chips(grid: Grid, count: u8) -> Setup<Grid> {
     .unwrap()
 }
 
+/// Whether `player` is out of `game`.
+fn is_out(game: &Game<Grid>, player: Player) -> bool {
+    game.out().any(|p| p == player)
+}
+
 /// The paranoid minimax value of `game` for `root` searched to `depth`, `ply` moves from the
-/// root: straight from the definition, with no pruning.
+/// root: straight from the definition, with no pruning. A position is a leaf when the game is
+/// over, when `root` is out, or at the horizon.
 fn minimax(game: &Game<Grid>, root: Player, depth: u32, ply: Ply) -> Value {
     let leaf = Value::of(score(game, root), ply);
     match Turn::of(game) {
         None => leaf,
-        Some(_) if depth == 0 => leaf,
+        Some(_) if depth == 0 || is_out(game, root) => leaf,
         Some(turn) => {
             let values = turn
                 .moves()
@@ -70,18 +77,26 @@ fn search(nodes: u64, max_depth: u32) -> Search {
     }
 }
 
+/// Whether `game` is lost for `player`, as the engine reports it: the game is over and someone
+/// else won, or `player` is out and so can never win.
+fn lost(game: &Game<Grid>, player: Player) -> bool {
+    match game.status() {
+        Status::Over { end, .. } => {
+            matches!(end.outcome(), Outcome::Won(winner) if winner != player)
+        }
+        Status::ToMove { .. } => is_out(game, player),
+    }
+}
+
 /// Whether the player to move in `game` loses at once by playing `v`, or gives the next player,
-/// another, a move after which they have lost.
+/// another, a move after which they have lost (the game is won by someone else, or they are
+/// out).
 fn refuted(game: &Game<Grid>, v: Cell) -> bool {
     let me = Turn::of(game).unwrap().player();
     let after = game.play(v).unwrap().0;
-    score(&after, me) == Score::Lost
+    lost(&after, me)
         || Turn::of(&after).is_some_and(|turn| {
-            turn.player() != me
-                && turn
-                    .moves()
-                    .iter()
-                    .any(|(_, reply)| score(reply, me) == Score::Lost)
+            turn.player() != me && turn.moves().iter().any(|(_, reply)| lost(reply, me))
         })
 }
 
@@ -242,7 +257,7 @@ proptest! {
     }
 
     /// Searching to depth 2, the search never makes a move that loses at once or lets the next
-    /// player win at once, if it has a move that does neither.
+    /// player win, or put it out, at once, if it has a move that does neither.
     #[test]
     fn search_avoids_a_loss_in_two(setup in setups(4), choices in choices(), seed: u64) {
         for game in random_game(setup, &choices) {
@@ -318,7 +333,7 @@ fn next_seat_minimax(game: &Game<Grid>, root: Player, seat: Player, depth: u32, 
     let leaf = Value::of(score(game, root), ply);
     match Turn::of(game) {
         None => leaf,
-        Some(_) if depth == 0 => leaf,
+        Some(_) if depth == 0 || is_out(game, root) => leaf,
         Some(turn) => {
             let next = game.setup().players().after(turn.player()).next().unwrap();
             let values = turn
@@ -389,6 +404,45 @@ fn search_follows_a_skipped_player() {
             !next_seat_best.contains(&analysis.best),
             "{:?}",
             analysis.best
+        );
+    }
+}
+
+/// On the 3×2 grid with three players under Elimination, after these four moves the second player
+/// is to move. After some of its moves the third player has a reply that puts it out while the
+/// game goes on; after others no reply does, nor ends the game. Being out is lost, so the search
+/// to depth 2 avoids the first, whatever its seed.
+#[test]
+fn search_avoids_being_put_out() {
+    let grid = Grid::new(3, 2);
+    let setup = Setup::new(
+        ConnectedGraph::new(grid).unwrap(),
+        Players::new(3).unwrap(),
+        EndRule::Elimination,
+    )
+    .unwrap();
+    let moves = [(2, 1), (0, 1), (0, 0), (2, 0)];
+    let game = Game::replay(setup, moves.iter().map(|&(r, c)| grid.cell(r, c).unwrap())).unwrap();
+    let turn = Turn::of(&game).unwrap();
+    let me = turn.player();
+    assert_eq!(me, game.setup().players().all().nth(1).unwrap());
+    // Some move lets the next player put the mover out, with the game going on.
+    let put_out = |v: Cell| {
+        let after = game.play(v).unwrap().0;
+        Turn::of(&after).is_some_and(|reply| {
+            reply
+                .moves()
+                .iter()
+                .any(|(_, next)| is_out(next, me) && matches!(next.status(), Status::ToMove { .. }))
+        })
+    };
+    assert!(turn.moves().iter().any(|&(v, _)| put_out(v)));
+    assert!(turn.moves().iter().any(|&(v, _)| !refuted(&game, v)));
+    for seed in 0..64 {
+        let chosen = search(u64::MAX, 2).choose(&turn, &mut seeded(seed));
+        assert!(
+            !refuted(&game, chosen),
+            "seed {seed}: {chosen:?} is refuted"
         );
     }
 }

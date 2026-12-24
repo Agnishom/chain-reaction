@@ -1,7 +1,7 @@
 +++
 title = "An endless reaction keeps going on screen"
 kind = "feature"
-status = "open"
+status = "active"
 depends_on = ["random-boards", "end-rules-choice"]
 +++
 

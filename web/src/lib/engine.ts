@@ -4,6 +4,7 @@
 
 import initWasm, {
   Game,
+  computerMove,
   NetGuest,
   NetHost,
   PeerKey,
@@ -12,6 +13,7 @@ import initWasm, {
   randomBoard,
   setupLimits,
 } from "./wasm/chain_reaction_wasm.js";
+import type { ComputerRequest, ComputerResult } from "./wasm/chain_reaction_wasm.js";
 import { IDENTITIES } from "./players";
 import { type BoardOracle, parseSetup } from "./setup";
 
@@ -19,6 +21,9 @@ export type {
   Board,
   Bounds,
   CellView,
+  ComputerError,
+  ComputerRequest,
+  ComputerResult,
   ConnectionStatus,
   Content,
   Divergence,
@@ -126,4 +131,16 @@ export async function loadEngine(text: string, module?: string): Promise<Engine>
       break;
   }
   return { game, limits, boards };
+}
+
+/** The computer's move in the game a request describes, searched within its budget. */
+export type ComputerMove = (request: ComputerRequest) => ComputerResult;
+
+/**
+ * Loads an instance of the engine for the computer, in the Web Worker that searches its moves
+ * (computer.worker.ts), off the page's thread. The module is fetched from next to the bindings.
+ */
+export async function loadComputer(): Promise<ComputerMove> {
+  await initWasm();
+  return computerMove;
 }

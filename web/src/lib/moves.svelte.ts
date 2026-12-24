@@ -1,10 +1,15 @@
 // Where moves come from. A match asks a move source for each move; the modes of play differ only
 // in their sources: players at this computer (here), a peer over the network, or the algorithm.
 
-import type { GameView, Player, Vertex } from "./engine";
+import type { GameView, Player, Setup, Vertex } from "./engine";
 
-/** What a move source is asked: a move for `player`, one of `legal`, in the game `view`. */
+/**
+ * What a move source is asked: a move for `player`, one of `legal`, in the game `view`, which is
+ * the game of `setup` after the moves of `history`.
+ */
 export interface MoveRequest {
+  readonly setup: Setup;
+  readonly history: readonly Vertex[];
   readonly view: GameView;
   readonly player: Player;
   readonly legal: readonly Vertex[];

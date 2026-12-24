@@ -2,7 +2,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { gameView, setupOf } from "./arbitraries.test-support";
 import type { GameRecord, GuestUpdate, HostUpdate, Player, Setup, Vertex } from "./engine";
-import { localSeat } from "./moves.svelte";
+import { type MoveRequest, localSeat } from "./moves.svelte";
 import {
   type Connection,
   type Seat,
@@ -24,14 +24,15 @@ function record(moves: readonly Vertex[]): GameRecord {
 }
 
 /** What a match asks a seat for: the move of `player` after the first `ply` moves. */
-function request(player: Player, ply: number) {
+function request(player: Player, ply: number): MoveRequest {
   const view = gameView(
     SETUP,
     ALL.map(() => ({ kind: "empty" })),
     { kind: "toMove", player, legal: [...ALL] },
     ply,
   );
-  return { view, player, legal: ALL };
+  // Online seats go by the number of moves made, not by the moves themselves.
+  return { setup: SETUP, history: Array.from({ length: ply }, () => 0), view, player, legal: ALL };
 }
 
 /**

@@ -21,21 +21,20 @@ the [README](../README.md).
                        ┆
   crates/engine ───────┘   pure rules: graphs, players, boards, stabilization, games
         │
-        ├── crates/ai      pure agents (Random, Greedy, Search) and the arena; not yet in the app
+        ├── crates/ai      pure agents (Random, Greedy, Search) and the arena
         │
   crates/protocol          pure wire data: setups, boards, records, messages, host and guest machines
         │
   crates/net               iroh transport: frames, handshake, sessions, reconnection
         │
-  crates/wasm              WebAssembly bindings: Game handle, NetHost, NetGuest, generated types
+  crates/wasm              WebAssembly bindings: Game handle, computerMove, NetHost, NetGuest, generated types
         │
   web/                     Svelte UI: modes of play, match loop, board, animation
 ```
 
-Each layer depends only on the layers above it. `crates/ai` depends on the engine alone, and
-nothing depends on it yet: the bindings do not expose it, so the app cannot play against it (the
-first slice of [play against the computer](design/play-vs-computer.md) will). `crates/wasm` depends
-on the engine, the protocol and net; the web UI reaches all of them only through the bindings. The
+Each layer depends only on the layers above it. `crates/ai` depends on the engine alone.
+`crates/wasm` depends on the engine, the algorithm, the protocol and net; the web UI reaches all of
+them only through the bindings. The
 workspace ([Cargo.toml](../Cargo.toml), `[workspace.lints]`) forbids `unsafe_code` in every member
 (the five library crates under `crates/` also say `#![forbid(unsafe_code)]`; the devlog tool in
 `tools/devlog` relies on the workspace lint alone), and denies warnings, `missing_docs`, Clippy's pedantic group,
@@ -435,6 +434,22 @@ module is [layout.test.ts](../web/src/lib/layout.test.ts), under Vitest.
   eliminated and skipped players, and the resulting `GameView`). Free functions: `defaultSetup`
   (9 × 6, 2 players, Classic, Elimination), `setupLimits`, `randomBoard` and `horizonLimits`
   (1..=`longest_game`, suggested min(cells, longest)).
+- [computer.rs](../crates/wasm/src/computer.rs), with its types in
+  [interface/computer.rs](../crates/wasm/src/interface/computer.rs): `computerMove(request)` takes a
+  `ComputerRequest { setup, history, seed, budgetMs }` and returns a `ComputerResult`: `chosen {
+  vertex, depth, nodes }`, the move of the algorithm's `Search` (see [Algorithm](#algorithm)), or
+  `rejected { error }`, where `ComputerError` is `setup`, `illegal { index, error }` (the first move
+  of the history that is not allowed) or `gameOver`. The request is replayed by
+  `Replica::from_record`, as a record from the network is, so its errors come in the protocol's
+  order: a vertex off the board is reported as `notAVertex` even once the game is over, where
+  `Game::play` would say `gameOver`. The search runs with `seeded(seed)` and
+  `Budget::Time { limit: budgetMs, clock: BrowserClock }`, to any depth. `BrowserClock` reads
+  `performance.now()` (an import declared with `wasm_bindgen`, so it works in a page and in a
+  worker), keeps its latest reading so that it never decreases, and takes a reading that is not a
+  time as the end of time, which ends the search. The plain twin `computer_move(request, clock)`
+  takes any `Clock`; the tests use one that ticks a millisecond per reading. The search returns a
+  cell, mapped back to a vertex by `Rules::vertex`; that the cell is on the board is not in the
+  types, so the impossible failure, `OffBoard`, is thrown rather than hidden.
 - [online.rs](../crates/wasm/src/online.rs): browser endpoints use iroh's `presets::N0` (public
   relays and address lookup).
   - `PeerKey`, an iroh secret key with no `Debug` and no `toString`: `PeerKey.generate()` (browser
@@ -452,10 +467,11 @@ module is [layout.test.ts](../web/src/lib/layout.test.ts), under Vitest.
     the endpoint, which the guest session leaves to its caller. The methods take `&self` and share
     the session through an `Rc`, so a pending `next()` does not block `play`.
 
-Semantic failures (a rejected setup, an illegal move, a failure to open or join) come back as union
-values, never as exceptions. A call throws, or its promise rejects, when a JavaScript value does not
+Semantic failures (a rejected setup, an illegal move or history, a failure to open or join) come
+back as union values, never as exceptions. A call throws, or its promise rejects, when a JavaScript value does not
 have the declared shape, when a result fails to serialise, and in one other case: `NetHost.close`
-rejects if `HostSession::close` fails (a task of the router's shutdown failed). The promise return
+rejects if `HostSession::close` fails (a task of the router's shutdown failed), and
+`computerMove` throws on `OffBoard`, which cannot happen. The promise return
 types of the online methods are written by hand (`unchecked_return_type`) and are not checked
 against the Rust code.
 
@@ -467,7 +483,9 @@ node or time budget, over an explicit evaluation), and the arena that measures t
 under any end rule. It is pure and deterministic given a seed (`ChaCha8Rng`, passed in), sees the
 game only through the engine's public interface, and reads every end from `End::outcome()`.
 [algorithm.md](algorithm.md) describes it; [algorithm-results.md](algorithm-results.md) holds the
-measured strength.
+measured strength. The app uses only `Search`, under a time budget, through the binding
+`computerMove` (see [WebAssembly bindings](#webassembly-bindings)), in a Web Worker (see
+[Against the computer](#modes-and-the-start-screen)).
 
 ## Web UI
 
@@ -476,17 +494,20 @@ whose turn, the legal vertices and the end come from the engine's `GameView`, an
 a game in progress comes from engine snapshots. (The start screen's preview is computed in
 TypeScript from the setup alone, by `layout.ts`; `layout.test.ts` checks it against the engine.)
 Only [engine.ts](../web/src/lib/engine.ts) imports the generated JavaScript bindings; the rest
-import the types it re-exports. The one exception is `layout.test.ts`, which imports the generated
+import the types it re-exports, and the computer's worker loads its own instance through
+`loadComputer`. The one exception is `layout.test.ts`, which imports the generated
 module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsInclude` in
 [vite.config.ts](../web/vite.config.ts)) and passes it to `loadEngine` as a `data:` URL.
 
 | Module                                                                              | Responsibility                                                                                                   |
 | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | [main.ts](../web/src/main.ts)                                                       | bootstrap: load the engine with the kept setup, create the play and the match, mount `App`                       |
-| [engine.ts](../web/src/lib/engine.ts)                                               | `loadEngine`, `GameHandle` (the part of `Game` the match uses), the engine's implementation of `BoardOracle`     |
-| [play.svelte.ts](../web/src/lib/play.svelte.ts)                                     | the modes of play and the switching between them; `screenOf`, `hostChoices`                                      |
+| [engine.ts](../web/src/lib/engine.ts)                                               | `loadEngine`, `GameHandle` (the part of `Game` the match uses), the engine's implementation of `BoardOracle`; `loadComputer`, for the worker |
+| [play.svelte.ts](../web/src/lib/play.svelte.ts)                                     | the modes of play and the switching between them; `screenOf`, `hostChoices`, `computerSeats`                     |
 | [match.svelte.ts](../web/src/lib/match.svelte.ts)                                   | the match loop: ask the seat to move, play, animate, repeat                                                      |
 | [moves.svelte.ts](../web/src/lib/moves.svelte.ts)                                   | `MoveSource = (request, signal) => Promise<Vertex>`; `localSeat` (picks on the board)                            |
+| [computer.svelte.ts](../web/src/lib/computer.svelte.ts)                             | the computer as a move source: `createComputer` (`source`, `stop`, `fault`), `moveSeed`, `workerConnect`, `faultText` |
+| [computer.worker.ts](../web/src/lib/computer.worker.ts), [computer-protocol.ts](../web/src/lib/computer-protocol.ts) | the Web Worker that runs `computerMove`; the messages between it and the page   |
 | [online.svelte.ts](../web/src/lib/online.svelte.ts)                                 | adapts a host or guest session to move sources, seats, connection and notices                                    |
 | [network.ts](../web/src/lib/network.ts)                                             | `Session`s over `NetHost` and `NetGuest`; peer keys                                                              |
 | [setup.ts](../web/src/lib/setup.ts)                                                 | start-screen setups: `choose`, `adjust`, `ruleOfKind`, `unavailability`, `parseSetup`, `setupText`; `BoardOracle` |
@@ -510,10 +531,12 @@ focus.
 
 **Wiring.** [main.ts](../web/src/main.ts) wires the play and the match in a circle: `createPlay`'s
 `restart` callback calls `match.newGame`, and `createMatch`'s `seat` calls `play.source(player)`,
-which is `online.source(player)` in an online mode and `local.source` otherwise. That is how a mode
-picks the move source. A new mode (such as "Against the computer", which the start screen and
-moves.svelte.ts name for when the algorithm is in the app) is a new `MoveSource` and a new `Mode` case;
-the match loop does not change.
+which is `online.source(player)` in an online mode, the computer's source for every player but the
+first against the computer, and `local.source` otherwise. That is how a mode picks the move source;
+the match loop is the same for every mode. main.ts also creates the computer (`createComputer`)
+and passes it to `play`, with `drawGameSeed`. Each game against the computer has its own worker,
+started at the computer's first move; `play` stops it (`computer.stop()`) whenever it leaves a game
+for another mode, a new game or the start screen.
 
 `loadEngine` (engine.ts) awaits the module's initialisation (top-level await, hence
 `build.target: es2022` in vite.config.ts). It throws if `setupLimits().players.max` exceeds the 6
@@ -523,8 +546,10 @@ default game if the engine rejects it.
 
 **The match loop.** `createMatch({ game, seat, motion, sleep? })` keeps the view, the frame shown and
 a `Phase`: `awaiting { player, legal }`, `animating { report }` or `over { end }`. While the status
-is `toMove`, it asks `seat(player)` for a vertex, calls `game.play`, asks again on a rejection, and
-on success animates the report and rests on the engine's final board. `newGame(setup, history)`
+is `toMove`, it asks `seat(player)` for a vertex with a `MoveRequest` (the game's setup, its
+history, the view, the player and the legal vertices), calls `game.play`, asks again on a
+rejection, and on success animates the report and rests on the engine's final board. The match
+keeps the history: the moves the engine took, in order. `newGame(setup, history)`
 restarts the engine (a rejected setup leaves the game in progress), aborts the previous loop,
 replays `history` without animation up to the first rejected move, and starts the loop; a move that
 arrives during that replay cuts it short. `main.ts` never calls `match.start()`: the loop starts
@@ -537,10 +562,14 @@ toolbar's Skip button or a click anywhere on the board skips the animation; the 
 last move. Skipped, eliminated and out marks of a move are shown when its animation ends.
 
 **The page.** App.svelte derives what it shows from `match.phase`. The board takes picks
-(`playable`) only while the phase is `awaiting` and the local seat has a request. The player shown
+(`playable`) only while the phase is `awaiting` and the local seat has a request; so not while the
+computer thinks, when the scoreboard shows the computer's player to move. Online and against the
+computer, the scoreboard marks each seat (`play.seats`): here, remote, open or the computer. Against
+the computer, its fault, if any, is shown under the bar as an alert (`faultText`). The player shown
 as current is the one to move, or the mover while animating. A visually hidden live region
-announces moves, skips, outs, how many players are still awaited, and the end (`endAnnouncement`).
-The focus is moved explicitly: to the board after Play here, after the game-over banner and when
+announces moves, skips, outs, whose turn it is ("Blue (the computer) is thinking." while the
+computer thinks), how many players are still awaited, and the end (`endAnnouncement`).
+The focus is moved explicitly: to the board after Play here and Against the computer, after the game-over banner and when
 the lobby goes; to the invitation once hosting opens; to Play here on the start screen. An
 `$effect` keeps the URL: `history.replaceState` with the pathname alone on the start screen, and
 pathname plus `play.fragment` (a guest's `#join=<ticket>`) on the game screen. Another keeps the
@@ -579,6 +608,35 @@ start screen's setup (`keep`) while it is shown.
 
 A rejection or a lost connection makes the local seat pick again. The page keeps at most 5 notices.
 
+**Against the computer.** You are the first player; the computer plays every other.
+
+1. The match asks `play.source(player)`, which for a computer player is `computer.source(seed)`,
+   with the game's seed from the mode.
+2. The source posts `{ kind: "choose", id, request }` to the worker, where `request` is the
+   `ComputerRequest` of the match's setup and history, seeded by `moveSeed(seed, history.length)`,
+   with `budgetMs` = 500 (`BUDGET_MS`).
+3. The worker ([computer.worker.ts](../web/src/lib/computer.worker.ts)) calls `computerMove` on its
+   own instance of the module, loaded by `loadComputer`, and answers `{ kind: "answered", id,
+   result }`, or `{ kind: "failed", id, message }` if the module did not load or the call threw.
+   It answers one request at a time, in order.
+4. The source resolves with the vertex, no sooner than 300 ms after it was asked (`MINIMUM_MS`), so
+   that the move can be seen, if it is one of the request's legal moves (the engine's); the match
+   plays it through the page's engine, which validates it like any other, and animates it.
+
+A request whose game is abandoned (a new game) rejects with the match's abort reason, even if its
+answer came during the minimum wait, and its answer, matched by `id`, is dropped. If the engine in
+the worker refuses the game (`rejected`), the worker answers a vertex that is not legal, or the
+worker fails (it cannot be started or sent the request, it answers `failed`, or it raises an
+`error` or `messageerror` event), the source sets the computer's `fault` (`refused`, `illegal` or
+`failed`) and waits until the game is abandoned: the game stops, with the fault shown. A worker
+that failed is never asked again: it is terminated, every request in flight fails, and the next
+request starts a new worker. Leaving the game (New game, Home or another mode) stops the
+computer: its worker is terminated, with any search in progress, its requests in flight are
+dropped (they reject when the match abandons their game), and its fault is cleared, so the next
+game starts without it. The page going away (`pagehide`) does not stop it: an unloaded page takes
+its worker with it, and one kept in the back/forward cache keeps it, frozen, for when it is shown
+again.
+
 **The online model.** [online.svelte.ts](../web/src/lib/online.svelte.ts) works on a `Session`
 (`next`, `submit`, `close`) that yields `SessionEvent`s (`state`, `connection`, `problem`,
 `closed`). Its `Seat` is `here`, `remote { connected }` or `open`, mapped from the bindings'
@@ -592,14 +650,24 @@ fresh key, so that each game has its own link; a guest keeps its tab's key in `s
 
 ## Modes and the start screen
 
-`Mode` ([play.svelte.ts](../web/src/lib/play.svelte.ts)) is `start`, `hotSeat`, `opening`,
-`hosting { online, link }`, `joining { ticket }`, `guest { online, ticket }` or `failed { failure }`.
+`Mode` ([play.svelte.ts](../web/src/lib/play.svelte.ts)) is `start`, `hotSeat`, `computer { seed }`,
+`opening`, `hosting { online, link }`, `joining { ticket }`, `guest { online, ticket }` or
+`failed { failure }`.
 `screenOf(mode)` shows the start screen for `start`, `opening` and a failed open, and the game
 screen for everything else, a failed join included. `hostChoices(players)` gives the lobby's seats.
 
 - **Play here**: `hotSeat`, then `newGame(setup, [])`. The toolbar has a New game button, which
-  restarts the same setup, in hot-seat play only. In the other modes the toolbar's first button is
-  "Leave game", and only the game-over banner has a New game, which goes back to the start screen.
+  restarts the same setup, in hot-seat play and against the computer. In the online modes the
+  toolbar's first button is "Leave game", and only the game-over banner has a New game, which goes
+  back to the start screen.
+- **Against the computer**: `play.againstComputer(setup)` enters `computer { seed }` with a seed from
+  `drawSeed` (in the page, `drawGameSeed`: `crypto.getRandomValues`), then `newGame(setup, [])`. The
+  setup's board, players and end rule apply as chosen. You are player 0 (`YOU`); `play.source`
+  gives the local seat for you and the computer's source of the game's seed for every other player,
+  and `computerSeats(players)` marks the seats. New game (the toolbar's or the banner's) calls
+  `againstComputer` with the same setup, so each game draws a fresh seed; Home goes back to the
+  start screen, and the game is abandoned when the next one starts. Either stops the computer
+  (see [the life of a move](#the-life-of-a-move)). There is one strength.
 - **Host online**: `opening` while `NetHost.open` runs with a fresh `PeerKey`, with seat 0 `here` and
   the others `open`; then `hosting` and `newGame(setup, [])`. The lobby panel (`Invite`) is shown
   until the game starts, when the focus moves to the board; from then on, the invitation stays
@@ -617,7 +685,8 @@ screen. A failed open stays on the start screen; a failed join shows the game sc
 
 The start screen ([Start.svelte](../web/src/lib/Start.svelte)) shows a preview of the board (drawn
 from the setup alone by `layout.ts cellsOf` and `outline`), the board kind (Classic, Random,
-Hexagon), steppers for players, rows and columns, and the end rule under "Advanced". Every change
+Hexagon), steppers for players, rows and columns, the end rule under "Advanced", and the three
+ways to play, one per row: Play here, Against the computer and Host online. Every change
 goes through `setup.ts choose`, which keeps the setup _offered_: its rule is available for its
 players, its board is accepted by the engine, and a fixed horizon is within the board's bounds. The
 seed of a random board is drawn in Start.svelte with `crypto.getRandomValues` (`drawSeed`); a "New
@@ -701,7 +770,11 @@ the module) until `npm run wasm` or `npm run dev` has run.
 
 The algorithm's match runner is a binary of the workspace: `cargo run --release -p chain-reaction-ai
 --bin arena -- --suite quick` (see [algorithm.md](algorithm.md#the-arena)). No package of the flake
-builds it, and nothing builds `crates/ai` for WebAssembly, since the bindings do not use it yet.
+builds it. `crates/ai` is built for WebAssembly as a dependency of `crates/wasm`, by build-wasm.
+
+The computer's worker is bundled by Vite from `new Worker(new URL("./lib/computer.worker.ts",
+import.meta.url), { type: "module" })` in main.ts, as an ES module (`worker.format: "es"` in
+[vite.config.ts](../web/vite.config.ts)); it fetches the same `.wasm` asset as the page.
 
 `nix flake check` is the single gate. Its checks: `web` (the build), `rust-tests`
 (`cargo test --workspace`, the algorithm's tests included), `clippy`, `rustfmt`, `web-lint` (exactly
@@ -758,14 +831,28 @@ Each layer is tested through its public interface, with property tests first.
   127.0.0.1 with relays disabled. A game to its end, a full game, reloads, replaced connections,
   retries, version mismatches, malformed, oversized, truncated and silent peers, backlog, and every
   way a session ends. These use Classic boards only.
-- **Bindings** (`mod tests` in [lib.rs](../crates/wasm/src/lib.rs) and
-  [online.rs](../crates/wasm/src/online.rs), run natively): the rules re-derived from the interface
-  data alone, without the engine, over random games of every board and rule, so that a wrong
-  conversion shows; setups accepted exactly when the protocol accepts them; keys, tickets and
-  lobbies.
+- **Bindings** (`mod tests` in [lib.rs](../crates/wasm/src/lib.rs),
+  [online.rs](../crates/wasm/src/online.rs) and [computer.rs](../crates/wasm/src/computer.rs), run
+  natively): the rules re-derived from the interface data alone, without the engine, over random
+  games of every board and rule, so that a wrong conversion shows; setups accepted exactly when the
+  protocol accepts them; keys, tickets and lobbies. For the computer, on random games of every
+  board and rule, with a clock that ticks a millisecond per reading: its move is legal and a
+  function of the request; a finished game has no move; an illegal history is reported at its first
+  illegal move with the engine's reason (in the protocol's order); a setup is answered exactly when
+  it is accepted. `BrowserClock` itself is not tested natively, where it cannot run.
 - **Web** (Vitest and fast-check). [play.test.ts](../web/src/lib/play.test.ts) tests the modes
-  against a `controlledNetwork` whose answers arrive in an order fast-check generates;
-  [match.test.ts](../web/src/lib/match.test.ts) tests the match against a scripted fake game;
+  against a `controlledNetwork` whose answers arrive in an order fast-check generates, and the seats
+  and seeds of games against the computer, that leaving such a game stops the computer, and that a
+  new game starts without the last one's fault;
+  [match.test.ts](../web/src/lib/match.test.ts) tests the match against a scripted fake game,
+including the setup and history each request carries;
+[computer.test.ts](../web/src/lib/computer.test.ts) tests the computer against fake workers: the
+request sent and its seed, answers matched to requests in any order, the minimum time, abandoning,
+every failure shown as a fault (an illegal answer and a worker that cannot be started or sent a
+request included), a failed worker never asked again; over random sequences of games, failures
+and moments of leaving, a fault never outlives its game and every move settles with a legal vertex
+or the game's abandonment; `workerConnect` against a fake `Worker`; `moveSeed` is injective in
+each argument;
   [online.test.ts](../web/src/lib/online.test.ts) pushes events from a fake session, in a fixed
   order, over random games, seats and refusals. Others test setups, layout, navigation, timelines,
   texts, links, storage, and the contrast of player colours (players.test.ts reads app.css, which
@@ -774,7 +861,8 @@ Each layer is tested through its public interface, with property tests first.
   [setup.test-support.ts](../web/src/lib/setup.test-support.ts). `.svelte.ts` modules (runes,
   `$state.raw`) are tested directly, with the Svelte plugin. Only
   [layout.test.ts](../web/src/lib/layout.test.ts) loads the real WebAssembly module, so it needs
-  the output of `npm run wasm`. Components have no tests and are checked in the browser.
+  the output of `npm run wasm`. Components have no tests and are checked in the browser. The worker
+  module is not run by any test: only through the browser.
 
 ## Further reading
 

@@ -8,6 +8,9 @@ export default defineConfig({
   assetsInclude: ["**/*.wasm"],
   // Top-level await is used to initialise the engine's WebAssembly module.
   build: { target: "es2022" },
+  // The computer's worker (computer.worker.ts) is a module, like the page, so that it can import
+  // the engine's bindings as they are.
+  worker: { format: "es" },
   // The theme's stylesheet is read by the tests of the player colours (players.test.ts).
   test: { css: { include: [/\/app\.css/] } },
 });

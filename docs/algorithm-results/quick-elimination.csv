@@ -35,15 +35,15 @@ board,players,matchup,agent,games,wins,draws,losses,first_seat_games,first_seat_
 9×6,2,greedy search:10000,search:10000,8,8,0,0,4,4,4,732,8,7
 9×6,2,search:1000 search:10000,search:1000,8,0,0,8,4,0,4,774,8,6
 9×6,2,search:1000 search:10000,search:10000,8,8,0,0,4,4,4,774,8,6
-5×5,3,random greedy search:1000,random,24,0,0,24,8,0,9,995,24,24
-5×5,3,random greedy search:1000,greedy,24,7,0,17,8,3,9,995,24,24
-5×5,3,random greedy search:1000,search:1000,24,17,0,7,8,6,9,995,24,24
+5×5,3,random greedy search:1000,random,24,1,0,23,8,1,10,993,24,24
+5×5,3,random greedy search:1000,greedy,24,6,0,18,8,3,10,993,24,24
+5×5,3,random greedy search:1000,search:1000,24,17,0,7,8,6,10,993,24,24
 5×5,3,random greedy search:10000,random,24,1,0,23,8,1,8,997,24,24
 5×5,3,random greedy search:10000,greedy,24,4,0,20,8,1,8,997,24,24
 5×5,3,random greedy search:10000,search:10000,24,19,0,5,8,6,8,997,24,24
-5×5,3,random search:1000 search:10000,random,24,1,0,23,8,1,10,1046,24,24
-5×5,3,random search:1000 search:10000,search:1000,24,5,0,19,8,2,10,1046,24,24
-5×5,3,random search:1000 search:10000,search:10000,24,18,0,6,8,7,10,1046,24,24
-5×5,3,greedy search:1000 search:10000,greedy,24,3,0,21,8,3,14,1040,24,22
-5×5,3,greedy search:1000 search:10000,search:1000,24,10,0,14,8,5,14,1040,24,22
-5×5,3,greedy search:1000 search:10000,search:10000,24,11,0,13,8,6,14,1040,24,22
+5×5,3,random search:1000 search:10000,random,24,1,0,23,8,1,9,1047,24,24
+5×5,3,random search:1000 search:10000,search:1000,24,4,0,20,8,1,9,1047,24,24
+5×5,3,random search:1000 search:10000,search:10000,24,19,0,5,8,7,9,1047,24,24
+5×5,3,greedy search:1000 search:10000,greedy,24,3,0,21,8,3,11,1031,24,22
+5×5,3,greedy search:1000 search:10000,search:1000,24,10,0,14,8,4,11,1031,24,22
+5×5,3,greedy search:1000 search:10000,search:10000,24,11,0,13,8,4,11,1031,24,22

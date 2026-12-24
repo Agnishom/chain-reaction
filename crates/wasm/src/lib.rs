@@ -12,6 +12,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod computer;
 pub mod interface;
 pub mod online;
 
@@ -746,7 +747,7 @@ mod tests {
     }
 
     /// The boards of a size: classic, hexagonal, or random.
-    fn boards(rows: u32, cols: u32) -> impl Strategy<Value = Board> {
+    pub(crate) fn boards(rows: u32, cols: u32) -> impl Strategy<Value = Board> {
         prop_oneof![
             Just(Board::Classic),
             Just(Board::Hexagon),

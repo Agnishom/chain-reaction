@@ -1,14 +1,15 @@
-// How this device plays: not yet (the start screen), hot-seat, or online as the host or a guest
-// of a game, one player per device. It decides where each seat's moves come from (the board, or
-// the session), and starts the match's games: a fresh one when hot-seat play begins or a game is
-// opened, and the host's game, replayed without animation, when a guest joins. See
-// docs/design/online.md.
+// How this device plays: not yet (the start screen), hot-seat, against the computer, or online as
+// the host or a guest of a game, one player per device. It decides where each seat's moves come
+// from (the board, the computer, or the session), and starts the match's games: a fresh one when
+// hot-seat play or a game against the computer begins or a game is opened, and the host's game,
+// replayed without animation, when a guest joins. See docs/design/online.md and
+// docs/design/play-vs-computer.md.
 
 import type { JoinError, OpenError, Player, SeatChoice, Setup, Vertex } from "./engine";
 import { joinFragment } from "./link";
 import type { LocalSeat, MoveSource } from "./moves.svelte";
 import type { Hosted, Joined, Network } from "./network";
-import { type Online, createOnline, messageOf } from "./online.svelte";
+import { type Online, type Seat, createOnline, messageOf } from "./online.svelte";
 
 /** What this device is doing. */
 export type Mode =
@@ -16,6 +17,11 @@ export type Mode =
   | { readonly kind: "start" }
   /** Every player is at this device. */
   | { readonly kind: "hotSeat" }
+  /**
+   * The first player is at this device, and the computer plays every other, with the seeds of
+   * its moves derived from the game's `seed`.
+   */
+  | { readonly kind: "computer"; readonly seed: number }
   /** A game is being opened for guests. */
   | { readonly kind: "opening" }
   /** This device hosts a game, which guests join with `link`. */
@@ -57,6 +63,14 @@ function closeLeft(session: { close(): Promise<void> } | undefined): void {
   session?.close().catch(() => undefined);
 }
 
+/** The computer, as play uses it. */
+export interface ComputerPlayer {
+  /** Its moves in a game of seed `seed`. */
+  source(seed: number): MoveSource;
+  /** Leaves the game in progress: the computer stops thinking, and forgets why it could not move. */
+  stop(): void;
+}
+
 /** What play needs. */
 export interface PlayOptions {
   /** The players at this device. */
@@ -67,6 +81,10 @@ export interface PlayOptions {
   readonly restart: (setup: Setup, history: readonly Vertex[]) => void;
   /** The link that joins with `ticket`. */
   readonly link: (ticket: string) => string;
+  /** The computer, which plays every seat but the first in a game against it. */
+  readonly computer: ComputerPlayer;
+  /** A fresh seed for a game against the computer. */
+  readonly drawSeed: () => number;
 }
 
 /** The ticket of the game a guest is joining, or failed to join, in `mode`. */
@@ -79,6 +97,7 @@ function ticketOf(mode: Mode): string | undefined {
       return mode.failure.kind === "join" ? mode.failure.ticket : undefined;
     case "start":
     case "hotSeat":
+    case "computer":
     case "opening":
     case "hosting":
       return undefined;
@@ -101,6 +120,7 @@ export function screenOf(mode: Mode): Screen {
     case "failed":
       return mode.failure.kind === "open" ? "start" : "game";
     case "hotSeat":
+    case "computer":
     case "hosting":
     case "joining":
     case "guest":
@@ -115,9 +135,22 @@ export function hostChoices(players: number): SeatChoice[] {
   }));
 }
 
+/** The player at this device in a game against the computer: the first. */
+export const YOU: Player = 0;
+
+/** Who plays a seat, as the scoreboard shows it: a seat of an online game, or the computer. */
+export type ShownSeat = Seat | { readonly kind: "computer" };
+
+/** The seats of a game against the computer: the first here, the computer in every other. */
+export function computerSeats(players: number): ShownSeat[] {
+  return Array.from({ length: players }, (_, player) => ({
+    kind: player === YOU ? "here" : "computer",
+  }));
+}
+
 /** Play at this device, on the start screen until a mode is chosen or a game is joined. */
 export function createPlay(options: PlayOptions) {
-  const { local, network, restart, link } = options;
+  const { local, network, restart, link, computer, drawSeed } = options;
   let mode = $state.raw<Mode>({ kind: "start" });
   /** Aborted when this device leaves the game in progress, or the attempt to reach one. */
   let leaving = new AbortController();
@@ -130,6 +163,7 @@ export function createPlay(options: PlayOptions) {
         return mode.online;
       case "start":
       case "hotSeat":
+      case "computer":
       case "opening":
       case "joining":
       case "failed":
@@ -137,9 +171,13 @@ export function createPlay(options: PlayOptions) {
     }
   }
 
-  /** Begins an attempt to reach a game: what it is abandoned by. */
+  /**
+   * Begins an attempt to reach a game, leaving the game in progress (online, or against the
+   * computer): what the attempt is abandoned by.
+   */
   function attempt(next: Mode): AbortSignal {
     closeLeft(online());
+    computer.stop();
     leaving.abort();
     leaving = new AbortController();
     mode = next;
@@ -188,14 +226,56 @@ export function createPlay(options: PlayOptions) {
       return ticket === undefined ? "" : joinFragment(ticket);
     },
 
+    /**
+     * Who plays each of a game's `players` seats, where the scoreboard marks them: online, and
+     * against the computer.
+     */
+    seats(players: number): readonly ShownSeat[] | undefined {
+      switch (mode.kind) {
+        case "hosting":
+        case "guest":
+          return mode.online.seats;
+        case "computer":
+          return computerSeats(players);
+        case "start":
+        case "hotSeat":
+        case "opening":
+        case "joining":
+        case "failed":
+          return undefined;
+      }
+    },
+
     /** Where `player`'s moves come from. */
     source(player: Player): MoveSource {
-      return online()?.source(player) ?? local.source;
+      switch (mode.kind) {
+        case "hosting":
+        case "guest":
+          return mode.online.source(player);
+        case "computer":
+          return player === YOU ? local.source : computer.source(mode.seed);
+        case "start":
+        case "hotSeat":
+        case "opening":
+        case "joining":
+        case "failed":
+          return local.source;
+      }
     },
 
     /** Starts a hot-seat game of `setup`, leaving the online game or the attempt, if any. */
     playHere(setup: Setup): void {
       attempt({ kind: "hotSeat" });
+      restart(setup, []);
+    },
+
+    /**
+     * Starts a game of `setup` against the computer, with a fresh seed, leaving the game in
+     * progress (online or not) or the attempt, if any. Also how a game against the computer is
+     * played again.
+     */
+    againstComputer(setup: Setup): void {
+      attempt({ kind: "computer", seed: drawSeed() });
       restart(setup, []);
     },
 
@@ -228,8 +308,9 @@ export function createPlay(options: PlayOptions) {
     join,
 
     /**
-     * Goes back to the start screen, leaving the online game or the attempt to reach one, if
-     * any. The game in progress is abandoned when the next one starts.
+     * Goes back to the start screen, leaving the online game, the computer's (whose worker
+     * stops) or the attempt to reach one, if any. The game in progress is abandoned when the next
+     * one starts.
      */
     home(): void {
       attempt({ kind: "start" });
@@ -238,7 +319,9 @@ export function createPlay(options: PlayOptions) {
     /**
      * Leaves the online game and abandons the attempt to reach one, if any, as the page goes
      * away: its peers are told at once. The mode stays, so that the page's address still brings
-     * a guest back to its game; a page that is shown again calls `resume`.
+     * a guest back to its game; a page that is shown again calls `resume`. A game against the
+     * computer is not left: a page that is unloaded takes the computer's worker with it, and one
+     * kept in the back/forward cache is frozen with it, to go on when shown again.
      */
     close(): void {
       closeLeft(online());
@@ -255,6 +338,7 @@ export function createPlay(options: PlayOptions) {
       switch (mode.kind) {
         case "start":
         case "hotSeat":
+        case "computer":
         case "failed":
           break;
         case "opening":

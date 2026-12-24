@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 workspace = true
 
 [dependencies]
+chain-reaction-ai.workspace = true
 chain-reaction-engine.workspace = true
 chain-reaction-net.workspace = true
 chain-reaction-protocol.workspace = true

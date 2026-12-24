@@ -1,10 +1,13 @@
 //! The explicit evaluation of a position, from the point of view of one player.
 //!
-//! A game that is over is scored exactly ([`Score::Won`], [`Score::Lost`], or a draw at 0), from
-//! the engine's [`End::outcome`](chain_reaction_engine::game::End::outcome): whatever the end
-//! rule, the engine alone says whether and how a game ended. Any other position is estimated by
-//! [`evaluate`], a function of the board alone (not of whose turn it is, nor of the history, nor
-//! of the end rule), as a weighted sum of three terms. For a player `p`, call a vertex
+//! A position is *decided* for a player when the game is over, or when the player is out (under
+//! Elimination, a player who is out never moves again and cannot win, so the game is lost for
+//! them though it goes on). A decided position is scored exactly ([`Score::Won`],
+//! [`Score::Lost`], or a draw at 0), from the engine's
+//! [`End::outcome`](chain_reaction_engine::game::End::outcome) and [`Game::out`]: whatever the
+//! end rule, the engine alone says whether and how a game ended, and who is out. Any other
+//! position is estimated by [`evaluate`], a function of the board alone (not of whose turn it
+//! is, nor of the history, nor of the end rule), as a weighted sum of three terms. For a player `p`, call a vertex
 //! *critical* if it holds one chip fewer than its degree, so that one more chip makes it fire;
 //! an empty vertex is never critical.
 //!
@@ -44,30 +47,40 @@ pub const VULNERABLE: i64 = 3;
 /// estimate (worse to better), then a win.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Score {
-    /// The game is over and someone else won.
+    /// The game is over and someone else won, or the player is out.
     Lost,
-    /// The game is not over, and this is [`evaluate`]'s estimate; or it is drawn, at 0.
+    /// The position is not decided, and this is [`evaluate`]'s estimate; or it is drawn, at 0.
     Estimate(i64),
     /// The game is over and the player won.
     Won,
 }
 
-/// The score of `game` for `player`: exact if the game is over, estimated otherwise.
+/// The exact score of `game` for `player`, if the position is decided for them (see the module
+/// documentation): the game is over, or `player` is out and so has lost.
 #[must_use]
-pub fn score<G: Graph + Clone>(game: &Game<G>, player: Player) -> Score {
+pub fn exact<G: Graph + Clone>(game: &Game<G>, player: Player) -> Option<Score> {
     match game.status() {
-        Status::Over { end, .. } => match end.outcome() {
+        Status::Over { end, .. } => Some(match end.outcome() {
             Outcome::Won(winner) if winner == player => Score::Won,
             Outcome::Won(_) => Score::Lost,
             Outcome::Drawn => Score::Estimate(0),
-        },
-        Status::ToMove { position, .. } => Score::Estimate(evaluate(
+        }),
+        Status::ToMove { .. } => game.out().any(|p| p == player).then_some(Score::Lost),
+    }
+}
+
+/// The score of `game` for `player`: exact if the position is decided for them, estimated
+/// otherwise.
+#[must_use]
+pub fn score<G: Graph + Clone>(game: &Game<G>, player: Player) -> Score {
+    exact(game, player).unwrap_or_else(|| {
+        Score::Estimate(evaluate(
             game.setup().graph(),
             game.setup().players(),
-            position.board(),
+            game.board(),
             player,
-        )),
-    }
+        ))
+    })
 }
 
 /// The estimate of a board for `player`: the weighted sum of the module documentation.

@@ -1,9 +1,9 @@
 <!--
   The start screen, where the mode is chosen: the setup of the game (the board, previewed as it
   will be played, its size, the players and, under Advanced, the end rule), at the defaults or as
-  last chosen in this browser, and one button per way to play. Against the computer joins them once the
-  algorithm exists. While a game is being opened online, it stays here, and so does why it could
-  not be opened.
+  last chosen in this browser, and one button per way to play: here, against the computer, or
+  online. While a game is being opened online, it stays here, and so does why it could not be
+  opened.
 -->
 <script lang="ts">
   import type { Board, EndRule, Setup, SetupLimits } from "./engine";
@@ -31,6 +31,7 @@
     mode,
     onsetup,
     onplayhere,
+    oncomputer,
     onhost,
   }: {
     setup: Setup;
@@ -41,6 +42,8 @@
     onsetup: (setup: Setup) => void;
     /** Starts a hot-seat game of the setup shown. */
     onplayhere: () => void;
+    /** Starts a game of the setup shown against the computer. */
+    oncomputer: () => void;
     /** Opens a game of the setup shown, for guests to join. */
     onhost: () => void;
   } = $props();
@@ -280,6 +283,10 @@
     <button bind:this={playHere} type="button" class="choice primary" onclick={onplayhere}>
       <Icon name="here" />
       Play here
+    </button>
+    <button type="button" class="choice" onclick={oncomputer}>
+      <Icon name="computer" />
+      Against the computer
     </button>
     <!-- Not disabled while the game is being opened, which would drop the focus it holds. -->
     <button
@@ -578,9 +585,10 @@
     outline-offset: 2px;
   }
 
+  /* One way to play per row: three side by side would not fit their labels. */
   .choices {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    grid-template-columns: 1fr;
     gap: 10px;
     width: 100%;
   }

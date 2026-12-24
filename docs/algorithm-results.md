@@ -46,7 +46,7 @@ They differ only in their seeds:
 
 | suite   | seeds   | games | wall time, Most chips                       | wall time, Elimination |
 | :------ | :------ | ----: | :------------------------------------------ | :--------------------- |
-| `quick` | 0 to 3  |   240 | 17.7 s (17.9 s at the merge) on 10 threads  | 17.0 s on 10 threads   |
+| `quick` | 0 to 3  |   240 | 17.7 s (17.9 s at the merge) on 10 threads  | 17.5 s on 10 threads   |
 | `full`  | 0 to 63 | 3,840 | 264.8 s (253.5 s at the merge) on 10 threads | not run                |
 
 The quick suite's games are the first games of the full suite's. It is for frequent checks; its
@@ -80,7 +80,10 @@ games of the quick suite under Elimination.
   which changes the nodes it spends but not its moves (see `crates/ai/src/search.rs`), and the
   CSV's results are the same, game for game. The merge of that branch into main, which added the
   end rules to the arena, reproduced both Most chips CSV files byte for byte, and produced the
-  Elimination results. The node rates were not measured again.
+  Elimination results. The Elimination results were generated again when the search came to
+  count a position where it is out as lost (see [algorithm.md](algorithm.md#the-evaluation)):
+  three of the four 3-player matchups changed, every 2-player game stayed the same, and the Most
+  chips files, where nobody is ever out, cannot change. The node rates were not measured again.
 - **Machine.** The owner's laptop, aarch64-darwin, with 10 threads.
 - **Commands.** Run from the repository root:
 
@@ -141,10 +144,10 @@ the others. With 8 games per pair, these samples are small: read the intervals.
 
 | matchup | random | greedy | search:1000 | search:10000 | 1st player win% |
 |:--|--:|--:|--:|--:|--:|
-| random, greedy, search:1000 | 0.0% | 29.2% | 70.8% | – | 37.5% |
+| random, greedy, search:1000 | 4.2% | 25.0% | 70.8% | – | 41.7% |
 | random, greedy, search:10000 | 4.2% | 16.7% | – | 79.2% | 33.3% |
-| random, search:1000, search:10000 | 4.2% | – | 20.8% | 75.0% | 41.7% |
-| greedy, search:1000, search:10000 | – | 12.5% | 41.7% | 45.8% | 58.3% |
+| random, search:1000, search:10000 | 4.2% | – | 16.7% | 79.2% | 37.5% |
+| greedy, search:1000, search:10000 | – | 12.5% | 41.7% | 45.8% | 45.8% |
 
 **Every matchup.** An opening is the first 4 moves of a game; games and openings are distinct when their seat orders or their moves differ.
 
@@ -186,18 +189,18 @@ the others. With 8 games per pair, these samples are small: read the intervals.
 |  |  | search:10000 | 8 | 8 | 0 | 0 | 100.0 | 67.6–100.0 | 4/4 |  |  |  |  |
 | 9×6 | 2 | search:1000 | 8 | 0 | 0 | 8 | 0.0 | 0.0–32.4 | 0/4 | 50.0 | 96.8 | 8 | 6 |
 |  |  | search:10000 | 8 | 8 | 0 | 0 | 100.0 | 67.6–100.0 | 4/4 |  |  |  |  |
-| 5×5 | 3 | random | 24 | 0 | 0 | 24 | 0.0 | 0.0–13.8 | 0/8 | 37.5 | 41.5 | 24 | 24 |
-|  |  | greedy | 24 | 7 | 0 | 17 | 29.2 | 14.9–49.2 | 3/8 |  |  |  |  |
+| 5×5 | 3 | random | 24 | 1 | 0 | 23 | 4.2 | 0.7–20.2 | 1/8 | 41.7 | 41.4 | 24 | 24 |
+|  |  | greedy | 24 | 6 | 0 | 18 | 25.0 | 12.0–44.9 | 3/8 |  |  |  |  |
 |  |  | search:1000 | 24 | 17 | 0 | 7 | 70.8 | 50.8–85.1 | 6/8 |  |  |  |  |
 | 5×5 | 3 | random | 24 | 1 | 0 | 23 | 4.2 | 0.7–20.2 | 1/8 | 33.3 | 41.5 | 24 | 24 |
 |  |  | greedy | 24 | 4 | 0 | 20 | 16.7 | 6.7–35.9 | 1/8 |  |  |  |  |
 |  |  | search:10000 | 24 | 19 | 0 | 5 | 79.2 | 59.5–90.8 | 6/8 |  |  |  |  |
-| 5×5 | 3 | random | 24 | 1 | 0 | 23 | 4.2 | 0.7–20.2 | 1/8 | 41.7 | 43.6 | 24 | 24 |
-|  |  | search:1000 | 24 | 5 | 0 | 19 | 20.8 | 9.2–40.5 | 2/8 |  |  |  |  |
-|  |  | search:10000 | 24 | 18 | 0 | 6 | 75.0 | 55.1–88.0 | 7/8 |  |  |  |  |
-| 5×5 | 3 | greedy | 24 | 3 | 0 | 21 | 12.5 | 4.3–31.0 | 3/8 | 58.3 | 43.3 | 24 | 22 |
-|  |  | search:1000 | 24 | 10 | 0 | 14 | 41.7 | 24.5–61.2 | 5/8 |  |  |  |  |
-|  |  | search:10000 | 24 | 11 | 0 | 13 | 45.8 | 27.9–64.9 | 6/8 |  |  |  |  |
+| 5×5 | 3 | random | 24 | 1 | 0 | 23 | 4.2 | 0.7–20.2 | 1/8 | 37.5 | 43.6 | 24 | 24 |
+|  |  | search:1000 | 24 | 4 | 0 | 20 | 16.7 | 6.7–35.9 | 1/8 |  |  |  |  |
+|  |  | search:10000 | 24 | 19 | 0 | 5 | 79.2 | 59.5–90.8 | 7/8 |  |  |  |  |
+| 5×5 | 3 | greedy | 24 | 3 | 0 | 21 | 12.5 | 4.3–31.0 | 3/8 | 45.8 | 43.0 | 24 | 22 |
+|  |  | search:1000 | 24 | 10 | 0 | 14 | 41.7 | 24.5–61.2 | 4/8 |  |  |  |  |
+|  |  | search:10000 | 24 | 11 | 0 | 13 | 45.8 | 27.9–64.9 | 4/8 |  |  |  |  |
 
 ### Reading the quick suite under Elimination
 
@@ -213,13 +216,15 @@ These figures were read off the tables above and the CSV files; they are not gen
   agents by at most 3.2 moves.
 - **Three players: the order mostly holds, the margins move.** On 5×5 with 3 players,
   `search:10000` won the most games in every matchup it played, and `random` the fewest in every
-  matchup it played. Each agent's share moved by up to 21 points from the quick suite under Most
-  chips: in the matchup of `random` and both searches, `search:1000` won 20.8% (5 of 24, interval
-  9.2–40.5%) under Elimination and 41.7% (10 of 24, interval 24.5–61.2%) under Most chips. The
-  intervals overlap; 24 games per matchup cannot tell whether the rule changed this.
-- **What this does not show.** The evaluation and the search were not changed for Elimination: the
-  search reads who won from the engine, under any rule, but the evaluation still estimates a
-  position by chips and critical vertices, as for a game won on chips. Whether that suits
+  matchup it played. Each agent's share moved by up to 25 points from the quick suite under Most
+  chips: in the matchup of `random` and both searches, `search:1000` won 16.7% (4 of 24, interval
+  6.7–35.9%) under Elimination and 41.7% (10 of 24, interval 24.5–61.2%) under Most chips, and
+  `search:10000` 79.2% (19 of 24, interval 59.5–90.8%) against 54.2% (13 of 24). The intervals
+  overlap; 24 games per matchup cannot tell whether the rule changed this.
+- **What this does not show.** The evaluation was barely changed for Elimination: the search reads
+  who won, and who is out, from the engine, under any rule, and counts being out as a loss, but the
+  evaluation still estimates every other position by chips and critical vertices, as for a game
+  won on chips. Whether that suits
   Elimination, or the other rules, has not been measured beyond these 240 games.
 
 ## Full suite under Most chips, as generated

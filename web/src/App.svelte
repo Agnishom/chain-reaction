@@ -1,13 +1,16 @@
 <!--
   The page: the start screen, where the mode is chosen, or a match at this device: hot-seat, with
-  every player here, or online, as the host or a guest of a game (see `play`).
+  every player here, against the computer, or online, as the host or a guest of a game (see
+  `play`).
 -->
 <script lang="ts">
   import BoardView from "./lib/board/BoardView.svelte";
   import { tick } from "svelte";
+  import { type Computer, faultText } from "./lib/computer.svelte";
   import type { Player, Setup, SetupLimits, Vertex } from "./lib/engine";
   import { NO_VERTICES } from "./lib/frame";
   import GameOver from "./lib/GameOver.svelte";
+  import Icon from "./lib/Icon.svelte";
   import Invite from "./lib/Invite.svelte";
   import { type Match, winnerOf } from "./lib/match.svelte";
   import type { LocalSeat } from "./lib/moves.svelte";
@@ -26,10 +29,12 @@
     limits,
     boards,
     play,
+    computer,
     keep,
   }: {
     match: Match;
     local: LocalSeat;
+    computer: Computer;
     limits: SetupLimits;
     boards: BoardOracle;
     play: Play;
@@ -51,6 +56,36 @@
   const invitation = $derived(
     mode.kind === "hosting" ? { link: mode.link, seats: mode.online.seats } : undefined,
   );
+
+  /** Why the computer did not move, in a game against it. */
+  const fault = $derived(mode.kind === "computer" ? computer.fault : undefined);
+
+  /**
+   * A new game of the same setup, where the toolbar offers one: in hot-seat play, and against
+   * the computer, with a fresh seed.
+   */
+  const again = $derived.by((): (() => void) | undefined => {
+    switch (mode.kind) {
+      case "hotSeat":
+        return () => {
+          match.newGame();
+        };
+      case "computer":
+        return () => {
+          play.againstComputer(match.setup);
+        };
+      case "start":
+      case "opening":
+      case "hosting":
+      case "joining":
+      case "guest":
+      case "failed":
+        return undefined;
+    }
+  });
+
+  /** Whether going home leaves an online game, or the attempt to reach one. */
+  const leaves = $derived(mode.kind !== "hotSeat" && mode.kind !== "computer");
 
   /** Whether the lobby of the game hosted here is shown: until no seat is open. */
   const lobby = $derived(mode.kind === "hosting" && !mode.online.started);
@@ -111,6 +146,16 @@
     return new Set(match.view.out.filter((player) => !later.has(player)));
   });
 
+  /** Who plays each seat, where the scoreboard marks them: online, and against the computer. */
+  const seats = $derived(play.seats(match.frame.players.length));
+
+  /** The turn of the player to move: the computer's, while it thinks, or someone's to play. */
+  function turnOf(player: Player): string {
+    return seats?.[player]?.kind === "computer"
+      ? `${playerTitle(player)} (the computer) is thinking.`
+      : `${playerTitle(player)} to move.`;
+  }
+
   /** What a screen reader announces. */
   const announcement = $derived.by(() => {
     if (open > 0) {
@@ -121,7 +166,7 @@
         return [
           ...eliminated.map((p) => `${playerTitle(p)} is out.`),
           ...[...skipped].map((p) => `${playerTitle(p)} skipped.`),
-          `${playerTitle(phase.player)} to move.`,
+          turnOf(phase.player),
         ].join(" ");
       case "animating": {
         const cell = match.view.cells[phase.report.vertex];
@@ -165,21 +210,17 @@
     void focusBoard();
   }
 
-  /** A new game: of the same setup in hot-seat play; otherwise, chosen on the start screen. */
+  function againstComputer(): void {
+    play.againstComputer(chosen);
+    void focusBoard();
+  }
+
+  /**
+   * A new game: of the same setup in hot-seat play and against the computer; otherwise, chosen
+   * on the start screen.
+   */
   function newGame(): void {
-    switch (mode.kind) {
-      case "hotSeat":
-        match.newGame();
-        break;
-      case "start":
-      case "opening":
-      case "hosting":
-      case "joining":
-      case "guest":
-      case "failed":
-        home();
-        break;
-    }
+    (again ?? home)();
   }
 
   /**
@@ -221,6 +262,7 @@
       edited = setup;
     }}
     onplayhere={playHere}
+    oncomputer={againstComputer}
     onhost={() => {
       void host();
     }}
@@ -229,26 +271,15 @@
   <main>
     <h1 class="visually-hidden">Chain Reaction</h1>
     <header class="bar">
-      <Scoreboard
-        players={match.frame.players}
-        {current}
-        {skipped}
-        {out}
-        {winner}
-        seats={play.online?.seats}
-      />
+      <Scoreboard players={match.frame.players} {current} {skipped} {out} {winner} {seats} />
       <Toolbar
-        leaves={mode.kind !== "hotSeat"}
+        {leaves}
         invitation={lobby ? undefined : invitation}
         {animating}
         canReplay={match.last !== undefined && !animating}
         rule={match.setup.endRule}
         onhome={home}
-        onnewgame={mode.kind === "hotSeat"
-          ? () => {
-              match.newGame();
-            }
-          : undefined}
+        onnewgame={again}
         onreplay={() => {
           match.replay();
         }}
@@ -263,6 +294,10 @@
         play.online?.dismiss(id);
       }}
     />
+    {#if fault !== undefined}
+      <!-- An alert is announced when it is added. -->
+      <p class="fault" role="alert"><Icon name="warning" />{faultText(fault)}</p>
+    {/if}
     {#if lobby && invitation !== undefined}
       <section class="lobby" aria-label="Invite">
         <Invite bind:this={invite} link={invitation.link} seats={invitation.seats} />
@@ -325,6 +360,13 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px 12px;
+  }
+
+  .fault {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
   }
 
   .lobby {

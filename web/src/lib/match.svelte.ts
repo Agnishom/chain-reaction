@@ -97,6 +97,8 @@ export function createMatch(options: MatchOptions) {
   let frame = $state.raw<Frame>(restingFrame(initial));
   let phase = $state.raw<Phase>(restingPhase(initial));
   let last = $state.raw<MoveReport | undefined>();
+  /** The moves made in the game in progress, in order: the game is `setup` after them. */
+  let history: readonly Vertex[] = [];
 
   /** Aborted when the game in progress is abandoned. */
   let abandon = new AbortController();
@@ -148,7 +150,7 @@ export function createMatch(options: MatchOptions) {
       case "toMove": {
         const { player, legal } = status;
         phase = { kind: "awaiting", player, legal };
-        const vertex = await seat(player)({ view, player, legal }, signal).catch(
+        const vertex = await seat(player)({ setup, history, view, player, legal }, signal).catch(
           (error: unknown) => {
             if (signal.aborted) {
               return undefined;
@@ -171,6 +173,7 @@ export function createMatch(options: MatchOptions) {
             // The seat is asked again.
             break;
           case "played":
+            history = [...history, vertex];
             view = result.report.view;
             last = result.report;
             await show(result.report, signal);
@@ -214,11 +217,11 @@ export function createMatch(options: MatchOptions) {
     /**
      * Abandons the game in progress and starts a new one with `setup` (by default the same), if
      * the engine accepts it; otherwise the game in progress goes on. The new game begins with
-     * the moves of `history` already made, shown at once, without animation (a game joined over
+     * `moves` already made, shown at once, without animation (a game joined over
      * the network); it stops short at a move the engine rejects, which its seat is then asked
      * for.
      */
-    newGame(next: Setup = setup, history: readonly Vertex[] = []): RestartResult {
+    newGame(next: Setup = setup, moves: readonly Vertex[] = []): RestartResult {
       const result = game.restart(next);
       switch (result.kind) {
         case "started": {
@@ -226,13 +229,16 @@ export function createMatch(options: MatchOptions) {
           abandon = new AbortController();
           setup = game.setup();
           let report: MoveReport | undefined;
-          for (const vertex of history) {
+          const made: Vertex[] = [];
+          for (const vertex of moves) {
             const played = game.play(vertex);
             if (played.kind === "rejected") {
               break;
             }
+            made.push(vertex);
             report = played.report;
           }
+          history = made;
           view = report?.view ?? result.view;
           last = report;
           frame = restingFrame(view);

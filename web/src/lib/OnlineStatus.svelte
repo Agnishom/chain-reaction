@@ -31,6 +31,7 @@
     switch (mode.kind) {
       case "start":
       case "hotSeat":
+      case "computer":
         return undefined;
       case "opening":
         return { icon: "online", text: "Opening the game…" };
@@ -59,6 +60,7 @@
         return mode.online.notices;
       case "start":
       case "hotSeat":
+      case "computer":
       case "opening":
       case "joining":
       case "failed":

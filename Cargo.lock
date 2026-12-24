@@ -319,6 +319,7 @@ dependencies = [
 name = "chain-reaction-wasm"
 version = "0.1.0"
 dependencies = [
+ "chain-reaction-ai",
  "chain-reaction-engine",
  "chain-reaction-net",
  "chain-reaction-protocol",

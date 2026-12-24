@@ -158,46 +158,58 @@ const arbitraryGame = arbitrarySize.chain((size) =>
 );
 
 describe("a match", () => {
-  it("asks exactly the players whom the status names, until the game is over", async () => {
-    await fc.assert(
-      fc.property(arbitraryGame, async ({ size, script, end }) => {
-        const fake = scriptedGame(size, script, end);
-        const asked: Player[] = [];
-        let rejected = 0;
-        const seat =
-          (player: Player): MoveSource =>
-          (request) => {
-            asked.push(player);
-            // The seat asked is the one whose turn the status says it is.
-            expect(fake.game.view().status).toMatchObject({ kind: "toMove", player });
-            expect(request.player).toBe(player);
-            const turn = script[fake.index];
-            if (turn !== undefined && rejected < turn.rejections) {
-              rejected += 1;
-              return Promise.resolve(ILLEGAL);
-            }
-            rejected = 0;
-            return Promise.resolve(request.legal[0] ?? ILLEGAL);
-          };
-        const match = createMatch({
-          game: fake.game,
-          seat,
-          motion: () => "full",
-          sleep: instant,
-        });
-        match.start();
-        await match.done;
+  it(
+    "asks exactly the players whom the status names, until the game is over, " +
+      "each with the game's setup and the moves made",
+    async () => {
+      await fc.assert(
+        fc.property(arbitraryGame, async ({ size, script, end }) => {
+          const fake = scriptedGame(size, script, end);
+          const asked: Player[] = [];
+          const made: Vertex[] = [];
+          let rejected = 0;
+          const seat =
+            (player: Player): MoveSource =>
+            (request) => {
+              asked.push(player);
+              // The seat asked is the one whose turn the status says it is.
+              expect(fake.game.view().status).toMatchObject({ kind: "toMove", player });
+              expect(request.player).toBe(player);
+              // The game is its setup and its history: the moves the engine took, in order.
+              expect(request.setup).toEqual(setupOf(size));
+              expect(request.history).toEqual(made);
+              const turn = script[fake.index];
+              if (turn !== undefined && rejected < turn.rejections) {
+                rejected += 1;
+                return Promise.resolve(ILLEGAL);
+              }
+              rejected = 0;
+              const vertex = request.legal[fake.index % request.legal.length] ?? ILLEGAL;
+              made.push(vertex);
+              return Promise.resolve(vertex);
+            };
+          const match = createMatch({
+            game: fake.game,
+            seat,
+            motion: () => "full",
+            sleep: instant,
+          });
+          match.start();
+          await match.done;
 
-        expect(asked).toEqual(
-          script.flatMap((turn) => Array.from({ length: turn.rejections + 1 }, () => turn.player)),
-        );
-        expect(fake.plays).toBe(script.length);
-        expect(match.phase).toEqual({ kind: "over", end });
-        expect(match.frame).toEqual(restingFrame(fake.game.view(), match.last?.vertex));
-      }),
-      { numRuns: 50 },
-    );
-  });
+          expect(asked).toEqual(
+            script.flatMap((turn) =>
+              Array.from({ length: turn.rejections + 1 }, () => turn.player),
+            ),
+          );
+          expect(fake.plays).toBe(script.length);
+          expect(match.phase).toEqual({ kind: "over", end });
+          expect(match.frame).toEqual(restingFrame(fake.game.view(), match.last?.vertex));
+        }),
+        { numRuns: 50 },
+      );
+    },
+  );
 
   it("abandons a game waiting for a move when a new one starts", async () => {
     const size = { rows: 2, cols: 3, players: 2 };
@@ -305,9 +317,9 @@ describe("a match", () => {
             expect(requests).toEqual([]);
           } else {
             expect(replayed.phase).toEqual({ kind: "awaiting", player: next.player, legal: LEGAL });
-            expect(requests.map((request) => [request.player, request.view.moves])).toEqual([
-              [next.player, played.length],
-            ]);
+            expect(
+              requests.map((request) => [request.player, request.view.moves, request.history]),
+            ).toEqual([[next.player, played.length, played]]);
           }
         },
       ),

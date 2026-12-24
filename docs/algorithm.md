@@ -16,23 +16,23 @@ stabilization, move, owner) are those of the [glossary](glossary.md), and those 
 
 The crate depends on the engine alone, plus `rand` and `rand_chacha` for its seeded generator. It
 is pure and deterministic, like the engine: no I/O, no clock of its own, no randomness that is not
-passed in. Nothing in the workspace depends on it yet. The bindings in `crates/wasm` do not expose
-it, so the web app cannot play against it; that is the first slice of
-[play against the computer](design/play-vs-computer.md), still to be built. The library builds for
-`wasm32-unknown-unknown`; only `SystemClock`, which needs the operating system's clock, is left out
-there.
+passed in. The bindings in `crates/wasm` depend on it: `computerMove` plays `Search` under a time
+budget, in a Web Worker of the web app, which is how one plays
+[against the computer](design/play-vs-computer.md) (see [In the browser](#in-the-browser)). The
+library builds for `wasm32-unknown-unknown`; only `SystemClock`, which needs the operating system's
+clock, is left out there.
 
 An agent sees the game only through the engine's public interface: `Game::status()`,
-`Game::legal_moves()`, `Game::play()`, `Game::setup()` (for the graph and the players) and
-`End::outcome()`. It never decides itself whether a game
-is over or who won, so it plays every end rule (Elimination, Most chips, One owner, Fixed horizon,
+`Game::legal_moves()`, `Game::play()`, `Game::setup()` (for the graph and the players),
+`Game::out()` and `End::outcome()`. It never decides itself whether a game
+is over, who won or who is out, so it plays every end rule (Elimination, Most chips, One owner, Fixed horizon,
 Misère; see [end-rules.md](design/end-rules.md)) without knowing which one it is playing.
 
 | Module                                           | Responsibility                                                              |
 | ------------------------------------------------ | --------------------------------------------------------------------------- |
 | [agent.rs](../crates/ai/src/agent.rs)            | `Agent` and its law; `Turn`; `SeededRng` and `seeded`                       |
 | [nonempty.rs](../crates/ai/src/nonempty.rs)      | `NonEmpty`: nonempty sequences, a stable sort, uniform choices              |
-| [evaluation.rs](../crates/ai/src/evaluation.rs)  | `Score`, `score` (exact or estimated) and `evaluate` with its weights        |
+| [evaluation.rs](../crates/ai/src/evaluation.rs)  | `Score`, `exact`, `score` (exact or estimated) and `evaluate` with its weights |
 | [random.rs](../crates/ai/src/random.rs), [greedy.rs](../crates/ai/src/greedy.rs) | the baselines `Random` and `Greedy`        |
 | [search.rs](../crates/ai/src/search.rs)          | `Search`: alpha-beta with iterative deepening; `Value`, `Analysis`, `alpha_beta` |
 | [budget.rs](../crates/ai/src/budget.rs)          | `Budget` (nodes or time), `Clock`, `Unclocked`, `SystemClock`               |
@@ -92,9 +92,15 @@ with `N` nodes.
 
 [evaluation.rs](../crates/ai/src/evaluation.rs) values a game for a player `p`:
 
-- `score(game, p)` is exact when the game is over: `Score::Won` if `End::outcome()` is a win for
-  `p`, `Score::Lost` if it is a win for someone else, and `Score::Estimate(0)` for a draw (which
-  the board-decided ends, a fixed horizon and nobody able to place, can give). Otherwise it is
+- A position is _decided_ for `p` when the game is over, or when `p` is out (`Game::out()`):
+  under Elimination a player who is out never moves again and cannot win, so the game is lost for
+  them though it goes on. `exact(game, p)` is the score of a decided position: `Score::Won` if
+  `End::outcome()` is a win for `p`, `Score::Lost` if it is a win for someone else or `p` is out,
+  and `Score::Estimate(0)` for a draw. In practice only a fixed horizon gives draws: an end where
+  nobody can place (`End::NoOneCanPlace`) could too, but no game has been seen to reach it (the
+  engine's property `every_rule_ends_a_game_within_the_turn_bound` asserts that none of its random
+  games does, under any rule; see [architecture.md](architecture.md#games)). `score(game, p)`
+  is `exact(game, p)` for a decided position, and otherwise
   `Score::Estimate(evaluate(graph, players, board, p))`. The derived order of `Score` is the
   player's preference: a loss, then estimates from worse to better, then a win.
 - `evaluate` is a function of the board alone: not of whose turn it is, nor of the history, nor of
@@ -126,7 +132,8 @@ summarises them.
 move where the search starts, as a `Value`:
 
 - `Lost { ply }`, `Estimate(e)` or `Won { ply }`, where `ply` is the number of moves from the root
-  to a game that is over, and `Estimate` is the evaluation (or a draw, at 0);
+  to a position decided for the root player (the game is over, or the root player is out), and
+  `Estimate` is the evaluation (or a draw, at 0);
 - ordered by the root player's preference: losses (sooner worse), then estimates, then wins
   (sooner better). So the search prefers the quickest win and, when lost, the slowest loss.
 - `Lost { ply: 0 }` and `Won { ply: 0 }` (a game over before any move) are never returned by a
@@ -140,8 +147,9 @@ hand-made test checks a position where a skip makes the root player move twice i
 paranoid win is a forced win against any play of the others; a paranoid loss need not be one, since
 the others need not cooperate.
 
-**Minimax at depth `d`.** The depth-`d` value of a position is its exact value if the game is over,
-its estimate if `d = 0`, and otherwise the greatest (max node) or least (min node) depth-`(d − 1)`
+**Minimax at depth `d`.** The depth-`d` value of a position is its exact value if it is decided
+for the root player (a decided position is never expanded: a player who is out stays out, so every
+line below it is lost too), its estimate if `d = 0`, and otherwise the greatest (max node) or least (min node) depth-`(d − 1)`
 value of the positions after its legal moves.
 
 **Alpha-beta.** `alpha_beta(turn, depth, rng)` computes the depth-`d` value of the root exactly,
@@ -151,7 +159,7 @@ bound on the same side. At the root, each move after the first is searched in th
 `(best so far, +∞)`, since only a strictly greater value changes the choice.
 
 **Move ordering.** Before a position's moves are searched, each child is valued as a leaf (exactly
-if the game is over, by the evaluation otherwise). A max node searches the best first, a min node
+if it is decided for the root player, by the evaluation otherwise). A max node searches the best first, a min node
 the worst first (for the root player), by a stable sort. At the root, ties are broken by a key
 drawn from the generator for each move, once per choice, so that equal moves are chosen uniformly
 and the choice is a function of the seed. The order of the root's moves is the same at every depth.
@@ -166,12 +174,12 @@ moves in that order (the first is a best one) and plays no nodes. Then it search
 3. the move is forced (one legal move);
 4. a completed search is _final_: deeper searches would give the same value and move. It is final
    when it is
-   - _exact:_ no position was valued at the horizon, so a deeper search visits the same positions
-     with the same values; or
+   - _exact:_ every line reached a decided position, so no position was valued at the horizon,
+     and a deeper search visits the same positions with the same values; or
    - _decisive:_ its value is `Won { ply: p }` or `Lost { ply: p }` with `p ≤ d`. A win means a
      strategy that wins within `p` moves against every play of the others, every line of which
      ends within the depth; a deeper search finds the same strategy and no faster one. A loss is
-     symmetric.
+     symmetric: the others can win, or put the root player out, within `p` moves.
 
 The result is an `Analysis { best, value, depth, certainty, nodes }`, where `nodes` counts every
 node played, the discarded search's included.
@@ -192,9 +200,40 @@ played by `Turn::of`, are not counted.
 **Clocks.** The crate reads no clock of its own. A `Clock` gives the time elapsed since its origin,
 and its law says that time never decreases. `Unclocked` is a type with no values, so a budget over
 it can only count nodes. `SystemClock` is the operating system's monotonic clock, which nothing in
-the workspace uses yet; it does not exist on `wasm32-unknown-unknown`, where the browser is to
-supply its own clock (`performance.now()` in a Web Worker, by the design of
-[play against the computer](design/play-vs-computer.md)).
+the workspace uses yet; it does not exist on `wasm32-unknown-unknown`, where the browser supplies
+its own clock, `BrowserClock` of the bindings (below).
+
+## In the browser
+
+The web app plays the algorithm through `computerMove` in
+[crates/wasm/src/computer.rs](../crates/wasm/src/computer.rs), called in a Web Worker that loads its
+own instance of the WebAssembly module, so that the search never blocks the page
+([architecture.md](architecture.md#the-life-of-a-move) follows a move through it).
+
+- **What it is sent:** the setup, the history, a seed (`u32`) and a budget in milliseconds. It
+  replays the history through the engine and refuses, as a value, a rejected setup, an illegal
+  history or a game that is over; otherwise it builds the `Turn` and runs `Search::analyse` with
+  `seeded(seed)`, `Budget::Time { limit: budget, clock: BrowserClock }` and no maximum depth, and
+  answers with the vertex, the depth reached and the nodes played.
+- **The clock:** `BrowserClock` reads `performance.now()`, which exists in pages and in workers, and
+  keeps its latest reading, so that it obeys the law of `Clock` whatever the browser reports; a
+  reading that is not a time counts as the end of time, which ends the search at its depth-1
+  result.
+- **The budget:** 500 ms a move (`BUDGET_MS` in
+  [computer.svelte.ts](../web/src/lib/computer.svelte.ts)), the lead's "about half a second". As
+  under any time budget, the search may overrun by one expansion; a forced move, or one whose
+  search is final early, is answered sooner. The page shows no move of the computer sooner than
+  300 ms after asking (`MINIMUM_MS`), so that it can be seen. There is one strength.
+- **Seeds:** a game draws a seed with `crypto.getRandomValues` when it starts, and the seed of each
+  move is `moveSeed(game seed, moves made)`, the finalizer of MurmurHash3 applied to the game's seed
+  xor the mixed number of moves: a bijection of each argument, so every move of a game has its own
+  seed and no two games share one at the same move. Under a time budget the depth reached depends
+  on the machine and its load, so a game is reproducible only from its recorded moves, or under a
+  node budget, as in the arena.
+- **Validation:** the page accepts the vertex only if it is one of the legal moves its own engine
+  reported, and plays it through that engine, like any move. An answer that is not legal is shown
+  as the computer's fault (`illegal`) rather than asked again: the same request, with the same
+  seed, would get the same answer.
 
 ## The arena
 
@@ -289,11 +328,13 @@ come from [support.rs](../crates/ai/tests/properties/support.rs), which draws ev
   iterative deepening plays alpha-beta's move at the depth it reaches, within its budget, stops
   early only when it must, and stops at the first final value; the same under a time budget, on a
   deterministic ticking clock; the search is a function of seed and budget; it takes a win in one
-  under any budget and avoids a loss in two at depth 2 (these last three on grids up to 4 × 4 with
-  2 to 4 players). Positions made by hand, under Most chips (under Elimination some of their moves would
+  under any budget and avoids a loss in two at depth 2, where being put out counts as a loss (these
+  last three on grids up to 4 × 4 with 2 to 4 players). Positions made by hand, under Most chips (under Elimination some of their moves would
   end the game): the only winning move on a 2 × 3 grid, the only safe move there (which Greedy
   misses), and a 3 × 3 position with three players where a skipped player makes the root move twice
-  in a row, which a search assuming the next seat always moves gets wrong.
+  in a row, which a search assuming the next seat always moves gets wrong. Under Elimination, a
+  3 × 2 position with three players where some moves let the next player put the mover out, which
+  the search to depth 2 avoids under every seed tried.
 - [arena.rs](../crates/ai/tests/properties/arena.rs): under every end rule, a game is a function of
   its seed and replays through the engine to its recorded outcome, and fails exactly when the
   engine refuses its setup; a tournament leaves out exactly the boards and numbers of players the
@@ -305,17 +346,18 @@ come from [support.rs](../crates/ai/tests/properties/support.rs), which draws ev
 The engine's own tests check `End::outcome` against the final board under every rule
 (`the_outcome_agrees_with_the_final_board` in
 [rules.rs](../crates/engine/tests/properties/rules.rs)). `cargo test --workspace`, and so
-`nix flake check`, runs all of them; no gate builds the crate for WebAssembly.
+`nix flake check`, runs all of them. The binding `computerMove` has its own property tests in
+`mod tests` of [computer.rs](../crates/wasm/src/computer.rs), on a clock that ticks a millisecond
+per reading: its move is legal and a function of the request, and a finished game, an illegal
+history and a rejected setup are reported. The crate is built for WebAssembly as a dependency of
+the bindings (`scripts/build-wasm`, and so the flake's web build); no test runs it there.
 
 ## Limits
 
 - **One evaluation for every rule.** The evaluation scores chips and critical vertices, as for a
-  game won on chips, whatever the end rule. The search reads every end from the engine, so it never
-  misjudges a game that is over, but its estimates ignore the rule: under Misère a critical vertex
+  game won on chips, whatever the end rule. The search reads every end, and who is out, from the
+  engine, so it never misjudges a decided position, but its estimates ignore the rule: under Misère a critical vertex
   is also a way to lose, and under a fixed horizon the number of moves left matters.
-- **Out is not lost.** Under Elimination with three or more players, a position where the root
-  player is out but the game goes on is estimated by the evaluation, not scored as a loss, though
-  an out player can no longer win.
 - **Paranoia.** With three or more players the search assumes the others play against it. They do
   not, so it plays too defensively; the measured margins with three players are smaller.
 - **Shallow on large boards.** On 9×6, 1,000 nodes buy depth 1 for most of a game, where Search
@@ -324,5 +366,7 @@ The engine's own tests check `End::outcome` against the final board under every 
 - **Measured against itself.** Greedy and both searches share the evaluation, so the suites measure
   the value of depth under it, not its quality. Random is beaten in 92–100% of games and shows
   nothing more.
-- **Not yet in the browser.** No binding exposes the agents, nothing supplies a browser clock, and
-  the time budget has only been tested on a simulated clock.
+- **Timed only in the browser.** The time budget is tested on a simulated clock; `BrowserClock`
+  itself runs only in the browser, and has been checked there by hand, not by a test. How deep
+  500 ms reaches in the browser has not been measured.
+- **One strength.** The browser offers one budget; choosing a strength is a later item.
