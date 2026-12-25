@@ -293,8 +293,10 @@
             tagref = checkRepo "tagref" [ pkgs.tagref ] "tagref check";
 
             # Local links and anchors in Markdown files resolve. Offline: no network access. old/ is
-            # the archived Python game, kept as it was.
+            # the archived Python game, kept as it was. lychee builds its HTTP client even offline,
+            # and the Linux build sandbox has no CA certificates, so it is given nixpkgs' bundle.
             markdown-links = checkRepo "markdown-links" [ pkgs.lychee ] ''
+              export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
               lychee --offline --no-progress --include-fragments --root-dir "$PWD" --exclude-path old './**/*.md'
             '';
 
