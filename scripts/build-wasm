@@ -10,6 +10,10 @@
 # the debuggers' names of functions, which the release build would otherwise carry (about a
 # quarter of its size).
 #
+# Beside each module, a JSON file records its size in bytes ({ "bytes": n }): the page shows the
+# download of the network's module against it, since a compressed response's Content-Length gives
+# the compressed size (docs/design/wasm-split.md).
+#
 # The output is generated, never committed: it is ignored by git, Prettier and ESLint, and the
 # flake checks that it is not in the repository. [tag:wasm-output]
 set -euo pipefail
@@ -23,4 +27,6 @@ for crate in chain-reaction-wasm chain-reaction-wasm-net; do
     --target wasm32-unknown-unknown -p "$crate"
   wasm-bindgen --target web --remove-name-section --out-dir "$out_dir" \
     "$target_dir/wasm32-unknown-unknown/release/${crate//-/_}.wasm"
+  module="$out_dir/${crate//-/_}_bg.wasm"
+  printf '{ "bytes": %d }\n' "$(($(wc -c <"$module")))" >"$module.json"
 done

@@ -9,6 +9,7 @@
   import { type Command, type Hint, type Path, keyOf, suggested } from "./lib/analysis-tree";
   import type { Analyst } from "./lib/analyst.svelte";
   import BoardView from "./lib/board/BoardView.svelte";
+  import type { DownloadTracker } from "./lib/download.svelte";
   import { tick, untrack } from "svelte";
   import { type Computer, faultText } from "./lib/computer.svelte";
   import type {
@@ -57,6 +58,8 @@
     rehearse,
     replay,
     motion,
+    netDownload,
+    preloadNet,
   }: {
     match: Match;
     local: LocalSeat;
@@ -80,6 +83,10 @@
     replay: (setup: Setup, moves: readonly Vertex[]) => readonly GameView[] | undefined;
     /** Whether to animate with reduced motion, asked when it matters. */
     motion: () => Motion;
+    /** The download of the module of online play. */
+    netDownload: Pick<DownloadTracker, "current">;
+    /** Starts fetching the module of online play, before it is needed. */
+    preloadNet: () => void;
   } = $props();
 
   const mode = $derived(play.mode);
@@ -732,6 +739,8 @@
     onhost={() => {
       void host();
     }}
+    download={netDownload.current}
+    onnearhost={preloadNet}
   />
 {:else if mode.kind === "review"}
   {#key mode}
@@ -776,6 +785,7 @@
       </header>
       <OnlineStatus
         {mode}
+        download={netDownload.current}
         ondismiss={(id: number) => {
           play.online?.dismiss(id);
         }}

@@ -8,12 +8,11 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 
 In the owner's order of priority, from `queue.toml`.
 
-1. [A progress bar while the network's module downloads](#net-load-progress) (feature, open)
-2. [Installable and offline: manifest, icons, service worker](#pwa-shell) (feature, open)
-3. [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
-4. [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature, waiting for [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials))
-5. [Online play on phones: surviving the background](#online-mobile) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
-6. [Which end rule is most natural?](#compare-end-rules) (question, open)
+1. [Installable and offline: manifest, icons, service worker](#pwa-shell) (feature, open)
+2. [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
+3. [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature, waiting for [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials))
+4. [Online play on phones: surviving the background](#online-mobile) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
+5. [Which end rule is most natural?](#compare-end-rules) (question, open)
 
 ## Waiting for the owner
 
@@ -54,7 +53,7 @@ flowchart LR
   lean_rules["Define the rules in Lean"]:::done
   literature_survey["What theory is known about the game?"]:::done
   mathlib["Package Mathlib for the Nix build"]:::done
-  net_load_progress["A progress bar while the network's module downloads"]:::open
+  net_load_progress["A progress bar while the network's module downloads"]:::done
   network_protocol["Design the network protocol"]:::done
   online_mobile["Online play on phones: surviving the background"]:::open
   online_review["Does online play look and feel right?"]:::open
@@ -157,7 +156,6 @@ flowchart LR
 - [How many firings before a stabilization ends?](#firing-bound) (question)
 - [Does hot-seat play look and feel right?](#hotseat-review) (question)
 - [The end rules in Lean](#lean-end-rules) (task)
-- [A progress bar while the network's module downloads](#net-load-progress) (feature)
 - [Does online play look and feel right?](#online-review) (question)
 - [Let the host free a seat](#online-seat-control) (question)
 - [Installable and offline: manifest, icons, service worker](#pwa-shell) (feature)
@@ -424,9 +422,9 @@ flowchart LR
 
 **A progress bar while the network's module downloads**
 
-- feature · open · [note](items/net-load-progress.md)
+- feature · done · [note](items/net-load-progress.md)
 - Depends on: [Split the WebAssembly: load networking only for online play](#wasm-split)
-- Log: [Decided: a progress bar while online play downloads](entries/2026-12-24-net-load-progress.md)
+- Log: [A progress bar while the network's module downloads](entries/2026-12-25-net-load-progress.md), [Decided: a progress bar while online play downloads](entries/2026-12-24-net-load-progress.md)
 
 ### network-protocol
 

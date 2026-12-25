@@ -6,6 +6,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ## Entries
 
+- 2026-12-25 [A progress bar while the network's module downloads](entries/2026-12-25-net-load-progress.md) · [web](#web) [build](#build)
 - 2026-12-24 [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md) · [decision](#decision) [web](#web) [build](#build)
 - 2026-12-24 [The WebAssembly split in two: online play loaded on demand](entries/2026-12-24-wasm-split-built.md) · [web](#web) [build](#build)
 - 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md) · [decision](#decision) [web](#web)
@@ -61,6 +62,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### build
 
+- 2026-12-25 [A progress bar while the network's module downloads](entries/2026-12-25-net-load-progress.md)
 - 2026-12-24 [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md)
 - 2026-12-24 [The WebAssembly split in two: online play loaded on demand](entries/2026-12-24-wasm-split-built.md)
 - 2026-12-24 [GitHub Pages, and the remote's older history in old/](entries/2026-12-24-github-pages.md)
@@ -186,6 +188,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### web
 
+- 2026-12-25 [A progress bar while the network's module downloads](entries/2026-12-25-net-load-progress.md)
 - 2026-12-24 [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md)
 - 2026-12-24 [The WebAssembly split in two: online play loaded on demand](entries/2026-12-24-wasm-split-built.md)
 - 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md)

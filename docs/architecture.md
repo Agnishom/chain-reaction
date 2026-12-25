@@ -583,15 +583,26 @@ engine's module, and only [net.ts](../web/src/lib/net.ts) those of the network's
 the types they re-export, and the computer's worker and the analysis worker load their own
 instances of the engine's module through `loadComputer` and `loadAnalysis`. The page imports the
 engine's module at start, and net.ts only dynamically: [network.ts](../web/src/lib/network.ts)
-`import()`s it the first time a game is hosted or joined (memoised by `loadOnce`; a failed load
-is forgotten, so that the next attempt tries again), and main.ts starts that load at once (`preloadNet`), alongside
-the engine's, when the page opens on a join link. Every other import of net.ts is `import type`,
+`import()`s it the first time a game is hosted or joined (`loadNetOnce`, memoised by `loadOnce`; a
+failed load is forgotten, so that the next attempt tries again), and starts that load sooner
+(`preloadNet`): main.ts at once, alongside the engine's, when the page opens on a join link, and the
+start screen when the pointer enters *Host online* or focus reaches it. Every other import of net.ts is `import type`,
 which leaves no import in the built code, so Vite emits net.ts, its bindings and the network's
 `.wasm` as a chunk of their own: a page that never plays online fetches `index.html`, the page's
 script and stylesheet and the engine's `.wasm` (and a worker's script for a game against the
 computer, the analysis or a review), never the network's. While the module loads, the page is in the
 `opening` or `joining` mode, and shows "Opening the game…" or "Joining…" (a guest's "Connecting to
-the host…" comes after, once `NetGuest.join` has resolved). A module that could not be loaded is the
+the host…" comes after, once `NetGuest.join` has resolved), with a progress bar
+([DownloadBar](../web/src/lib/DownloadBar.svelte)) under it. network.ts fetches the network's
+`.wasm` itself, from `NET_MODULE.url`, and hands `loadNet` the response, whose body a download
+tracker ([download.svelte.ts](../web/src/lib/download.svelte.ts), `netDownload`) counts as the
+bindings' init reads it (so the module still compiles as it streams in). The bar shows the bytes
+counted against `NET_MODULE.bytes`, the module's size as built, which scripts/build-wasm records
+beside it (`chain_reaction_wasm_net_bg.wasm.json`): a compressed response's `Content-Length` gives
+the compressed size, while its body yields the bytes as sent before compression. More bytes than
+recorded show an indeterminate bar, never a wrong share. The tracker marks a download stalled after
+5 s without a byte, and the bar then says "Slow connection". The bar appears only after the
+download has run for 300 ms (a CSS animation of its visibility), so a cached module shows none. A module that could not be loaded is the
 failure `notLoaded` of the open or the join, which asks the player to check the connection or
 reload the page: the chunk's files are named by their hash, so a page loaded before the site was
 deployed again cannot fetch them once they changed, and trying again helps only when the page was
@@ -599,7 +610,8 @@ offline. The
 exceptions are the tests: `layout.test.ts`, `previewer.test.ts`, `undo.test.ts` and `replay.test.ts` import the engine's generated
 module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsInclude` in
 [vite.config.ts](../web/vite.config.ts)) and pass it to `loadEngine` as a `data:` URL, and
-`qr.test.ts` passes the network's (`chain_reaction_wasm_net_bg.wasm?inline`) to `loadNet`.
+`qr.test.ts` passes the network's (`chain_reaction_wasm_net_bg.wasm?inline`) to `loadNet`. The
+tracker's tests count bodies built in the test.
 
 | Module                                                                              | Responsibility                                                                                                   |
 | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -625,8 +637,8 @@ module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsIn
 | [mini-board.ts](../web/src/lib/mini-board.ts), [chips.ts](../web/src/lib/chips.ts) | a board in miniature as a few SVG paths (`miniBoard`, remembered per board by `rememberedBoard`); where a cell's chips sit (`slotsOf`, `chipRadius`), shared with `CellFace` |
 | [outcome-bar.ts](../web/src/lib/outcome-bar.ts) | the tug-of-war bar of a move: how far a score leans your way (`lean`, `scaleFor`) and the range of the replies (`barOf`) |
 | [online.svelte.ts](../web/src/lib/online.svelte.ts)                                 | adapts a host or guest session to move sources, seats, connection and notices                                    |
-| [net.ts](../web/src/lib/net.ts)                                                     | the network's module: `loadNet` (the bindings `NetHost`, `NetGuest`, `PeerKey` and `qrMatrix`, once loaded) and the types of online play; its values imported only by network.ts, dynamically (and by the tests) |
-| [network.ts](../web/src/lib/network.ts)                                             | `Session`s over `NetHost` and `NetGuest`; peer keys; `netNetwork`, online play over a loader of the network's module, which reports a failed load as `notLoaded`; that module loaded at the first host or join (`loadOnce`; `preloadNet` to start sooner); the join link's QR code (`Hosted.qr`) |
+| [net.ts](../web/src/lib/net.ts)                                                     | the network's module: `loadNet` (the bindings `NetHost`, `NetGuest`, `PeerKey` and `qrMatrix`, once loaded from a response or a URL), `NET_MODULE` (its URL and size as built) and the types of online play; its values imported only by network.ts, dynamically (and by the tests) |
+| [network.ts](../web/src/lib/network.ts)                                             | `Session`s over `NetHost` and `NetGuest`; peer keys; `netNetwork`, online play over a loader of the network's module, which reports a failed load as `notLoaded`; that module loaded at the first host or join (`loadNetOnce`; `preloadNet` to start sooner), its download followed (`netDownload`); the join link's QR code (`Hosted.qr`) |
 | [setup.ts](../web/src/lib/setup.ts)                                                 | start-screen setups: `choose`, `adjust`, `ruleOfKind`, `unavailability`, `parseSetup`, `setupText`; `BoardOracle` |
 | [kept-setup.ts](../web/src/lib/kept-setup.ts), [kept-key.ts](../web/src/lib/kept-key.ts) | the setup, the seat and the preview option kept in `localStorage`; a key kept in storage, with a `KeyCodec`  |
 | [link.ts](../web/src/lib/link.ts)                                                   | join links: `joinFragment`, `joinLink`, `joinTicket`                                                             |
@@ -648,6 +660,8 @@ the Scoreboard; the code is the hosting mode's `qr`, computed once by `qrMatrix`
 is opened, or none if the link fits in no code; [QrCode](../web/src/lib/QrCode.svelte) draws it
 as one SVG path with [qr.ts](../web/src/lib/qr.ts): dark modules on white with a 4-module quiet
 zone in both themes, named "QR code of the join link"), [OnlineStatus](../web/src/lib/OnlineStatus.svelte),
+[DownloadBar](../web/src/lib/DownloadBar.svelte) (a native `<progress>`, indeterminate without a
+share, named "Downloading online play"),
 [Glyph](../web/src/lib/Glyph.svelte) and [Icon](../web/src/lib/Icon.svelte) (with
 [icons.ts](../web/src/lib/icons.ts)). Their words come from rules-text.ts and online-text.ts, which
 switch exhaustively over the interface unions. A `CellFace` has threshold − 1 slots (the most chips
@@ -1197,7 +1211,9 @@ carry the holes, not the seed. Decisions and reasons are in [boards.md](design/b
   --remove-name-section` on each (dropping the debuggers' names of functions, about a quarter of
   the release build) into `web/src/lib/wasm` (or a given directory), which then holds
   `chain_reaction_wasm.js`, `chain_reaction_wasm.d.ts` and `chain_reaction_wasm_bg.wasm`, and the
-  same three files of `chain_reaction_wasm_net` [`build-wasm` tag](../scripts/build-wasm). It needs
+  same three files of `chain_reaction_wasm_net`, each `.wasm` with a JSON file of its size in
+  bytes beside it (`chain_reaction_wasm_net_bg.wasm.json`, read by the page's progress bar)
+  [`build-wasm` tag](../scripts/build-wasm). It needs
   the dev shell: the C compilers for ring and blake3, and a wasm-bindgen-cli of the pinned version.
 - The output is generated and never committed [`wasm-output` tag](../scripts/build-wasm): git,
   Prettier and ESLint ignore it, and a check fails if it, `web/dist`, `target` or `theory/.lake` is

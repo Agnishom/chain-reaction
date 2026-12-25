@@ -4,13 +4,24 @@
   game, or on its way to one.
 -->
 <script lang="ts">
+  import type { Download } from "./download.svelte";
+  import DownloadBar from "./DownloadBar.svelte";
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
   import { connectionText, joinErrorText, openErrorText, problemText } from "./online-text";
   import type { Connection, Notice } from "./online.svelte";
   import type { Mode } from "./play.svelte";
 
-  let { mode, ondismiss }: { mode: Mode; ondismiss: (id: number) => void } = $props();
+  let {
+    mode,
+    download,
+    ondismiss,
+  }: {
+    mode: Mode;
+    /** The download of what online play needs, shown while the game is being joined or opened. */
+    download: Download;
+    ondismiss: (id: number) => void;
+  } = $props();
 
   function iconOf(connection: Connection): IconName {
     switch (connection.kind) {
@@ -77,6 +88,9 @@
       <Icon name={status.icon} />
       <span>{status.text}</span>
     </p>
+    {#if mode.kind === "opening" || mode.kind === "joining"}
+      <DownloadBar {download} label="Downloading online play" />
+    {/if}
     {#if notices.length > 0}
       <ul class="notices" role="log" aria-live="assertive">
         {#each notices as notice (notice.id)}

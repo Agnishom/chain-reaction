@@ -6,6 +6,8 @@
   being opened online, it stays here, and so does why it could not be opened.
 -->
 <script lang="ts">
+  import type { Download } from "./download.svelte";
+  import DownloadBar from "./DownloadBar.svelte";
   import type { Board, EndRule, Setup, SetupLimits } from "./engine";
   import Glyph from "./Glyph.svelte";
   import Icon from "./Icon.svelte";
@@ -39,6 +41,8 @@
     oncomputer,
     onanalysis,
     onhost,
+    download,
+    onnearhost,
   }: {
     setup: Setup;
     limits: SetupLimits;
@@ -62,6 +66,10 @@
     onanalysis: () => void;
     /** Opens a game of the setup shown, for guests to join. */
     onhost: () => void;
+    /** The download of what online play needs, shown while the game is being opened. */
+    download: Download;
+    /** The player is near *Host online* (pointer or focus on it): what it needs can be fetched. */
+    onnearhost: () => void;
   } = $props();
 
   /** The steppers of the setup. */
@@ -305,6 +313,9 @@
     <p class="message" role="status">
       {#if opening}<Icon name="online" />Opening the game…{:else if note !== undefined}{note}{/if}
     </p>
+    {#if opening}
+      <DownloadBar {download} label="Downloading online play" />
+    {/if}
     <p class="message error" role="alert">
       {#if failure !== undefined}<Icon name="warning" />{openErrorText(failure)}{/if}
     </p>
@@ -340,6 +351,8 @@
       type="button"
       class="choice"
       aria-disabled={opening}
+      onpointerenter={onnearhost}
+      onfocus={onnearhost}
       onclick={(event) => {
         // A click does not focus a button everywhere (Safari): the focus follows the choice.
         event.currentTarget.focus();

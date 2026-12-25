@@ -10,6 +10,8 @@
 // data (setups, records, views) that the page already uses, and each validates what it gets.
 
 import initNet, { NetGuest, NetHost, PeerKey, qrMatrix } from "./wasm/chain_reaction_wasm_net.js";
+import moduleSize from "./wasm/chain_reaction_wasm_net_bg.wasm.json";
+import moduleUrl from "./wasm/chain_reaction_wasm_net_bg.wasm?url";
 
 export type {
   ConnectionStatus,
@@ -50,10 +52,16 @@ export interface Net {
 }
 
 /**
- * Loads the module of online play. It is fetched from `module`, by default from next to the
- * bindings; the tests, which run outside a browser, pass it inline as a `data:` URL.
+ * Where the module of online play is fetched from, and its size in bytes as built, recorded by
+ * scripts/build-wasm [ref:build-wasm]: a compressed response's Content-Length is no guide to it.
  */
-export async function loadNet(module?: string): Promise<Net> {
-  await initNet(module === undefined ? undefined : { module_or_path: module });
+export const NET_MODULE = { url: moduleUrl, bytes: moduleSize.bytes } as const;
+
+/**
+ * Loads the module of online play from `module`: a response to its fetch (network.ts follows the
+ * download), or a URL; the tests, which run outside a browser, pass it inline as a `data:` URL.
+ */
+export async function loadNet(module: Promise<Response> | string): Promise<Net> {
+  await initNet({ module_or_path: module });
   return { NetHost, NetGuest, PeerKey, qrMatrix };
 }

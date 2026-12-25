@@ -17,7 +17,7 @@ import {
 import { joinLink, joinTicket } from "./lib/link";
 import { createMatch } from "./lib/match.svelte";
 import { localSeat } from "./lib/moves.svelte";
-import { browserNetwork, preloadNet } from "./lib/network";
+import { browserNetwork, netDownload, preloadNet } from "./lib/network";
 import { createPlay } from "./lib/play.svelte";
 import { parsePreview } from "./lib/preview";
 import { createPreviewer } from "./lib/previewer.svelte";
@@ -121,6 +121,8 @@ mount(App, {
     rehearse,
     replay,
     motion,
+    netDownload,
+    preloadNet,
   },
 });
 

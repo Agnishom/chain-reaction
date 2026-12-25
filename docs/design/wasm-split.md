@@ -72,3 +72,14 @@ What the build decided within the calls above ([entry](../../devlog/entries/2026
     the button still downloads nothing.
   - A failed or aborted download stays the existing `notLoaded` failure, and the next attempt
     starts over.
+- **As built (2026-12-25)** ([entry](../../devlog/entries/2026-12-25-net-load-progress.md)):
+  - **The size is recorded by scripts/build-wasm,** as a JSON file beside each module, rather
+    than read by `vite.config.ts` at build time: reading it there needs Node's types, which the web
+    project does not have, and adding them means a networked `npm install`.
+  - **The bindings still compile the module as it streams in.** The tracker wraps the response's
+    body in a counting stream and returns a new response with the same headers, which the
+    bindings' init takes as it would a fetch.
+  - **One download shown at a time.** If a second download is followed while the first one is
+    still running, only the second drives the bar. `loadOnce` makes that rare anyway.
+  - **Stalled after 5 s** without a byte; **shown after 300 ms**, by a CSS animation of the bar's
+    visibility, which also keeps it from screen readers until then.

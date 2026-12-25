@@ -7,8 +7,10 @@
 //
 // The bindings are in the module of online play (net.ts), which is imported here, dynamically,
 // the first time a game is hosted or joined, so that a page that never plays online never fetches
-// it (docs/design/wasm-split.md). Meanwhile the page shows that it is opening or joining the game.
+// it (docs/design/wasm-split.md). Meanwhile the page shows that it is opening or joining the game,
+// and how far the download of the module has come (`netDownload`).
 
+import { type DownloadTracker, createDownloadTracker } from "./download.svelte";
 import type { Vertex } from "./engine";
 import { type KeyCodec, keptKey } from "./kept-key";
 import type { Lobby, Net, NetGuest, NetHost, PeerKey, QrMatrix } from "./net";
@@ -47,13 +49,24 @@ export function loadOnce<T>(load: () => Promise<T>): () => Promise<T> {
   };
 }
 
+const tracker = createDownloadTracker();
+
+/** The download of the module of online play, for its progress bar. */
+export const netDownload: Pick<DownloadTracker, "current"> = tracker;
+
 /**
- * The module of online play, loaded the first time it is needed. A failure to load is not kept:
- * if the page was offline, the next game opened or joined tries again. Its files are named by
- * their hash, so after the site is deployed again a page loaded before can no longer fetch them
- * (if they changed), and only a reload helps; the failure says so (`notLoaded`).
+ * The module of online play, loaded the first time it is needed, its download followed by
+ * `netDownload`. A failure to load is not kept: if the page was offline, the next game opened or
+ * joined tries again. Its files are named by their hash, so after the site is deployed again a
+ * page loaded before can no longer fetch them (if they changed), and only a reload helps; the
+ * failure says so (`notLoaded`).
  */
-const loadNet = loadOnce(() => import("./net").then((module) => module.loadNet()));
+const loadNetOnce = loadOnce(async () => {
+  const { NET_MODULE, loadNet } = await import("./net");
+  return loadNet(
+    fetch(NET_MODULE.url).then((response) => tracker.follow(response, NET_MODULE.bytes)),
+  );
+});
 
 /** The session of a game hosted from this tab. */
 function hostSession(host: NetHost): Session {
@@ -137,7 +150,7 @@ export interface Network {
  * alongside the engine's module. A failure is reported by the join, which tries again.
  */
 export function preloadNet(): void {
-  loadNet().catch(() => undefined);
+  loadNetOnce().catch(() => undefined);
 }
 
 /** The QR code of `text`, if it fits in one. */
@@ -187,4 +200,4 @@ export function netNetwork(load: () => Promise<Net>): Network {
 }
 
 /** Online play from this tab; the module of online play is loaded at the first call. */
-export const browserNetwork: Network = netNetwork(loadNet);
+export const browserNetwork: Network = netNetwork(loadNetOnce);
