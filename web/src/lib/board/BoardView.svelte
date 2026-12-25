@@ -17,8 +17,10 @@
   its coordinates along its top and left edges, the names the analysis uses (`columnName`, `rowName`); suggest
   moves, as ghost chips with a rank badge, which never take a click from the cell; light the cells
   pointed at from outside it (a card of the analysis panel), in the colour of the player whose
-  move it is; and report the cell pointed at on it (`onpoint`), hovered or focused: the gaps
-  between cells keep the last one, and only leaving the board points at none. For the review of a
+  move it is; and report the cell pointed at on it (`onpoint`), hovered or focused from the
+  keyboard: the gaps between cells keep the last one, and only leaving the board points at none. A
+  finger does not hover: what it touches is not pointed at, and its taps are reported apart
+  (`ontap`). For the review of a
   finished game it marks the move played from the position shown (`played`): a dashed ring in its
   mover's colour, with the mover's ghost chip, and its cell's name says so.
 -->
@@ -53,6 +55,7 @@
     coordinates = false,
     suggestions = [],
     onpoint,
+    ontap,
     played,
   }: {
     rows: number;
@@ -95,8 +98,13 @@
      * without a rank (one of a long run of equally good moves) only has a small dot.
      */
     suggestions?: readonly { readonly vertex: Vertex; readonly rank: number | undefined }[];
-    /** Called with the cell pointed at (hovered or focused), or with none when it is left. */
+    /**
+     * Called with the cell pointed at (hovered by a mouse or a pen, or focused from the keyboard),
+     * or with none when it is left.
+     */
     onpoint?: ((vertex: Vertex | undefined) => void) | undefined;
+    /** Called with the cell tapped by a finger, playable or not, if given. */
+    ontap?: ((vertex: Vertex) => void) | undefined;
     /** The move played from the position shown, in a review: its cell and who made it. */
     played?: { readonly vertex: Vertex; readonly mover: Player } | undefined;
   } = $props();
@@ -241,6 +249,15 @@
     };
   });
 
+  /** The kind of pointer last pressed on the board ("mouse", "pen", "touch"), if any. */
+  let pressedWith: string | undefined;
+  /**
+   * Whether the cell pointed at was reported from the keyboard's focus, which then takes it back
+   * when it leaves the board: not a focus that a click or a tap gave a cell, which points at
+   * nothing.
+   */
+  let focusPointed = false;
+
   function onkeydown(event: KeyboardEvent): void {
     const navigation = navigationOf(event);
     if (navigation === undefined || focused === undefined) {
@@ -281,24 +298,32 @@
     style:--down={shape.down}
     {onkeydown}
     onclick={() => onclick?.()}
+    onpointerdown={(event) => {
+      pressedWith = event.pointerType;
+    }}
     onpointerover={(event) => {
+      // A finger's touch is no hover: it would point at the cell for the length of a tap only.
       // A gap between cells keeps the cell pointed at: only leaving the board points at none.
       const vertex = vertexAt(event.target);
-      if (vertex !== undefined) {
+      if (vertex !== undefined && event.pointerType !== "touch") {
         onpoint?.(vertex);
       }
     }}
-    onpointerleave={() => {
-      onpoint?.(undefined);
+    onpointerleave={(event) => {
+      if (event.pointerType !== "touch") {
+        onpoint?.(undefined);
+      }
     }}
     onfocusin={(event) => {
       // Only a focus the player can see, from the keyboard: not one the game moves after a click.
       if (event.target instanceof Element && event.target.matches(":focus-visible")) {
+        focusPointed = true;
         onpoint?.(vertexAt(event.target));
       }
     }}
     onfocusout={(event) => {
-      if (vertexAt(event.relatedTarget) === undefined) {
+      if (focusPointed && vertexAt(event.relatedTarget) === undefined) {
+        focusPointed = false;
         onpoint?.(undefined);
       }
     }}
@@ -350,7 +375,11 @@
               aria-label={cell.label}
               aria-disabled={!cell.playable}
               onfocus={() => (cursor = { row: cell.place.row, col: cell.place.col })}
-              onclick={() => {
+              onclick={(event) => {
+                // A click from a pointer counts (`detail`), not one from Enter or Space.
+                if (event.detail > 0 && pressedWith === "touch") {
+                  ontap?.(cell.place.vertex);
+                }
                 if (cell.playable) {
                   onpick(cell.place.vertex);
                 }
@@ -594,15 +623,23 @@
     cursor: pointer;
   }
 
-  .square .cell.playable:hover {
-    border-color: var(--accent, var(--cell-border));
+  /* Hovered, a playable cell takes the mover's colour and shows the chip it would get: only where
+     there is hover, since a tap leaves a hover behind on what it touched. Focused from the
+     keyboard, it shows the chip anyway. */
+  @media (hover: hover) {
+    .square .cell.playable:hover {
+      border-color: var(--accent, var(--cell-border));
+    }
+
+    .square .cell.full.playable:hover {
+      border-color: var(--owner);
+    }
+
+    .cell.playable:hover :global(.ghost) {
+      opacity: 0.4;
+    }
   }
 
-  .square .cell.full.playable:hover {
-    border-color: var(--owner);
-  }
-
-  .cell.playable:hover :global(.ghost),
   .cell.playable:focus-visible :global(.ghost) {
     opacity: 0.4;
   }
@@ -652,12 +689,14 @@
     stroke-width: 3px;
   }
 
-  .playable:hover .shape {
-    stroke: var(--accent, var(--cell-border));
-  }
+  @media (hover: hover) {
+    .playable:hover .shape {
+      stroke: var(--accent, var(--cell-border));
+    }
 
-  .full.playable:hover .shape {
-    stroke: var(--owner);
+    .full.playable:hover .shape {
+      stroke: var(--owner);
+    }
   }
 
   .cell:focus-visible .shape {

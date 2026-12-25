@@ -2,7 +2,7 @@
 // player's point of view, and why a position could not be analysed. Each function lists every
 // case, so that a new kind of score or error in the interface is a compile error here.
 
-import type { AnalysisError, Effect, Refusal, Score } from "./engine";
+import type { AnalysisError, Effect, Refusal, Score, Spread } from "./engine";
 import { type Rating, isBest } from "./review";
 
 /** The minus sign, which reads better beside a number than a hyphen. */
@@ -38,6 +38,19 @@ export function scoreWords(score: Score): string {
     case "estimate":
       return `you are ${scoreText(score)}`;
   }
+}
+
+/**
+ * An outcome as its card's tooltip and the analysis panel's strip say it: the score for you, and
+ * the spread of the replies, if measured ("For you: 1 chip ahead · replies from even to 3 chips
+ * ahead").
+ */
+export function outcomeText(score: Score, spread: Spread): string {
+  const replies =
+    spread.kind === "measured"
+      ? ` · replies from ${scoreText(spread.worst)} to ${scoreText(spread.best)}`
+      : "";
+  return `For you: ${scoreText(score)}${replies}`;
 }
 
 /** Why a position could not be analysed, in words. */

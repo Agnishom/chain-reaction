@@ -16,13 +16,20 @@
   cards near the view are drawn.
 
   Hovering or focusing a card points at its cell on the real board (`onhint`), in its mover's
-  colour (a run of equal moves, at all its cells); a cell hovered on the board lights its card here
-  (`lit`) and brings it into view, a frame later, so that following the board never delays its
-  answer to a click. The view stays while the pointer is on the board, and goes back once it has
+  colour (a run of equal moves, at all its cells); a tap focuses the card, so its cell stays
+  pointed at while the card keeps the focus, the touch form of the hover. A cell hovered on the
+  board lights its card here (`lit`) and brings it into view, a frame later, so that following the
+  board never delays its answer to a click. The view stays while the pointer is on the board, and goes back once it has
   left it for a moment. On your turn your moves of the position have a Play button (and P), which
   makes the move as a click on the board does, minus the preview; a run of them plays its first
   move, the search's choice among them. Tapping a card plays its move's reaction on its mini
-  board, and shows its other moves (or only its line again).
+  board, and shows its other moves (or only its line again). A move previewed on the board lights
+  its card as a cell hovered does.
+
+  Under the tree, a strip shows the selected card (the one with the tree's tab stop, the first
+  until another is chosen): its cell, or a run's cells, what its outcome bar's tooltip says, and
+  its Play and Focus as buttons as large as a tap needs, for a finger, which cannot hover for the
+  tooltip and is too large for the card's own small buttons.
 
   Keyboard: the WAI-ARIA tree pattern over the same cards, with a roving tab stop (`keyAction`).
   When the card with the focus goes, the focus moves to what takes its place (`refocus`), never to
@@ -32,15 +39,15 @@
 -->
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { cellName, progressText } from "./analysis-text";
+  import { cellName, outcomeText, progressText } from "./analysis-text";
   import { type Command, type Hint, type Path, type Tree, keyOf } from "./analysis-tree";
   import type { Progress } from "./analyst.svelte";
-  import type { Content, EndRule, MoveReport, Player, Vertex } from "./engine";
+  import type { Content, EndRule, MoveReport, Player, Score, Spread, Vertex } from "./engine";
   import Glyph from "./Glyph.svelte";
   import Icon from "./Icon.svelte";
   import { extent } from "./layout";
   import { type MiniGeometry, type Shape, miniBoard } from "./mini-board";
-  import { playerColour, playerName } from "./players";
+  import { playerColour, playerName, playerTitle } from "./players";
   import { ruleName } from "./rules-text";
   import { type Motion, timeline } from "./timeline";
   import TreeCard from "./TreeCard.svelte";
@@ -111,7 +118,7 @@
     shape: Shape;
     /** What the board holds at the tree's origin, for the root. */
     now: readonly Content[];
-    /** The cell pointed at on the board, if any: its card is lit. */
+    /** The cell pointed at on the board, or of the move previewed there, if any: its card is lit. */
     lit: Vertex | undefined;
     /** Whether you can make a move from here: it is your turn, and nothing is being played. */
     canPlay: boolean;
@@ -776,6 +783,59 @@
     }
   }
 
+  /** The card selected, with the tree's tab stop: the strip under the tree shows it. */
+  const selected = $derived(cursor === undefined ? undefined : byId.get(cursor)?.item);
+
+  /** What the strip shows of a card: a move's or a run's, not a "show all". */
+  interface Strip {
+    readonly mover: Player;
+    /** Its cell's name, or its run's cells'. */
+    readonly name: string;
+    /** Whether it is a run's. */
+    readonly run: boolean;
+    readonly score: Score;
+    readonly spread: Spread;
+    /** The move its Play makes, if it offers one (see `candidate`). */
+    readonly play: Vertex | undefined;
+    /** Whether it offers Focus, as its card does. */
+    readonly focus: boolean;
+  }
+
+  /** What the strip shows of `item`, if anything. */
+  function stripOf(item: Item | undefined): Strip | undefined {
+    switch (item?.kind) {
+      case undefined:
+      case "more":
+        return undefined;
+      case "move":
+        return {
+          mover: item.mover,
+          name: nameOf(item.move.vertex),
+          run: false,
+          score: item.move.score,
+          spread: item.move.spread,
+          play: offersPlay && candidate(item) ? item.move.vertex : undefined,
+          focus: item.openable,
+        };
+      case "tie": {
+        const first = item.moves[0];
+        return first === undefined
+          ? undefined
+          : {
+              mover: item.mover,
+              name: item.moves.map((move) => nameOf(move.vertex)).join(" "),
+              run: true,
+              score: first.score,
+              spread: first.spread,
+              play: offersPlay && candidate(item) ? first.vertex : undefined,
+              focus: false,
+            };
+      }
+    }
+  }
+
+  const strip = $derived(stripOf(selected));
+
   /** The key of the root's card: the moves to the position, as a move's card would have. */
   const rootKey = $derived(`n:${keyOf(base)}`);
 
@@ -811,8 +871,10 @@
 <aside class={["analysis", { open }]} aria-label="Analysis">
   <header class="head">
     <h2>Analysis</h2>
-    <p class="assumes" title="The outcomes are for you, under this end rule">
-      <Glyph player={you} /><span class="visually-hidden">Outcomes for {playerName(you)}, </span>
+    <p class="assumes">
+      <Glyph player={you} /><span aria-hidden="true">for you ·</span><span class="visually-hidden">
+        Outcomes for {playerName(you)},
+      </span>
       {ruleName(rule.kind)}
     </p>
     {#if progress !== undefined}
@@ -861,113 +923,156 @@
         </ol>
       </nav>
     {/if}
-    <!-- The zoom buttons and the notes stand beside the tree, which holds only its items. -->
-    <div class="stage">
-      <!-- The tree's keydown handles its keys; the canvas takes the arrows when it has the focus. -->
-      <div
-        bind:this={canvas}
-        class="canvas"
-        role="tree"
-        aria-label="Moves"
-        tabindex="-1"
-        {onkeydown}
-        {onclick}
-        {onpointerover}
-        {onpointerout}
-        {onpointerdown}
-        {onpointermove}
-        {onpointerup}
-        onpointercancel={onpointerup}
-        {onwheel}
-        {onfocusin}
-        {onfocusout}
-      >
+    <!-- The tree and its strip share the least height the tree alone had. -->
+    <div class="area">
+      <!-- The zoom buttons and the notes stand beside the tree, which holds only its items. -->
+      <div class="stage">
+        <!-- The tree's keydown handles its keys; the canvas takes the arrows when it has the focus. -->
         <div
-          class={["world", { gliding }]}
-          style:--board-width="{String(BOARD_WIDTH)}px"
-          style:transform="translate({String(view.x)}px, {String(view.y)}px) scale({String(
-            view.scale,
-          )})"
-          ontransitionend={() => {
-            gliding = false;
-          }}
+          bind:this={canvas}
+          class="canvas"
+          role="tree"
+          aria-label="Moves"
+          tabindex="-1"
+          {onkeydown}
+          {onclick}
+          {onpointerover}
+          {onpointerout}
+          {onpointerdown}
+          {onpointermove}
+          {onpointerup}
+          onpointercancel={onpointerup}
+          {onwheel}
+          {onfocusin}
+          {onfocusout}
         >
-          <svg
-            class="branches"
-            width={drawing.bounds.width}
-            height={drawing.bounds.height}
-            aria-hidden="true"
+          <div
+            class={["world", { gliding }]}
+            style:--board-width="{String(BOARD_WIDTH)}px"
+            style:transform="translate({String(view.x)}px, {String(view.y)}px) scale({String(
+              view.scale,
+            )})"
+            ontransitionend={() => {
+              gliding = false;
+            }}
           >
-            {#each branches as { branch, key } (key)}
-              <path
-                d={branch.d}
-                style:d="path('{branch.d}')"
-                stroke-width={branch.width}
-                style:stroke={playerColour(branch.mover)}
-              />
-            {/each}
-          </svg>
-          {#each cards as card (card.key)}
-            <div
-              class="slot"
-              style:transform="translate({String(card.box.x)}px, {String(card.box.y)}px)"
-              style:width="{String(card.box.width)}px"
-              style:height="{String(card.box.height)}px"
+            <svg
+              class="branches"
+              width={drawing.bounds.width}
+              height={drawing.bounds.height}
+              aria-hidden="true"
             >
-              <TreeCard
-                item={card.placed?.item}
-                {shape}
-                {now}
-                {you}
-                {them}
-                {nameOf}
-                {placeOf}
-                tabbable={card.placed !== undefined && card.placed.item.id === cursor}
-                lit={card.placed !== undefined && card.placed.item.id === litId}
-                playable={offersPlay && card.placed !== undefined && candidate(card.placed.item)}
-                reacting={card.placed !== undefined && reacting?.id === card.placed.item.id
-                  ? reacting.geometry
-                  : undefined}
-              />
-            </div>
-          {/each}
+              {#each branches as { branch, key } (key)}
+                <path
+                  d={branch.d}
+                  style:d="path('{branch.d}')"
+                  stroke-width={branch.width}
+                  style:stroke={playerColour(branch.mover)}
+                />
+              {/each}
+            </svg>
+            {#each cards as card (card.key)}
+              <div
+                class="slot"
+                style:transform="translate({String(card.box.x)}px, {String(card.box.y)}px)"
+                style:width="{String(card.box.width)}px"
+                style:height="{String(card.box.height)}px"
+              >
+                <TreeCard
+                  item={card.placed?.item}
+                  {shape}
+                  {now}
+                  {you}
+                  {them}
+                  {nameOf}
+                  {placeOf}
+                  tabbable={card.placed !== undefined && card.placed.item.id === cursor}
+                  lit={card.placed !== undefined && card.placed.item.id === litId}
+                  playable={offersPlay && card.placed !== undefined && candidate(card.placed.item)}
+                  reacting={card.placed !== undefined && reacting?.id === card.placed.item.id
+                    ? reacting.geometry
+                    : undefined}
+                />
+              </div>
+            {/each}
+          </div>
+        </div>
+        {#if tree !== undefined && items.length === 0}
+          {const root = $derived(tree.children.get(keyOf([])))}
+          <p class="note waiting">
+            {#if root?.kind === "failed"}
+              <Icon name="warning" />{root.message}
+            {:else if live}
+              <!-- Only a position you are to move in is studied: not the computer's, nor the end. -->
+              <span class="spinner" aria-hidden="true"></span>Analysing…
+            {/if}
+          </p>
+        {/if}
+        <div class="zoom">
+          <button
+            type="button"
+            title="Zoom out"
+            aria-label="Zoom out"
+            aria-keyshortcuts="-"
+            onclick={() => {
+              zoomBy(1 / 1.25);
+            }}
+          >
+            <Icon name="minus" />
+          </button>
+          <button
+            type="button"
+            title="Zoom in"
+            aria-label="Zoom in"
+            aria-keyshortcuts="+"
+            onclick={() => {
+              zoomBy(1.25);
+            }}
+          >
+            <Icon name="plus" />
+          </button>
         </div>
       </div>
-      {#if tree !== undefined && items.length === 0}
-        {const root = $derived(tree.children.get(keyOf([])))}
-        <p class="note waiting">
-          {#if root?.kind === "failed"}
-            <Icon name="warning" />{root.message}
-          {:else if live}
-            <!-- Only a position you are to move in is studied: not the computer's, nor the end. -->
-            <span class="spinner" aria-hidden="true"></span>Analysing…
+      {#if strip !== undefined && selected !== undefined}
+        <div class="strip" style:--mover={playerColour(strip.mover)}>
+          <p class="facts">
+            <span class={["what", { run: strip.run }]}>
+              <!-- The glyph and the colour say whose move it is; this says it to a screen reader. -->
+              <Glyph player={strip.mover} /><span class="visually-hidden">
+                {`${playerTitle(strip.mover)} at `}
+              </span>{strip.name}
+            </span>
+            {outcomeText(strip.score, strip.spread)}
+          </p>
+          {#if strip.play !== undefined || strip.focus}
+            <div class="actions">
+              {#if strip.play !== undefined}
+                <!-- Hidden outside your turn, as the cards' Play buttons are (see .dimmed). -->
+                <button
+                  type="button"
+                  class="act play"
+                  onclick={() => {
+                    playItem(selected);
+                  }}
+                >
+                  Play {nameOf(strip.play)}
+                </button>
+              {/if}
+              {#if strip.focus}
+                <button
+                  type="button"
+                  class="act"
+                  onclick={() => {
+                    act({ kind: "focus", path: selected.path });
+                  }}
+                >
+                  Focus
+                </button>
+              {/if}
+            </div>
           {/if}
-        </p>
+        </div>
       {/if}
-      <div class="zoom">
-        <button
-          type="button"
-          title="Zoom out"
-          aria-label="Zoom out"
-          aria-keyshortcuts="-"
-          onclick={() => {
-            zoomBy(1 / 1.25);
-          }}
-        >
-          <Icon name="minus" />
-        </button>
-        <button
-          type="button"
-          title="Zoom in"
-          aria-label="Zoom in"
-          aria-keyshortcuts="+"
-          onclick={() => {
-            zoomBy(1.25);
-          }}
-        >
-          <Icon name="plus" />
-        </button>
-      </div>
     </div>
   </div>
 </aside>
@@ -1122,12 +1227,103 @@
     }
   }
 
+  /* The tree and the strip under it: at least as high as the tree alone was, the strip taking
+     its share from the tree, so that the strip makes the panel no taller where it is short (a
+     phone's review). */
+  .area {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 12rem;
+  }
+
   /* The canvas, with the zoom buttons and notes over it. */
   .stage {
     position: relative;
     display: flex;
     flex: 1 1 auto;
-    min-height: 12rem;
+    min-height: 0;
+  }
+
+  /* The selected card's facts and actions, in its mover's colour, as the trail's crumbs. */
+  .strip {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    padding: 4px 4px 4px 10px;
+    border: 1px solid var(--cell-border);
+    border-left: 3px solid var(--mover);
+    border-radius: 12px;
+    background: var(--cell-bg);
+  }
+
+  /* A move's cell, then its outcome, in one paragraph. */
+  .facts {
+    flex: 1 1 6rem;
+    min-width: 0;
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.25;
+  }
+
+  .what {
+    margin-right: 4px;
+    font-weight: 700;
+  }
+
+  .what :global(.glyph) {
+    margin-right: 3px;
+  }
+
+  /* A run's cells, on lines of their own: two at most, which scroll. */
+  .what.run {
+    display: block;
+    max-height: 2lh;
+    margin-right: 0;
+    overflow-y: auto;
+  }
+
+  .actions {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+  }
+
+  /* As wide and tall as a tap needs [ref:tap-size]. */
+  .act {
+    min-width: var(--tap);
+    min-height: var(--tap);
+    padding: 0 12px;
+    border: 1px solid var(--cell-border);
+    border-radius: 8px;
+    background: var(--cell-bg);
+    color: var(--fg);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  /* Tinted, not filled, so that its words stay legible on every player's colour and theme. */
+  .act.play {
+    border: 2px solid var(--mover);
+    background: color-mix(in srgb, var(--mover) 14%, var(--cell-bg));
+  }
+
+  .act:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 1px;
+  }
+
+  @media (hover: hover) {
+    .act:hover {
+      border-color: var(--fg);
+    }
   }
 
   /* The canvas: the drawing pans and zooms in it; it clips what is outside. */

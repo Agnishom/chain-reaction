@@ -83,8 +83,13 @@
 
   /** The cells of the move pointed at in the panel, lit on the board. */
   let hinted = $state.raw<Hint>();
-  /** The cell pointed at on the board, whose card the panel lights. */
+  /** The cell pointed at on the board, hovered or focused: the panel lights its card. */
   let pointed = $state<Vertex>();
+  /**
+   * The cell last tapped on the board by a finger, which does not hover: the panel lights its card
+   * while nothing is pointed at, until the next tap (the same cell again lets it go) or step.
+   */
+  let tapped = $state<Vertex>();
 
   /** The board's shape, for the panel's mini boards. */
   const shape = ((first: GameView | undefined) => ({
@@ -200,6 +205,7 @@
     const viewer = mover;
     untrack(() => {
       hinted = undefined;
+      tapped = undefined;
       if (viewer !== undefined) {
         analyst.show({ setup, history: moves.slice(0, index), viewer });
         rater.select(index);
@@ -391,6 +397,9 @@
           onpoint={(vertex: Vertex | undefined) => {
             pointed = vertex;
           }}
+          ontap={(vertex: Vertex) => {
+            tapped = tapped === vertex ? undefined : vertex;
+          }}
           played={mover === undefined || played === undefined
             ? undefined
             : { vertex: played, mover }}
@@ -412,7 +421,7 @@
       rule={setup.endRule}
       {shape}
       now={view.cells.map((cell) => cell.content)}
-      lit={pointed}
+      lit={pointed ?? tapped}
       canPlay={false}
       offersPlay={false}
       motion={motion()}

@@ -10,7 +10,14 @@
   through `data-id` and `data-action`. It is a treeitem of the panel's tree, except the root.
 -->
 <script lang="ts">
-  import { effectText, relativeText, scoreText, scoreWords, tieText } from "./analysis-text";
+  import {
+    effectText,
+    outcomeText,
+    relativeText,
+    scoreText,
+    scoreWords,
+    tieText,
+  } from "./analysis-text";
   import MiniBoard from "./board/MiniBoard.svelte";
   import type { Content, Player, Score, Spread, Vertex } from "./engine";
   import Glyph from "./Glyph.svelte";
@@ -48,7 +55,7 @@
     placeOf: (vertex: Vertex) => string;
     /** Whether it has the tree's tab stop. */
     tabbable: boolean;
-    /** Whether its cell is pointed at on the board. */
+    /** Whether its cell is pointed at on the board, or its move previewed there. */
     lit: boolean;
     /**
      * Whether its move is one you could play from here (the panel hides its button off your
@@ -65,15 +72,6 @@
   /** The bar of a score whose replies spread so. */
   function bar(score: Score, spread: Spread) {
     return barOf(score, spread, scale);
-  }
-
-  /** The tooltip of a score: yours, and the spread of the replies, if measured. */
-  function titleOf(score: Score, spread: Spread): string {
-    const replies =
-      spread.kind === "measured"
-        ? ` · replies from ${scoreText(spread.worst)} to ${scoreText(spread.best)}`
-        : "";
-    return `For you: ${scoreText(score)}${replies}`;
   }
 
   /** The crown of a decided score, for the player who moves: theirs, or broken. */
@@ -128,7 +126,7 @@
   {const shown = $derived(bar(score, spread))}
   <span
     class={["bar", shown.decided]}
-    title={titleOf(score, spread)}
+    title={outcomeText(score, spread)}
     style:--you={playerColour(you)}
     style:--them={them === undefined ? "var(--muted)" : playerColour(them)}
     style:--lean={shown.lean}
@@ -346,12 +344,22 @@
     padding: 7px 8px 8px;
   }
 
-  .move:hover,
+  /* Lit: its cell is pointed at on the board, or its move previewed. Hovered, the same; only where
+     there is hover, since a tap leaves a hover behind on what it touched. */
   .move.lit {
     border-color: var(--mover);
     box-shadow:
       0 0 0 2px color-mix(in srgb, var(--mover) 35%, transparent),
       0 2px 8px var(--shadow);
+  }
+
+  @media (hover: hover) {
+    .move:hover {
+      border-color: var(--mover);
+      box-shadow:
+        0 0 0 2px color-mix(in srgb, var(--mover) 35%, transparent),
+        0 2px 8px var(--shadow);
+    }
   }
 
   .move.open {
@@ -546,10 +554,12 @@
     font-size: 0.8rem;
   }
 
-  .more:hover,
-  .tie-head:hover {
-    border-color: var(--fg);
-    color: var(--fg);
+  @media (hover: hover) {
+    .more:hover,
+    .tie-head:hover {
+      border-color: var(--fg);
+      color: var(--fg);
+    }
   }
 
   .play,
@@ -573,8 +583,10 @@
     color: var(--cell-bg);
   }
 
-  .play:hover {
-    transform: scale(1.1);
+  @media (hover: hover) {
+    .play:hover {
+      transform: scale(1.1);
+    }
   }
 
   .focus {
@@ -585,14 +597,28 @@
     opacity: 0;
   }
 
-  .move:hover .focus,
   .move:focus-visible .focus {
     opacity: 1;
+  }
+
+  @media (hover: hover) {
+    .move:hover .focus {
+      opacity: 1;
+    }
   }
 
   @media (hover: none) {
     .focus {
       opacity: 1;
+    }
+  }
+
+  /* Under a finger they would be too small to tap [ref:tap-size]: the panel's strip has the
+     selected card's Play and Focus, as large as a tap needs. */
+  @media (pointer: coarse) {
+    .play,
+    .focus {
+      display: none;
     }
   }
 </style>

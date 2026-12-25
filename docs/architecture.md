@@ -660,9 +660,9 @@ tracker's tests count bodies built in the test.
 | [sw/offline.ts](../web/src/sw/offline.ts) | the service worker's logic over injected caches and fetch: `createOffline` (`install`, `activate`, `respond`), the cache names, `parseMessage`; [sw/sw.ts](../web/src/sw/sw.ts) wires it to the worker's events |
 | [sw/precache.ts](../web/src/sw/precache.ts) | which files of a build are precached and which stored on first use (`classify`), for the `offline` plugin |
 | [sw/retire.ts](../web/src/sw/retire.ts) | the kill switch: a worker that deletes the app's caches and answers nothing |
-| [board/BoardView.svelte](../web/src/lib/board/BoardView.svelte) | the board, agnostic of engine and turns, a frame faded or not, controls floating over it; for the analysis mode its coordinates (`coordinates`), moves suggested as ghost chips with rank badges (`suggestions`), the cells lit from the panel in their mover's colour (`hinted`) and the cell pointed at reported (`onpoint`); for a review the move played from the position marked (`played`); [CellFace](../web/src/lib/board/CellFace.svelte) draws one cell |
+| [board/BoardView.svelte](../web/src/lib/board/BoardView.svelte) | the board, agnostic of engine and turns, a frame faded or not, controls floating over it; for the analysis mode its coordinates (`coordinates`), moves suggested as ghost chips with rank badges (`suggestions`), the cells lit from the panel in their mover's colour (`hinted`), the cell pointed at reported (`onpoint`: hovered by a mouse or a pen, or focused from the keyboard) and a finger's taps (`ontap`); for a review the move played from the position marked (`played`); [CellFace](../web/src/lib/board/CellFace.svelte) draws one cell |
 | [Review.svelte](../web/src/lib/Review.svelte), [AdvantageChart.svelte](../web/src/lib/AdvantageChart.svelte) | the review of a finished game: the board, the scrubber with the move played and its rating, the chart of the advantage (a WAI-ARIA slider), the panel, and the summary at the end |
-| [AnalysisPanel.svelte](../web/src/lib/AnalysisPanel.svelte) | the analysis panel: the tree drawn left to right on a canvas that pans and zooms, as a WAI-ARIA tree, the trail, the end rule and the study's progress; Play buttons on your moves unless `offersPlay` is false (a review); [TreeCard.svelte](../web/src/lib/TreeCard.svelte) draws a node, [board/MiniBoard.svelte](../web/src/lib/board/MiniBoard.svelte) its mini board |
+| [AnalysisPanel.svelte](../web/src/lib/AnalysisPanel.svelte) | the analysis panel: the tree drawn left to right on a canvas that pans and zooms, as a WAI-ARIA tree, the trail, whose outcomes they are ("for you"), the end rule and the study's progress, and the strip of the selected card under the tree; Play buttons on your moves unless `offersPlay` is false (a review); [TreeCard.svelte](../web/src/lib/TreeCard.svelte) draws a node, [board/MiniBoard.svelte](../web/src/lib/board/MiniBoard.svelte) its mini board |
 
 The other components are [Start](../web/src/lib/Start.svelte), [Toolbar](../web/src/lib/Toolbar.svelte),
 [Scoreboard](../web/src/lib/Scoreboard.svelte), [GameOver](../web/src/lib/GameOver.svelte),
@@ -685,8 +685,8 @@ share, named "Downloading online play"),
 [Glyph](../web/src/lib/Glyph.svelte) and [Icon](../web/src/lib/Icon.svelte) (with
 [icons.ts](../web/src/lib/icons.ts)). Their words come from rules-text.ts and online-text.ts, which
 switch exhaustively over the interface unions. A `CellFace` has threshold − 1 slots (the most chips
-a stable vertex holds), shows an unstable vertex's count in a burst, and a ghost chip on hover and
-focus.
+a stable vertex holds), shows an unstable vertex's count in a burst, and a ghost chip on hover
+(only where the device hovers, `@media (hover: hover)`) and keyboard focus.
 
 **Wiring.** [main.ts](../web/src/main.ts) wires the play and the match in a circle: `createPlay`'s
 `restart` callback calls `match.newGame` and returns whether the engine started the game (a
@@ -733,8 +733,8 @@ press still counts if a reload is still safe. A newer build installing meanwhile
 one was never asked). `superseded` is a page
 another worker took over (another tab updated, or the kill switch): its build's files may be gone,
 so the update is offered again, and pressing it reloads. The start screen shows the update button
-(the `update` icon, named "Update to the new version", disabled and `aria-busy` while `applying`)
-beside the title while `offersUpdate` (`waiting`, `superseded`, `applying`) and `reloadSafe` hold;
+(the `update` icon and the word "Update", named "Update to the new version", disabled and
+`aria-busy` while `applying`) beside the title, or under it on a screen too narrow for both, while `offersUpdate` (`waiting`, `superseded`, `applying`) and `reloadSafe` hold;
 so a reload happens only after the player's press, and never in a game, a review, an online
 session or while a game is being opened. When the page is shown again (`visibilitychange`, or
 `pageshow` from the back/forward cache), main.ts asks the registration to look for a newer build
@@ -827,7 +827,10 @@ makes it unless a control has the focus, and a repeated Enter or Space (a held k
 focus. While the preview plays, the toolbar's Skip button (`stoppable` is `running || previewing`)
 skips it to its final board; a click on the board does not, since it picks a cell (the board's
 click-to-skip is enabled only while the match's animation or reaction runs, `running`). Replay
-cancels the preview, and so does the start screen.
+cancels the preview, and so does the start screen. In the analysis mode a preview lights its move's
+card in the panel, as a cell hovered does: App gives the panel `lit` = the preview's vertex, or else
+the cell pointed at, while the panel is live; so a finger, which does not hover, sees the card of
+the cell it tapped.
 
 **The analysis panel** ([design](design/analysis-mode.md)). In the analysis mode (a `computer`
 mode whose `display` is `analysis`), App.svelte shows `AnalysisPanel` beside the game, and an
@@ -929,7 +932,8 @@ how it compares with the best move there for its mover (`relativeText`: "best", 
 "wins in 2", with a crown, or a broken one when the mover loses), and the outcome as a tug-of-war
 bar between you and the others ([outcome-bar.ts](../web/src/lib/outcome-bar.ts): a knob at the
 score's lean, a bracket over the spread of the replies when measured; full for a decided outcome),
-with the scores as its tooltip, in chips like the rest of the card ("3½ chips behind"). A closed
+with the scores as its tooltip, in chips like the rest of the card (`outcomeText` in
+analysis-text.ts: "For you: 3½ chips behind · replies from 5 chips behind to even"). A closed
 run is drawn as stacked cards showing its first move, with that move's spread; its accessible name
 says whose moves they are, how many, how good and the outcome, and names its first 3 cells. The
 cards are keyed by the moves from the start of the game, a closed run by its first move (so a move
@@ -940,7 +944,8 @@ two cards ever overlap. Only the cards within 200 px of the view (and the one wi
 are drawn. The view (`View`: a translation and a scale) pans by dragging, the wheel, two fingers,
 and the arrow keys on the empty canvas, and zooms with Ctrl and the wheel, a pinch, + and −, and
 two buttons (beside the tree element, not in it, as are its notes); `kept` stops the drawing from leaving it. Expanding a node brings it and its moves
-into view by the least move (`revealing`), focusing one (F, or a button on the card) centres it
+into view by the least move (`revealing`), focusing one (F, a button on the card, or the strip's
+Focus) centres it
 (`centredOn`) with a trail of crumbs back to "Now", and a move on the board brings the view back to
 the root. Tapping a card plays its move's reaction on its mini board (the frames of `timeline`,
 from `rehearse` in [engine.ts](../web/src/lib/engine.ts), which replays the moves on a game of its
@@ -948,8 +953,24 @@ own) and expands or collapses it. On your turn each of your moves from the posit
 button (the explosion icon, in your colour; P on the keyboard), which makes the move as a click on
 the board does, minus the reaction preview (`previewer.act({ kind: "cancel" })`, then
 `local.pick`); so does each closed run of them, which plays its first move, the one the search
-orders first among equals (`playOf`). The header names the end rule the scores assume and the study's progress
-(`progressText`: "looking 4 moves ahead", with a spinner while it deepens).
+orders first among equals (`playOf`). The header says whose outcomes they are (the viewer's glyph
+and "for you"; "Outcomes for vermilion circle" to a screen reader), the end rule the scores assume and the
+study's progress (`progressText`: "looking 4 moves ahead", with a spinner while it deepens). A
+card's hover look (the lit look, an open run's head's or "show all"'s darker edge, the Play button's
+growth, the Focus button's appearing) applies only where the device hovers, `@media (hover:
+hover)`, since a tap leaves a hover behind; where the pointer is coarse (a finger) the cards' own
+Play and Focus buttons (28 px) are hidden, and the strip's take their place.
+
+Under the tree, the strip shows the selected card, the one with the tree's tab stop (the first
+item until a click, a tap or the keyboard chooses another; `selected`), for a move or a run but not
+a "show all": the mover's glyph (its name, to a screen reader: "Vermilion circle at") and its
+cell's name, or a run's cells (two lines at most, which scroll), what its outcome bar's tooltip says (`outcomeText`, the same words), and buttons at least
+`--tap` high: *Play c4*, which plays the move (a run's first) as the card's Play does, when the card
+offers one (hidden outside your turn, as the cards' are), and *Focus*, which focuses it as the
+card's does, for a move that can be expanded. The tree and the strip share an area whose least
+height, 12rem, is what the tree alone had, so that the strip takes its height (at least 54 px with
+a button: 44 px, 4 px of padding above and below and the border) from the tree's canvas rather than
+adding to the panel's.
 
 The canvas is a WAI-ARIA tree over the same cards, with a roving tabindex (`keyAction`: Up, Down,
 Home, End, Right expands or opens a run or goes to the first child, Left collapses or closes a run
@@ -961,11 +982,18 @@ hovering and focus are handled by delegation on the canvas, through each card's 
 
 Board and panel are linked both ways. Hovering or focusing a card lights its cell on the board
 (`hinted`, a `Hint`: in the colour of the player who makes the move, with its ghost chip if that
-is the player to move; a run lights all its cells); hovering a cell of the board, or focusing it
-from the keyboard, reports it (`onpoint`; a gap between cells keeps the last cell, and only
-leaving the board reports none), and the panel lights the card of that move from the position (or
-its run) and brings it into view. The panel follows `onpoint` a frame late (after the next paint),
-so that its work never runs in the board's answer to a click, which unsets it as the turn passes;
+is the player to move; a run lights all its cells). A tap on a card focuses it (the browser's
+mousedown comes after the pointer has left), so its cell stays lit while the card keeps the
+focus, the card the strip shows: the touch form of the hover, which ends when the focus leaves
+the tree, where a mouse's ends when the pointer leaves the card. Hovering a cell of the board
+with a mouse or a pen, or focusing it from the keyboard, reports it (`onpoint`; a gap between cells
+keeps the last cell, and only leaving the board, or the keyboard's focus leaving it, reports none),
+and the panel lights the card of that move from the position (or its run) and brings it into view;
+so does a move previewed. A finger's touch is no hover (its `pointerType` is `touch`) and reports
+nothing, so that a tap leaves no card lit as by a hover (only a preview, or in the review the tap
+itself, lights one), and a playable cell's accent edge and ghost chip on hover apply only where
+the device hovers (`@media (hover: hover)`); focused from the keyboard, it shows its ghost chip
+anyway. The panel follows `onpoint` a frame late (after the next paint), so that its work never runs in the board's answer to a click, which unsets it as the turn passes;
 the view stays while the pointer is on the board, and goes back 350 ms after it has left. In the
 analysis mode the board shows its coordinates along its top and left edges (`columnName`,
 `rowName`, the names the cards use, on square and hexagonal boards alike), and, while you are to
@@ -1020,7 +1048,9 @@ in its mover's colour with the mover's ghost chip, and its cell's name ends in "
 played"), and takes no picks. The panel is AnalysisPanel with `offersPlay` false (no Play buttons)
 and `live`, driven by an analyst of the review's own, which `show`s each position selected with
 its mover as the viewer, so that its outcomes are that player's; the hints on the board and the
-link between board and panel work as in the analysis mode. At the end the panel gives way to a
+link between board and panel work as in the analysis mode, and a finger's tap on a cell (`ontap`)
+lights its card until the next tap on the board (the same cell again lets it go) or step, while no
+cell is hovered (`lit` is the cell pointed at, or else the one tapped). At the end the panel gives way to a
 summary (`summaryOf`): each player's moves rated and best, and their 3 worst (by `severity`, a
 decided outcome thrown away above any chips), each a button that goes to it.
 
@@ -1055,8 +1085,8 @@ moves' card (compact there: the chart 40 px high, not 52), the board and the pan
 board's stage keeps at least 30% of the height (`min-height: 30dvh`, and `.play` keeps its content's
 height), the panel (`flex-basis: 45dvh`) gives way down to that, and the summary takes what it
 needs up to 45dvh and scrolls. At 360 × 740 a 6 × 6 board is 222 px high, at the first move and at
-the end, with the panel 264 px while the moves are rated and 284 px after (room for its tree's 12rem
-either way while no card is focused; a focused card's trail, one row of crumbs, then spills below
+the end, with the panel 264 px while the moves are rated and 284 px after (room for its tree's 12rem,
+which the strip shares, either way while no card is focused; a focused card's trail, one row of crumbs, then spills below
 the panel: `phone-layouts`); without the stage's share it was
 117 px, and 69 px at the end. Nothing in the review changes the game record; its analyst and rater
 stop, with their workers, when it is left.
@@ -1229,8 +1259,9 @@ start screen; a failed join shows the game screen with the error.
 
 The start screen ([Start.svelte](../web/src/lib/Start.svelte)) shows a preview of the board (drawn
 from the setup alone by `layout.ts cellsOf` and `outline`), the board kind (Classic, Random,
-Hexagon), steppers for players, rows and columns, the end rule and a *Preview reactions* checkbox
-under "Advanced", and the four
+Hexagon), steppers for players, rows and columns, the end rule (under Fixed horizon, a *Moves*
+field with the board's range beside it as text, "from <min> to <max>", which describes the field) and a *Preview
+reactions* checkbox under "Advanced", and the four
 ways to play, one per row: Against the computer, Analyse against the computer, Host online and,
 set apart at the end, Hot-seat, with one *You play* select above the first three (one option per
 seat, then Random), which all use. Above them, set apart, the saved game, if there is one: "Resume
@@ -1475,7 +1506,7 @@ the horizon's field, Credits and the credits' link on a line of its own (the two
 stay text); the review's step buttons and its summary's moves; the game-over
 actions; the Invite's link field and buttons (its one column is `minmax(0, 1fr)`, so the field
 narrows to fit a 320px screen); the notices' Dismiss; the preview's Explode and Cancel; the
-analysis panel's zoom buttons, and its crumbs where the pointer is coarse (a finger), where the
+analysis panel's zoom buttons and its strip's Play and Focus, and its crumbs where the pointer is coarse (a finger), where the
 trail stays one row that scrolls sideways, kept at its end (the focus), so that a deep focus
 takes no more of the panel's height. Two kinds
 of button look smaller and take the tap in an area of `--tap` around their centre, their `::after`
@@ -1483,8 +1514,9 @@ of button look smaller and take the tap in an area of `--tap` around their centr
 wider (at 390px it shares one row with two scores in hot-seat, and wraps under them against the
 computer and in the analysis mode, whose scores or bar are wider), 4 px apart so that the areas
 meet without overlapping; and the analysis panel's collapse button, so that the panel's header
-keeps its height. Not yet (`phone-layouts`): the board's cells, the analysis tree's cards with
-their Play and Focus buttons, and the advantage chart.
+keeps its height. The analysis tree's cards hide their own Play and Focus buttons (28 px) where the
+pointer is coarse, the strip having the selected card's. Not yet (`phone-layouts`): the board's
+cells, the analysis tree's cards, and the advantage chart.
 
 **Offline.** A hand-written service worker makes the site work offline (design:
 [mobile-pwa](design/mobile-pwa.md)). The `offline` plugin in [vite.config.ts](../web/vite.config.ts)

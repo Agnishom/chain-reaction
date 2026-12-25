@@ -297,7 +297,10 @@
    * the board in the colour of its mover.
    */
   let hinted = $state.raw<Hint>();
-  /** The cell pointed at on the board in the analysis mode, whose card the panel lights. */
+  /**
+   * The cell pointed at on the board in the analysis mode (hovered, or focused from the keyboard),
+   * whose card the panel lights, unless a move is previewed: then the preview's.
+   */
   let pointed = $state<Vertex>();
 
   /**
@@ -1017,7 +1020,7 @@
         rule={match.setup.endRule}
         {shape}
         now={origin}
-        lit={live ? pointed : undefined}
+        lit={live ? (preview?.report.vertex ?? pointed) : undefined}
         canPlay={live}
         motion={motion()}
         onact={(command: Command) => {

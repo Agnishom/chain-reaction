@@ -225,14 +225,13 @@
     {#if offersUpdate(update) && reloadSafe(mode)}
       <button
         type="button"
-        class="step update"
-        title="Update to the new version"
+        class="update"
         aria-label="Update to the new version"
         disabled={update.kind === "applying"}
         aria-busy={update.kind === "applying"}
         onclick={onupdate}
       >
-        <Icon name="update" />
+        <Icon name="update" />Update
       </button>
     {/if}
   </div>
@@ -346,22 +345,26 @@
         </label>
       {/each}
       {#if setup.endRule.kind === "fixedHorizon"}
-        <label class="horizon">
-          <span>Moves</span>
+        <div class="horizon">
+          <label for="horizon-moves">Moves</label>
           <input
+            id="horizon-moves"
             type="number"
             inputmode="numeric"
             min={horizons?.moves.min}
             max={horizons?.moves.max}
             value={setup.endRule.moves}
-            title={horizons === undefined
-              ? undefined
-              : `From ${String(horizons.moves.min)} to ${String(horizons.moves.max)}`}
+            aria-describedby={horizons === undefined ? undefined : "horizon-range"}
             onchange={(event) => {
               setHorizon(event.currentTarget);
             }}
           />
-        </label>
+          {#if horizons !== undefined}
+            <span class="range" id="horizon-range">
+              from {horizons.moves.min} to {horizons.moves.max}
+            </span>
+          {/if}
+        </div>
       {/if}
     </fieldset>
     <label class="option">
@@ -563,11 +566,23 @@
     outline-offset: 2px;
   }
 
-  /* The title, and beside it the update button when a newer build waits. */
+  /* The title, and beside it the update button when a newer build waits; under it on a screen
+     too narrow for both (320px). */
   .title {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    justify-content: center;
+    gap: 8px 12px;
+  }
+
+  /* Its icon and its word, as tall as a tap needs [ref:tap-size]. */
+  .update {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--tap);
+    padding: 0 14px 0 10px;
   }
 
   .preview {
@@ -770,10 +785,17 @@
 
   .horizon {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
     padding: 4px 10px;
+  }
+
+  .horizon .range {
+    color: var(--muted);
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
   }
 
   .horizon input {
@@ -825,6 +847,7 @@
   }
 
   .step,
+  .update,
   .choice {
     border: 1px solid var(--cell-border);
     border-radius: 8px;
@@ -844,11 +867,13 @@
   }
 
   .step:hover:not(:disabled),
+  .update:hover:not(:disabled),
   .choice:hover:not([aria-disabled="true"]) {
     border-color: var(--fg);
   }
 
   .step:disabled,
+  .update:disabled,
   .choice[aria-disabled="true"] {
     color: var(--muted);
     opacity: 0.5;
@@ -856,6 +881,7 @@
   }
 
   .step:focus-visible,
+  .update:focus-visible,
   .choice:focus-visible {
     outline: 3px solid var(--focus);
     outline-offset: 2px;
