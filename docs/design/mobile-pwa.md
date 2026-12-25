@@ -175,7 +175,9 @@ Chrome: [entry](../../devlog/entries/2026-12-25-phone-essentials.md). How it wor
   button keep their look with a larger hit area.
 - **Touch:** hover looks only under `(hover: hover)`; the strip under the analysis tree, which
   shows on every device (keyboard users cannot see tooltips either), with the cards' own small
-  buttons hidden where the pointer is coarse; "Update", the horizon's range and "for you" as text.
+  buttons hidden where the pointer is coarse; "Update", the horizon's range and "for you" as text. The update
+  button's download arrow, which could read as a download, was then replaced by an arrow up in a
+  circle, chosen by the owner from four drawn candidates (2026-12-25).
 - **Share:** shown where `navigator.share` exists; a cancel is silent, any other failure copies
   the link.
 - **Left for `phone-layouts`:** board cells, the tree's cards and the chart; the review's panel

@@ -118,7 +118,8 @@ export function iconPath(name: IconName): string {
     case "last":
       return "M18 5v14M6 5l8 7-8 7";
     case "update":
-      return "M12 3v12M7 10l5 5 5-5M5 20h14";
+      // An arrow up in a circle: a newer version, not a download.
+      return "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 16V8M8.5 11.5L12 8l3.5 3.5";
     case "zoom":
       return "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13M15.5 15.5L20 20M10.5 8v5M8 10.5h5";
     case "chevron":

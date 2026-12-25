@@ -226,9 +226,9 @@
       <button
         type="button"
         class="update"
-        aria-label="Update to the new version"
         disabled={update.kind === "applying"}
         aria-busy={update.kind === "applying"}
+        aria-label="Update to the latest version"
         onclick={onupdate}
       >
         <Icon name="update" />Update

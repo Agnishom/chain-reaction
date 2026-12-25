@@ -743,8 +743,8 @@ press still counts if a reload is still safe. A newer build installing meanwhile
 one was never asked). `superseded` is a page
 another worker took over (another tab updated, or the kill switch): its build's files may be gone,
 so the update is offered again, and pressing it reloads. The start screen shows the update button
-(the `update` icon and the word "Update", named "Update to the new version", disabled and
-`aria-busy` while `applying`) beside the title, or under it on a screen too narrow for both, while `offersUpdate` (`waiting`, `superseded`, `applying`) and `reloadSafe` hold;
+(the `update` icon, an arrow up in a circle, and the word "Update", named "Update to the latest
+version", disabled and `aria-busy` while `applying`) beside the title, or under it on a screen too narrow for both, while `offersUpdate` (`waiting`, `superseded`, `applying`) and `reloadSafe` hold;
 so a reload happens only after the player's press, and never in a game, a review, an online
 session or while a game is being opened. When the page is shown again (`visibilitychange`, or
 `pageshow` from the back/forward cache), main.ts asks the registration to look for a newer build
