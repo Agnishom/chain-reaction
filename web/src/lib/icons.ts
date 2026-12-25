@@ -24,6 +24,7 @@ export type IconName =
   | "copied"
   | "qr"
   | "share"
+  | "invite"
   | "dismiss"
   | "warning"
   | "out"
@@ -88,6 +89,8 @@ export function iconPath(name: IconName): string {
       return "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 14v3M14 20h3M20 20v.5";
     case "share":
       return "M18 2.5a3 3 0 1 0 0 6 3 3 0 1 0 0-6M6 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6M18 15.5a3 3 0 1 0 0 6 3 3 0 1 0 0-6M8.6 10.5l6.8-4M8.6 13.5l6.8 4";
+    case "invite":
+      return "M9 4a4 4 0 1 0 0 8 4 4 0 1 0 0-8M1.5 20.5a7.5 7.5 0 0 1 15 0M19 8v6M16 11h6";
     case "dismiss":
       return "M6 6l12 12M18 6L6 18";
     case "warning":

@@ -99,7 +99,7 @@
       aria-label="Invite"
       popovertarget="invite-popover"
     >
-      <Icon name="share" />
+      <Icon name="invite" />
     </button>
   {/if}
   {#if onundo !== undefined}

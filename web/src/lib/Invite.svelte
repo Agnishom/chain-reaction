@@ -1,6 +1,7 @@
 <!--
-  The invitation to a game hosted here: the link that guests join with, a button to copy it, and
-  a button for its QR code, and the seats as they fill.
+  The invitation to a game hosted here: the link that guests join with, a button to share it
+  (where the browser has a share sheet), a button to copy it, a button for its QR code, and the
+  seats as they fill.
 -->
 <script lang="ts">
   import { onDestroy } from "svelte";
@@ -11,6 +12,7 @@
   import type { Seat } from "./online.svelte";
   import { playerColour, playerTitle } from "./players";
   import QrCode from "./QrCode.svelte";
+  import { shareOutcome, shareable } from "./share";
 
   let {
     link,
@@ -53,8 +55,26 @@
         copied = false;
       }, COPIED_MS);
     } catch {
-      // No clipboard (permission denied, or an insecure page): select the link to copy by hand.
+      // No clipboard (permission denied, or an insecure page): select the link to copy by hand,
+      // with the focus in its field so that a copy takes it and a screen reader says so.
+      linkField?.focus();
       linkField?.select();
+    }
+  }
+
+  /** Shares the link through the share sheet; if the browser cannot, copies it instead. */
+  async function share(): Promise<void> {
+    const outcome = await shareOutcome(() =>
+      navigator.share({ title: "Chain Reaction", url: link }),
+    );
+    switch (outcome) {
+      case "shared":
+      case "cancelled":
+      case "busy":
+        return;
+      case "failed":
+        await copy();
+        return;
     }
   }
 
@@ -85,12 +105,25 @@
         event.currentTarget.select();
       }}
     />
+    {#if shareable}
+      <button
+        type="button"
+        class="copy"
+        title="Share link"
+        aria-label="Share link"
+        onclick={() => {
+          void share();
+        }}
+      >
+        <Icon name="share" />
+      </button>
+    {/if}
     <button
       bind:this={copyButton}
       type="button"
       class="copy"
       title={copied ? "Copied" : "Copy link"}
-      aria-label={copied ? "Copied" : "Copy link"}
+      aria-label="Copy link"
       onclick={() => {
         void copy();
       }}
@@ -110,6 +143,9 @@
       <Icon name="qr" />
     </button>
   </div>
+  <!-- The copy said once, wherever the focus is: after the copy button, or after a share that
+       failed and copied instead. The button's own name stays, so it is not said twice. -->
+  <p class="visually-hidden" role="status" aria-live="polite">{copied ? "Link copied" : ""}</p>
   {#if qrShown && qr !== undefined}
     <QrCode matrix={qr} label="QR code of the join link" />
   {/if}
@@ -176,8 +212,12 @@
     border-color: var(--fg);
   }
 
-  .copy:hover {
-    border-color: var(--fg);
+  /* Only where the device hovers: a tap leaves a hover behind, which would draw a button as the
+     QR button pressed. */
+  @media (hover: hover) {
+    .copy:hover {
+      border-color: var(--fg);
+    }
   }
 
   .copy:focus-visible,

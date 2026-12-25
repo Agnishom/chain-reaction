@@ -8,10 +8,9 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 
 In the owner's order of priority, from `queue.toml`.
 
-1. [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials) (feature, active)
-2. [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature, waiting for [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials))
-3. [Online play on phones: surviving the background](#online-mobile) (feature, open)
-4. [Which end rule is most natural?](#compare-end-rules) (question, open)
+1. [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature, open)
+2. [Online play on phones: surviving the background](#online-mobile) (feature, open)
+3. [Which end rule is most natural?](#compare-end-rules) (question, open)
 
 ## Waiting for the owner
 
@@ -59,7 +58,7 @@ flowchart LR
   online_mobile["Online play on phones: surviving the background"]:::open
   online_review["Does online play look and feel right?"]:::open
   online_seat_control["Let the host free a seat"]:::open
-  phone_essentials["Phone essentials: no lost games, tap targets, safe areas, Share"]:::active
+  phone_essentials["Phone essentials: no lost games, tap targets, safe areas, Share"]:::done
   phone_layouts["Layouts for phones: analysis in portrait, landscape"]:::open
   play_hotseat["Play with others on one computer"]:::done
   play_online["Play with others over the network"]:::done
@@ -147,7 +146,6 @@ flowchart LR
 ## Active
 
 - [Continuous integration](#ci) (task)
-- [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials) (feature)
 
 ## Ready to start
 
@@ -163,6 +161,7 @@ flowchart LR
 - [Online play on phones: surviving the background](#online-mobile) (feature)
 - [Does online play look and feel right?](#online-review) (question)
 - [Let the host free a seat](#online-seat-control) (question)
+- [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature)
 - [Does the installed app work on a real iPhone and Android phone?](#pwa-device-check) (question)
 - [How to test the Lean rules against the engine?](#theory-vs-engine) (question)
 - [Some player can always place](#thm-someone-can-place) (theorem)
@@ -171,7 +170,6 @@ flowchart LR
 
 ## Blocked
 
-- [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature), waiting for [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials)
 - [There are no draws](#thm-no-draws) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
 - [On a tree, every game lasts n − 1 moves](#thm-trees) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
 
@@ -481,10 +479,10 @@ flowchart LR
 
 **Phone essentials: no lost games, tap targets, safe areas, Share**
 
-- feature · active · [note](items/phone-essentials.md)
+- feature · done · [note](items/phone-essentials.md)
 - Depends on: [Installable and offline: manifest, icons, service worker](#pwa-shell)
 - Needed by: [Layouts for phones: analysis in portrait, landscape](#phone-layouts)
-- Log: [Saved games: hot-seat and computer games survive a reload, the back gesture and a killed app](entries/2026-12-25-saved-games.md), [Phone essentials: the plan and the owner's decisions](entries/2026-12-25-phone-essentials-plan.md), [Decided: save games in progress on every device, and resume online games](entries/2026-12-24-online-resume.md), [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
+- Log: [Saved games: hot-seat and computer games survive a reload, the back gesture and a killed app](entries/2026-12-25-saved-games.md), [Phone essentials done: saved games, the phone frame, tap targets, touch, Share](entries/2026-12-25-phone-essentials.md), [Phone essentials: the plan and the owner's decisions](entries/2026-12-25-phone-essentials-plan.md), [Decided: save games in progress on every device, and resume online games](entries/2026-12-24-online-resume.md), [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
 
 ### phone-layouts
 
@@ -492,7 +490,7 @@ flowchart LR
 
 - feature · open · [note](items/phone-layouts.md)
 - Depends on: [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials)
-- Log: [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md), [Decided: the app's icon (Bubbles with a warm gradient), and orientation left unlocked](entries/2026-12-24-app-icon.md)
+- Log: [Phone essentials done: saved games, the phone frame, tap targets, touch, Share](entries/2026-12-25-phone-essentials.md), [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md), [Decided: the app's icon (Bubbles with a warm gradient), and orientation left unlocked](entries/2026-12-24-app-icon.md)
 
 ### play-hotseat
 
@@ -527,7 +525,7 @@ flowchart LR
 
 - question · open · [note](items/pwa-device-check.md)
 - Depends on: [Installable and offline: manifest, icons, service worker](#pwa-shell)
-- Log: [Saved games: hot-seat and computer games survive a reload, the back gesture and a killed app](entries/2026-12-25-saved-games.md), [Installable and offline: manifest, icons, service worker, update button](entries/2026-12-25-pwa-shell.md)
+- Log: [Saved games: hot-seat and computer games survive a reload, the back gesture and a killed app](entries/2026-12-25-saved-games.md), [Installable and offline: manifest, icons, service worker, update button](entries/2026-12-25-pwa-shell.md), [Phone essentials done: saved games, the phone frame, tap targets, touch, Share](entries/2026-12-25-phone-essentials.md)
 
 ### pwa-shell
 

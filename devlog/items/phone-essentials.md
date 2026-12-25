@@ -1,7 +1,7 @@
 +++
 title = "Phone essentials: no lost games, tap targets, safe areas, Share"
 kind = "feature"
-status = "active"
+status = "done"
 depends_on = ["pwa-shell"]
 +++
 
@@ -12,3 +12,6 @@ Keep a game in progress and offer it back on reopening (pull-to-refresh, the bac
 Decided on 2026-12-24: games in progress are saved. This item saves hot-seat and computer games
 in `localStorage` and offers to resume them; online games follow in `online-mobile`
 ([online-resume](../../docs/design/online-resume.md)).
+
+**Done (2026-12-25)** ([entry](../entries/2026-12-25-phone-essentials.md)), in five commits; the
+phone checks are in [pwa-device-check](pwa-device-check.md).

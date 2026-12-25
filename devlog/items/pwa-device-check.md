@@ -49,3 +49,12 @@ landscape:
 - Nothing under the notch, the status bar or the home indicator; Android edge-to-edge too.
 - No pull-to-refresh in Chrome on Android; how Safari bounces at the top.
 - No zoom when the seat menu, the horizon's moves or the join link is focused.
+
+**Touch and Share** (`phone-essentials`):
+
+- No hover look (ghost chip, accent border, lit card) stays after a tap; a tapped tree card keeps
+  its cell hinted while it has the focus, and the strip under the tree shows that card.
+- The breadcrumbs' row scrolls sideways under a finger without scrolling the page.
+- Share opens the share sheet with the title and the link; cancelling it does nothing. On iOS,
+  whether switching to an app from the sheet fires `pagehide`, which today ends a hosted game.
+- The hit areas, with a finger.

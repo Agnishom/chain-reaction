@@ -650,6 +650,7 @@ tracker's tests count bodies built in the test.
 | [setup.ts](../web/src/lib/setup.ts)                                                 | start-screen setups: `choose`, `adjust`, `ruleOfKind`, `unavailability`, `parseSetup`, `setupText`; `BoardOracle` |
 | [kept-setup.ts](../web/src/lib/kept-setup.ts), [kept-key.ts](../web/src/lib/kept-key.ts) | the setup, the seat, the preview option and the saved game's text kept in `localStorage`, and the tab's record of the game it shows in `sessionStorage`; a key kept in storage, with a `KeyCodec`  |
 | [link.ts](../web/src/lib/link.ts)                                                   | join links: `joinFragment`, `joinLink`, `joinTicket`                                                             |
+| [share.ts](../web/src/lib/share.ts) | sharing through the share sheet: `shareable` (whether the browser has `navigator.share`), `ShareOutcome`, `shareOutcome` (a share's promise as `shared`, `cancelled`, `busy` or `failed`) |
 | [layout.ts](../web/src/lib/layout.ts), [navigation.ts](../web/src/lib/navigation.ts) | cell geometry (square and hexagonal), `floatOver` (controls over a board); keyboard navigation (WAI-ARIA grid)  |
 | [timeline.ts](../web/src/lib/timeline.ts), [frame.ts](../web/src/lib/frame.ts)      | a `MoveReport` as timed frames, a reaction's wave as one (`reactionStep`); `restingFrame`                        |
 | [rules-text.ts](../web/src/lib/rules-text.ts), [online-text.ts](../web/src/lib/online-text.ts) | the words of the rules and of online play                                                              |
@@ -666,8 +667,17 @@ tracker's tests count bodies built in the test.
 
 The other components are [Start](../web/src/lib/Start.svelte), [Toolbar](../web/src/lib/Toolbar.svelte),
 [Scoreboard](../web/src/lib/Scoreboard.svelte), [GameOver](../web/src/lib/GameOver.svelte),
-[Invite](../web/src/lib/Invite.svelte) (the link in a narrow field, a copy button, a QR button that toggles the code of
-the same link, shown by default, and the seats, your own marked "You" with a person icon, as in
+[Invite](../web/src/lib/Invite.svelte) (the link in a narrow field, then a Share button ("Share
+link", the `share` icon) only where the browser has `navigator.share` (`shareable` in
+[share.ts](../web/src/lib/share.ts), read once when the module loads), a copy button ("Copy link",
+which shows "Copied" for 2 s in its icon and tooltip, while a visually hidden status says "Link
+copied" wherever the focus is), a QR button that toggles the code of the same link, shown by default,
+and the seats; Share opens the share sheet with the title "Chain Reaction" and the link, and no
+text; `shareOutcome` turns its promise into `shared`, `cancelled` (an `AbortError`: the player
+closed the sheet), `busy` (an `InvalidStateError`: a sheet already open) or `failed` (anything
+else), and only `failed` does something, the copy button's copy with its feedback (or, without a
+clipboard, the link's field focused and selected); the focus that Invite is given goes to the copy button; its
+buttons' darker edge on hover applies only where the device hovers (`@media (hover: hover)`); the seats are listed, your own marked "You" with a person icon, as in
 the Scoreboard; the code is the hosting mode's `qr`, computed once by `qrMatrix` when the game
 is opened, or none if the link fits in no code; [QrCode](../web/src/lib/QrCode.svelte) draws it
 as one SVG path with [qr.ts](../web/src/lib/qr.ts): dark modules on white with a 4-module quiet
@@ -1238,7 +1248,8 @@ Review.svelte). `hostChoices(players, you)` gives the lobby's seats.
   lowest open seat, so with the host second the first guest moves first, and the online seat
   source asks this device only on the seat the session reports `here`. Then `hosting` and `newGame(setup, [])`. The lobby panel (`Invite`) is shown
   until the game starts, when the focus moves to the board; from then on, the invitation stays
-  available, as the toolbar's Invite button and popover, for as long as this device hosts.
+  available, as the toolbar's Invite button (the `invite` icon, a person with a plus) and popover,
+  for as long as this device hosts. The popover holds the same `Invite`.
 - **Review**: *Analyse* on the game-over banner, in any of the modes above, calls `play.review`,
   which leaves the game as any change of mode does (an online session is closed); `leaveReview`
   goes back to a hot-seat or computer game, over as it was, or else to the start screen (see
@@ -1252,7 +1263,8 @@ Review.svelte). `hostChoices(players, you)` gives the lobby's seats.
 
 Each change of mode closes the current session and aborts the attempt in progress; a session that
 arrives after its attempt was abandoned is closed. On `pagehide` the session is left but the mode
-kept; on `pageshow` from the back-forward cache a guest re-joins and a host returns to the start
+kept (on iOS, switching to an app from the Invite's share sheet may fire it and so end a hosted
+game: unconfirmed, a known risk for `online-mobile`, [design](design/online-resume.md#what-fails-on-a-phone)); on `pageshow` from the back-forward cache a guest re-joins and a host returns to the start
 screen. `pagehide` saves no move (a local game is saved at every move); it only confirms that the
 player is in the game shown (see [saved games](#saved-games)). A failed open stays on the
 start screen; a failed join shows the game screen with the error.

@@ -15,7 +15,9 @@ locally, with a protocol for restoring a game. The plan for phones is in
 ## What fails on a phone
 
 1. The page closes its session on `pagehide` (`web/src/main.ts`), which iOS may fire on an app
-   switch: a guest drops its seat, a host ends the game for everyone.
+   switch: a guest drops its seat, a host ends the game for everyone. The Invite's Share button
+   (`phone-essentials`) makes this likelier for a host: on iOS, an app picked in the share sheet
+   may take the screen and fire `pagehide` in the middle of the lobby (unconfirmed).
 2. The game lives only in the host's memory: a killed host loses it, and guests retry forever
    without explanation.
 3. Keys are in `sessionStorage` (guests) or memory (hosts), which an installed app's relaunch loses.

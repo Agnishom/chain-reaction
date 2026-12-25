@@ -8,6 +8,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 - 2026-12-25 [Saved games: hot-seat and computer games survive a reload, the back gesture and a killed app](entries/2026-12-25-saved-games.md) · [web](#web) [mobile](#mobile)
 - 2026-12-25 [Installable and offline: manifest, icons, service worker, update button](entries/2026-12-25-pwa-shell.md) · [web](#web) [build](#build) [mobile](#mobile)
+- 2026-12-25 [Phone essentials done: saved games, the phone frame, tap targets, touch, Share](entries/2026-12-25-phone-essentials.md) · [web](#web) [mobile](#mobile)
 - 2026-12-25 [Phone essentials: the plan and the owner's decisions](entries/2026-12-25-phone-essentials-plan.md) · [web](#web) [mobile](#mobile) [decision](#decision)
 - 2026-12-25 [A progress bar while the network's module downloads](entries/2026-12-25-net-load-progress.md) · [web](#web) [build](#build)
 - 2026-12-25 [Credits: an MIT licence, the icon's credit, and the licences of what the site ships](entries/2026-12-25-credits.md) · [web](#web) [build](#build) [legal](#legal)
@@ -135,6 +136,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 - 2026-12-25 [Saved games: hot-seat and computer games survive a reload, the back gesture and a killed app](entries/2026-12-25-saved-games.md)
 - 2026-12-25 [Installable and offline: manifest, icons, service worker, update button](entries/2026-12-25-pwa-shell.md)
+- 2026-12-25 [Phone essentials done: saved games, the phone frame, tap targets, touch, Share](entries/2026-12-25-phone-essentials.md)
 - 2026-12-25 [Phone essentials: the plan and the owner's decisions](entries/2026-12-25-phone-essentials-plan.md)
 - 2026-12-24 [Decided: save games in progress on every device, and resume online games](entries/2026-12-24-online-resume.md)
 - 2026-12-24 [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
@@ -204,6 +206,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 - 2026-12-25 [Saved games: hot-seat and computer games survive a reload, the back gesture and a killed app](entries/2026-12-25-saved-games.md)
 - 2026-12-25 [Installable and offline: manifest, icons, service worker, update button](entries/2026-12-25-pwa-shell.md)
+- 2026-12-25 [Phone essentials done: saved games, the phone frame, tap targets, touch, Share](entries/2026-12-25-phone-essentials.md)
 - 2026-12-25 [Phone essentials: the plan and the owner's decisions](entries/2026-12-25-phone-essentials-plan.md)
 - 2026-12-25 [A progress bar while the network's module downloads](entries/2026-12-25-net-load-progress.md)
 - 2026-12-25 [Credits: an MIT licence, the icon's credit, and the licences of what the site ships](entries/2026-12-25-credits.md)

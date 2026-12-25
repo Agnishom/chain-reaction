@@ -157,3 +157,26 @@ and a critic; the owner took its decisions on 2026-12-25.
 - **Toolbar buttons** keep their 40 px look, with a 44 px area that takes the tap.
 - **Share** takes the existing `share` glyph and sends a title and the link; the toolbar's Invite
   gets an icon of its own.
+
+## Phone essentials: as built (2026-12-25)
+
+`phone-essentials` landed in five commits, each built by a workflow (an implementer; reviewers
+from two or three lenses, each followed by an adversarial verifier; a fixer) and checked in
+Chrome: [entry](../../devlog/entries/2026-12-25-phone-essentials.md). How it works:
+[architecture](../architecture.md), *Saved games* and *On phones*.
+
+- **Saved games** follow the decisions above. One rule was added to make two of them meet: the
+  save records whether the player had left the game (`left`), and each tab records the game it
+  shows in `sessionStorage`, so that a tab on the start screen, or a player who went Home and then
+  pressed the update button, does not reload into the game.
+- **The frame:** `viewport-fit=cover` and safe-area paddings; `overscroll-behavior-y: none` on
+  the root; every field's text at 16px.
+- **Tap targets:** 44px, stated once (`--tap`); the toolbar and the analysis panel's collapse
+  button keep their look with a larger hit area.
+- **Touch:** hover looks only under `(hover: hover)`; the strip under the analysis tree, which
+  shows on every device (keyboard users cannot see tooltips either), with the cards' own small
+  buttons hidden where the pointer is coarse; "Update", the horizon's range and "for you" as text.
+- **Share:** shown where `navigator.share` exists; a cancel is silent, any other failure copies
+  the link.
+- **Left for `phone-layouts`:** board cells, the tree's cards and the chart; the review's panel
+  spills at 320px.
