@@ -477,7 +477,9 @@
     game-icons.net, <a href={CC_BY} target="_blank" rel="noopener">CC BY 3.0</a>.
   </p>
   <p>
-    <a href="./licenses.html" target="_blank" rel="noopener">Licences of the software it uses</a>
+    <a class="licences" href="./licenses.html" target="_blank" rel="noopener">
+      Licences of the software it uses
+    </a>
   </p>
 </div>
 
@@ -502,9 +504,10 @@
     letter-spacing: 0.01em;
   }
 
-  /* At the foot of the start screen, quiet. */
+  /* At the foot of the start screen, quiet; as tall as a tap needs [ref:tap-size]. */
   .credits {
     margin-top: auto;
+    min-height: var(--tap);
     padding: 8px 12px;
     border: none;
     background: none;
@@ -547,6 +550,14 @@
     color: inherit;
   }
 
+  /* The link on a line of its own is as tall as a tap needs; those in a sentence are text
+     [ref:tap-size]. */
+  .popover .licences {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+  }
+
   .popover a:focus-visible {
     outline: 3px solid var(--focus);
     outline-offset: 2px;
@@ -584,10 +595,11 @@
 
   /* The kinds of board, as one segmented control; the reroll beside it, under Random. The
      spacer on the left keeps the control centred, and gives way first on a narrow screen; then
-     the segments narrow their padding, so that the row fits a 320px screen. */
+     the segments narrow their padding, so that the row fits a 320px screen. Each control is as
+     tall as a tap needs [ref:tap-size]. */
   .board-choice {
     display: grid;
-    grid-template-columns: minmax(0, 40px) auto 40px;
+    grid-template-columns: minmax(0, var(--tap)) auto var(--tap);
     align-items: center;
     gap: 8px;
     max-width: 100%;
@@ -603,8 +615,9 @@
   .kind {
     display: inline-grid;
     place-items: center;
-    min-height: 40px;
-    padding: 0 clamp(6px, 2.5vw, 12px);
+    box-sizing: border-box;
+    min-height: var(--tap);
+    padding: 0 clamp(6px, 2vw, 12px);
     border: 1px solid var(--cell-border);
     background: var(--cell-bg);
     cursor: pointer;
@@ -656,10 +669,12 @@
     width: 100%;
   }
 
+  /* Its one line in the middle of a tap's height [ref:tap-size]; a list item still, so that it
+     keeps its disclosure marker. */
   .advanced summary {
     width: fit-content;
     margin: 0 auto;
-    padding: 6px 8px;
+    padding: calc((var(--tap) - 1lh) / 2) 8px;
     border-radius: 8px;
     cursor: pointer;
     font-weight: 600;
@@ -688,11 +703,14 @@
     border: none;
   }
 
+  /* Each rule and option is a row a tap can hit [ref:tap-size]. */
   .rule {
     display: grid;
     grid-template-columns: auto 1fr;
     column-gap: 10px;
     align-items: baseline;
+    box-sizing: border-box;
+    min-height: var(--tap);
     padding: 6px 10px;
     border: 1px solid transparent;
     border-radius: 8px;
@@ -732,6 +750,8 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    box-sizing: border-box;
+    min-height: var(--tap);
     margin-top: 8px;
     padding: 6px 10px;
     border: 1px solid transparent;
@@ -759,7 +779,7 @@
   .horizon input {
     box-sizing: border-box;
     width: 6rem;
-    min-height: 40px;
+    min-height: var(--tap); /* [ref:tap-size] */
     padding: 0 8px;
     border: 1px solid var(--cell-border);
     border-radius: 8px;
@@ -790,9 +810,10 @@
     border: none;
   }
 
+  /* The steppers, as wide and tall as a tap needs [ref:tap-size]. */
   .field {
     display: grid;
-    grid-template-columns: 6rem 40px 3ch 40px;
+    grid-template-columns: 6rem var(--tap) 3ch var(--tap);
     align-items: center;
     gap: 8px;
   }
@@ -817,8 +838,8 @@
   .step {
     display: inline-grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: var(--tap);
+    height: var(--tap);
     padding: 0;
   }
 
@@ -869,7 +890,7 @@
   }
 
   .seat select {
-    min-height: 32px;
+    min-height: var(--tap); /* [ref:tap-size] */
     border: 1px solid var(--cell-border);
     border-radius: 8px;
     background: var(--cell-bg);

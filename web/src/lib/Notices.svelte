@@ -123,8 +123,8 @@
   .dismiss {
     display: inline-grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: var(--tap); /* [ref:tap-size] */
+    height: var(--tap);
     flex: none;
     padding: 0;
     border: none;

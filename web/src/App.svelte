@@ -1127,8 +1127,8 @@
   .round {
     display: inline-grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: var(--tap); /* [ref:tap-size] */
+    height: var(--tap);
     padding: 0;
     border: 1px solid var(--cell-border);
     border-radius: 50%;

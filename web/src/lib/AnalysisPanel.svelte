@@ -143,6 +143,8 @@
   });
   const drawing = $derived(layout(items, cardSizes));
   const crumbs = $derived(tree === undefined ? [] : trail(tree));
+  /** The trail's list, which scrolls sideways where the pointer is coarse. */
+  let trailList = $state<HTMLElement>();
   const byId = $derived(new Map(drawing.placed.map((placed) => [placed.item.id, placed])));
 
   /** The canvas, and its size. */
@@ -358,6 +360,13 @@
         look(home());
       }
     });
+  });
+
+  // A trail that scrolls (one row of finger-sized crumbs) shows its end: the focus.
+  $effect(() => {
+    if (trailList !== undefined && crumbs.length > 0) {
+      trailList.scrollLeft = trailList.scrollWidth;
+    }
   });
 
   // Focusing a node brings it to the left of the middle, its moves to its right.
@@ -814,7 +823,7 @@
     {/if}
     <button
       type="button"
-      class="collapse"
+      class="collapse tap-area"
       aria-expanded={open}
       aria-controls="analysis-body"
       title={open ? "Hide analysis" : "Show analysis"}
@@ -832,7 +841,7 @@
     {/if}
     {#if tree !== undefined && tree.focus.length > 0}
       <nav class="trail" aria-label="Back to now">
-        <ol>
+        <ol bind:this={trailList}>
           {#each crumbs as crumb, index (keyOf(crumb.path))}
             {const last = $derived(index === crumbs.length - 1)}
             <li>
@@ -1000,6 +1009,8 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* Small, so that the header keeps its height in a phone's short panel; it takes the tap in an
+     area of --tap around it (`tap-area`, app.css) [ref:tap-size]. */
   .collapse {
     display: none;
     margin-left: auto;
@@ -1088,6 +1099,29 @@
     font-weight: 700;
   }
 
+  /* Tapped with a finger, a crumb is as wide and tall as a tap needs [ref:tap-size], and the
+     trail stays one row, scrolling sideways, so that it takes no more of a phone's short panel
+     at any depth. The padding keeps the focus ring inside what the scrolling clips; the margin
+     takes it back. */
+  @media (pointer: coarse) {
+    .trail ol {
+      flex-wrap: nowrap;
+      margin: -4px;
+      padding: 4px;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+    }
+
+    .trail li {
+      flex: none;
+    }
+
+    .crumb {
+      min-width: var(--tap);
+      min-height: var(--tap);
+    }
+  }
+
   /* The canvas, with the zoom buttons and notes over it. */
   .stage {
     position: relative;
@@ -1170,11 +1204,12 @@
     gap: 4px;
   }
 
+  /* As wide and tall as a tap needs [ref:tap-size]. */
   .zoom button {
     display: inline-grid;
     place-items: center;
-    width: 30px;
-    height: 30px;
+    width: var(--tap);
+    height: var(--tap);
     padding: 0;
     border: 1px solid var(--cell-border);
     border-radius: 50%;

@@ -75,13 +75,13 @@
 </script>
 
 <div class="toolbar">
-  <button type="button" class="tool" title={home} aria-label={home} onclick={onhome}>
+  <button type="button" class="tool tap-area" title={home} aria-label={home} onclick={onhome}>
     <Icon name="home" />
   </button>
   {#if onnewgame !== undefined}
     <button
       type="button"
-      class="tool"
+      class="tool tap-area"
       title="New game"
       aria-label="New game"
       onclick={() => {
@@ -94,7 +94,7 @@
   {#if invitation !== undefined}
     <button
       type="button"
-      class="tool"
+      class="tool tap-area"
       title="Invite"
       aria-label="Invite"
       popovertarget="invite-popover"
@@ -105,7 +105,7 @@
   {#if onundo !== undefined}
     <button
       type="button"
-      class="tool"
+      class="tool tap-area"
       title="Undo your last move"
       aria-label="Undo your last move"
       aria-keyshortcuts="Control+Z Meta+Z"
@@ -120,7 +120,7 @@
   {#if onback !== undefined}
     <button
       type="button"
-      class="tool"
+      class="tool tap-area"
       title="Back to the game"
       aria-label="Back to the game"
       onclick={() => {
@@ -133,7 +133,7 @@
   {#if onreplay !== undefined}
     <button
       type="button"
-      class="tool"
+      class="tool tap-area"
       title="Replay last move"
       aria-label="Replay last move"
       disabled={!canReplay}
@@ -147,7 +147,7 @@
   {#if onskip !== undefined}
     <button
       type="button"
-      class="tool"
+      class="tool tap-area"
       title="Skip animation"
       aria-label="Skip animation"
       aria-keyshortcuts="Escape"
@@ -161,7 +161,7 @@
   {/if}
   <button
     type="button"
-    class="tool"
+    class="tool tap-area"
     title={ruleTitle}
     aria-label={ruleTitle}
     popovertarget="rule-popover"
@@ -203,16 +203,21 @@
 {/if}
 
 <style>
+  /* The buttons look 40px wide, narrower than a tap needs, so that the bar takes no more of a
+     phone's width; each takes the tap in an area of --tap around it (`tap-area`, app.css)
+     [ref:tap-size]. The gap is what those areas add, so that they meet without overlapping: a tap
+     between two buttons goes to the nearer. */
   .toolbar {
+    --tool: 40px;
     display: flex;
-    gap: 4px;
+    gap: calc(var(--tap) - var(--tool));
   }
 
   .tool {
     display: inline-grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: var(--tool);
+    height: var(--tool);
     padding: 0;
     border: 1px solid var(--cell-border);
     border-radius: 8px;

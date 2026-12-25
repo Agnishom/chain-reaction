@@ -30,6 +30,10 @@
   --player-4: #937000;
   --player-5: #0d84c4;
 
+  /* The least width and height of a control that a finger taps (Apple's and WCAG's 44 CSS px).
+     A control that looks smaller takes the tap in an area this size around it. [tag:tap-size] */
+  --tap: 44px;
+
   font-family: system-ui, sans-serif;
 }
 
@@ -71,6 +75,24 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--fg);
+}
+
+/* A control that looks smaller than a tap needs takes the tap in an area --tap wide and high
+   around its centre [ref:tap-size]: the area is the control's own pseudo-element, so a tap on it is
+   a tap on the control. Two such controls stand at least --tap apart, centre to centre, or their
+   areas overlap. */
+.tap-area {
+  position: relative;
+}
+
+.tap-area::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--tap);
+  height: var(--tap);
+  translate: -50% -50%;
 }
 
 /* Fields: iOS zooms the page in when a field whose text is smaller than 16px is focused, and

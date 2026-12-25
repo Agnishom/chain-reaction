@@ -139,8 +139,8 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-height: 40px;
-    min-width: 40px;
+    min-height: var(--tap); /* [ref:tap-size] */
+    min-width: var(--tap);
     justify-content: center;
     padding: 0 12px;
     border: 1px solid var(--cell-border);

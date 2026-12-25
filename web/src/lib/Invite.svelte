@@ -127,8 +127,11 @@
 </div>
 
 <style>
+  /* One column, no wider than its container: the link's field narrows to fit a 320px screen
+     beside its buttons, rather than widening the column to its own width. */
   .invite {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
 
@@ -141,7 +144,7 @@
   .link input {
     flex: 0 1 18rem;
     min-width: 0;
-    min-height: 40px;
+    min-height: var(--tap); /* [ref:tap-size] */
     box-sizing: border-box;
     padding: 0 8px;
     border: 1px solid var(--cell-border);
@@ -157,8 +160,8 @@
   .copy {
     display: inline-grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: var(--tap); /* [ref:tap-size] */
+    height: var(--tap);
     flex: none;
     padding: 0;
     border: 1px solid var(--cell-border);

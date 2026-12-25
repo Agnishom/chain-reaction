@@ -558,11 +558,13 @@
     gap: 4px;
   }
 
+  /* As wide and tall as a tap needs [ref:tap-size]. */
   .step {
     display: inline-grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    flex: none;
+    width: var(--tap);
+    height: var(--tap);
     padding: 0;
     border: 1px solid var(--cell-border);
     border-radius: 8px;
@@ -588,10 +590,12 @@
     outline-offset: 1px;
   }
 
+  /* On two lines of equal length, if it needs two (on a 320px screen). */
   .where {
     flex: 1 1 auto;
     margin: 0;
     text-align: center;
+    text-wrap: balance;
     font-variant-numeric: tabular-nums;
   }
 
@@ -724,7 +728,9 @@
   }
 
   .jump {
+    box-sizing: border-box;
     width: 100%;
+    min-height: var(--tap); /* [ref:tap-size] */
     padding: 4px 8px;
     border: 1px solid var(--cell-border);
     border-radius: 8px;

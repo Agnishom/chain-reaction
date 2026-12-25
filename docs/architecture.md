@@ -1055,8 +1055,9 @@ moves' card (compact there: the chart 40 px high, not 52), the board and the pan
 board's stage keeps at least 30% of the height (`min-height: 30dvh`, and `.play` keeps its content's
 height), the panel (`flex-basis: 45dvh`) gives way down to that, and the summary takes what it
 needs up to 45dvh and scrolls. At 360 × 740 a 6 × 6 board is 222 px high, at the first move and at
-the end, with the panel 272 px while the moves are rated and 292 px after (room for its tree's 12rem
-either way); without the stage's share it was
+the end, with the panel 264 px while the moves are rated and 284 px after (room for its tree's 12rem
+either way while no card is focused; a focused card's trail, one row of crumbs, then spills below
+the panel: `phone-layouts`); without the stage's share it was
 117 px, and 69 px at the end. Nothing in the review changes the game record; its analyst and rater
 stop, with their workers, when it is left.
 
@@ -1464,7 +1465,25 @@ the top of the page from reloading it (pull-to-refresh, in Chrome on Android; Sa
 partial); panels that scroll inside keep their own behaviour. Every field's text is at least 16px
 (the seat menu, the horizon's moves, the join link), since iOS zooms the page in, and does not
 zoom out, when a field with smaller text is focused [`no-focus-zoom` tag](../web/src/app.css);
-the viewport sets no `maximum-scale`, so the player can still zoom.
+the viewport sets no `maximum-scale`, so the player can still zoom. Every control a finger taps
+is at least 44 × 44 CSS px, app.css's `--tap` [`tap-size` tag](../web/src/app.css): on the start
+screen the steppers and the grid tracks that hold them, the board kinds, the reroll and update
+buttons, the *You play* select, the *Advanced* summary (its padding centres its one line in
+`--tap`, so that it keeps its disclosure marker), the end rules, the *Preview reactions* option,
+the horizon's field, Credits and the credits' link on a line of its own (the two in a sentence
+stay text); the review's step buttons and its summary's moves; the game-over
+actions; the Invite's link field and buttons (its one column is `minmax(0, 1fr)`, so the field
+narrows to fit a 320px screen); the notices' Dismiss; the preview's Explode and Cancel; the
+analysis panel's zoom buttons, and its crumbs where the pointer is coarse (a finger), where the
+trail stays one row that scrolls sideways, kept at its end (the focus), so that a deep focus
+takes no more of the panel's height. Two kinds
+of button look smaller and take the tap in an area of `--tap` around their centre, their `::after`
+(the `tap-area` class of app.css): the toolbar's buttons, which look 40 px so that the bar is no
+wider (at 390px it shares one row with two scores in hot-seat, and wraps under them against the
+computer and in the analysis mode, whose scores or bar are wider), 4 px apart so that the areas
+meet without overlapping; and the analysis panel's collapse button, so that the panel's header
+keeps its height. Not yet (`phone-layouts`): the board's cells, the analysis tree's cards with
+their Play and Focus buttons, and the advantage chart.
 
 **Offline.** A hand-written service worker makes the site work offline (design:
 [mobile-pwa](design/mobile-pwa.md)). The `offline` plugin in [vite.config.ts](../web/vite.config.ts)
