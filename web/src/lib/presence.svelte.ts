@@ -83,12 +83,9 @@ export function step(self: TabId, presence: Presence, event: PresenceEvent): Ste
     case "heard":
       return heard(self, presence, event.message);
     case "dismissed":
-      return [
-        presence.kind === "playing" && presence.told === "elsewhere"
-          ? { ...presence, told: "unasked" }
-          : presence,
-        undefined,
-      ];
+      // The question ends with the dismiss, even while its answers are on their way, so that a late
+      // answer does not bring the notice back.
+      return [presence.kind === "playing" ? { ...presence, told: "unasked" } : presence, undefined];
   }
 }
 

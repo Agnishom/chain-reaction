@@ -1330,7 +1330,8 @@ reserved for the online game of `online-mobile`.
   (the local game shown, from `gameOf`, sent by an App effect), `opened` (straight back in, or
   Resume), `heard` and `dismissed`: a tab that opens a game asks `asking` with its id, every tab
   that shows that game answers `playing` to that id, and only the tab that asked shows the notice,
-  until it is dismissed or the tab shows another game; an answer to another tab tells it nothing. Messages are parsed (`parsePresenceMessage`), since another page of the same
+  until it is dismissed or the tab shows another game (a dismiss ends the question, so an answer
+  still on its way tells it nothing); an answer to another tab tells it nothing. Messages are parsed (`parsePresenceMessage`), since another page of the same
   site may use the same name. The game still opens; the last tab to save wins.
 
 ## Boards and end rules
