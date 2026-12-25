@@ -222,8 +222,10 @@ export function problemText(problem: Problem): string {
 }
 
 /**
- * The module of online play could not be loaded. Trying again helps once the page is back online;
- * after the site was deployed again, only a reload, which fetches the new page, does.
+ * The module of online play could not be loaded. Trying again helps once the page is back online.
+ * After the site was deployed again, a reload fetches the new page, unless a service worker serves
+ * the old one: then the update button, which the start screen shows while the new build waits,
+ * does (network.ts).
  */
 const NOT_LOADED = "Online play could not be loaded: check the connection, or reload the page";
 

@@ -10,7 +10,7 @@
 // it (docs/design/wasm-split.md). Meanwhile the page shows that it is opening or joining the game,
 // and how far the download of the module has come (`netDownload`).
 
-import { type DownloadTracker, createDownloadTracker } from "./download.svelte";
+import { type DownloadTracker, createDownloadTracker, followUnlessCached } from "./download.svelte";
 import type { Vertex } from "./engine";
 import { type KeyCodec, keptKey } from "./kept-key";
 import type { Lobby, Net, NetGuest, NetHost, PeerKey, QrMatrix } from "./net";
@@ -56,15 +56,21 @@ export const netDownload: Pick<DownloadTracker, "current"> = tracker;
 
 /**
  * The module of online play, loaded the first time it is needed, its download followed by
- * `netDownload`. A failure to load is not kept: if the page was offline, the next game opened or
- * joined tries again. Its files are named by their hash, so after the site is deployed again a
- * page loaded before can no longer fetch them (if they changed), and only a reload helps; the
- * failure says so (`notLoaded`).
+ * `netDownload` unless the service worker has it stored (src/sw/offline.ts). A failure to load is
+ * not kept: if the page was offline, the next game opened or joined tries again. Its files are
+ * named by their hash. The service worker keeps the bindings' chunk of the page's build, but stores
+ * the `.wasm` only once fetched [ref:precache-rule], so after the site is deployed again a page
+ * that never fetched it may no longer find it (if it changed). A reload then helps only without a
+ * service worker; with one, the page must move to the new build first (the update button, shown
+ * on the start screen while it waits, or closing every tab of the app). The failure says so, in
+ * part (`notLoaded`).
  */
 const loadNetOnce = loadOnce(async () => {
   const { NET_MODULE, loadNet } = await import("./net");
   return loadNet(
-    fetch(NET_MODULE.url).then((response) => tracker.follow(response, NET_MODULE.bytes)),
+    fetch(NET_MODULE.url).then((response) =>
+      followUnlessCached(response, tracker, NET_MODULE.bytes),
+    ),
   );
 });
 

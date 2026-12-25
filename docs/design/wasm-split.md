@@ -51,7 +51,9 @@ What the build decided within the calls above ([entry](../../devlog/entries/2026
   The failure (`notLoaded`) says to check the connection or reload the page; it is not kept, so
   trying again works once a page that was offline is back. The page does not reload by itself:
   a file missing from the deploy itself would make it reload forever, and a player choosing a
-  game should not lose the page under them.
+  game should not lose the page under them. With the service worker (2026-12-25), the bindings'
+  chunk is precached with its build and the `.wasm` stored once fetched, and a reload alone no
+  longer reaches the new build: see [mobile-pwa](mobile-pwa.md#as-built-2026-12-25).
 
 ## A progress bar for the network's module (2026-12-24)
 

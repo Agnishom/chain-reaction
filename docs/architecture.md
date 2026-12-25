@@ -602,11 +602,16 @@ beside it (`chain_reaction_wasm_net_bg.wasm.json`): a compressed response's `Con
 the compressed size, while its body yields the bytes as sent before compression. More bytes than
 recorded show an indeterminate bar, never a wrong share. The tracker marks a download stalled after
 5 s without a byte, and the bar then says "Slow connection". The bar appears only after the
-download has run for 300 ms (a CSS animation of its visibility), so a cached module shows none. A module that could not be loaded is the
+download has run for 300 ms (a CSS animation of its visibility), so a module the browser's HTTP
+cache has shows none, and a module the service worker answers from its store (below) is not
+followed at all: `followUnlessCached` returns a response marked with the header
+`x-chain-reaction-cache: hit` untouched [`cache-hit-header` tag](../web/src/sw/offline.ts). A module that could not be loaded is the
 failure `notLoaded` of the open or the join, which asks the player to check the connection or
 reload the page: the chunk's files are named by their hash, so a page loaded before the site was
-deployed again cannot fetch them once they changed, and trying again helps only when the page was
-offline. The
+deployed again may not find them once they changed (the service worker keeps the bindings' chunk
+of the page's build, but stores the `.wasm` only once fetched), and trying again helps only when
+the page was offline. A reload then helps only without a service worker: with one, the page must
+move to the new build first. The
 exceptions are the tests: `layout.test.ts`, `previewer.test.ts`, `undo.test.ts` and `replay.test.ts` import the engine's generated
 module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsInclude` in
 [vite.config.ts](../web/vite.config.ts)) and pass it to `loadEngine` as a `data:` URL, and
@@ -648,6 +653,10 @@ tracker's tests count bodies built in the test.
 | [cell-label.ts](../web/src/lib/cell-label.ts)                                       | a cell's accessible name (`cellLabel`): where it is, what it holds, and whether in a preview                    |
 | [players.ts](../web/src/lib/players.ts)                                             | player identities: a colour and a glyph each [`player-identity` tag](../web/src/lib/players.ts)                  |
 | [App.svelte](../web/src/App.svelte)                                                 | the page: start screen or game screen                                                                            |
+| [download.svelte.ts](../web/src/lib/download.svelte.ts) | a download's progress for a bar: `createDownloadTracker` (`current`, `follow`), `shareOf`, `followUnlessCached` (no bar for a response the service worker answered from its store) |
+| [sw/offline.ts](../web/src/sw/offline.ts) | the service worker's logic over injected caches and fetch: `createOffline` (`install`, `activate`, `respond`), the cache names, `parseMessage`; [sw/sw.ts](../web/src/sw/sw.ts) wires it to the worker's events |
+| [sw/precache.ts](../web/src/sw/precache.ts) | which files of a build are precached and which stored on first use (`classify`), for the `offline` plugin |
+| [sw/retire.ts](../web/src/sw/retire.ts) | the kill switch: a worker that deletes the app's caches and answers nothing |
 | [board/BoardView.svelte](../web/src/lib/board/BoardView.svelte) | the board, agnostic of engine and turns, a frame faded or not, controls floating over it; for the analysis mode its coordinates (`coordinates`), moves suggested as ghost chips with rank badges (`suggestions`), the cells lit from the panel in their mover's colour (`hinted`) and the cell pointed at reported (`onpoint`); for a review the move played from the position marked (`played`); [CellFace](../web/src/lib/board/CellFace.svelte) draws one cell |
 | [Review.svelte](../web/src/lib/Review.svelte), [AdvantageChart.svelte](../web/src/lib/AdvantageChart.svelte) | the review of a finished game: the board, the scrubber with the move played and its rating, the chart of the advantage (a WAI-ARIA slider), the panel, and the summary at the end |
 | [AnalysisPanel.svelte](../web/src/lib/AnalysisPanel.svelte) | the analysis panel: the tree drawn left to right on a canvas that pans and zooms, as a WAI-ARIA tree, the trail, the end rule and the study's progress; Play buttons on your moves unless `offersPlay` is false (a review); [TreeCard.svelte](../web/src/lib/TreeCard.svelte) draws a node, [board/MiniBoard.svelte](../web/src/lib/board/MiniBoard.svelte) its mini board |
@@ -1296,6 +1305,58 @@ The `web-manifest` check reads the built site: the manifest sits at the root, `i
 and the touch icon as `./manifest.webmanifest` and `./icons/apple-touch-icon.png`, and every icon
 the manifest names exists.
 
+**Offline.** A hand-written service worker makes the site work offline (design:
+[mobile-pwa](design/mobile-pwa.md)). The `offline` plugin in [vite.config.ts](../web/vite.config.ts)
+(builds only) emits [src/sw/sw.ts](../web/src/sw/sw.ts) as `sw.js` and
+[src/sw/retire.ts](../web/src/sw/retire.ts) as `sw-retire.js`, unhashed at the site's root, so that
+the worker's scope is the app's directory (GitHub Pages cannot send `Service-Worker-Allowed`).
+Both are registered as classic scripts, so the build fails if either chunk imports or exports
+anything, and the two share no module (one would become a chunk of its own); the page and the
+worker share none either, so the cache prefix and the hit header are written in both, tied by
+tags. The plugin then writes the build record (`Build` in [offline.ts](../web/src/sw/offline.ts))
+in place of the string `"__BUILD__"` in sw.js, between `/*build*/` markers
+[`sw-build-record` tag](../web/vite.config.ts): `page`, the SHA-256 of `index.html`; `version`, 12
+hex digits of the SHA-256 of `index.html` and sw.js's code, so sw.js changes with every build that
+changes anything, which is how browsers notice an update; and the files, classified by
+[precache.ts](../web/src/sw/precache.ts) [`precache-rule` tag](../web/src/sw/precache.ts): an
+asset that only chunks no entry reaches by static imports import is on demand (today the
+network's `.wasm` alone), every other file is precached (about 795 KB: the page, its script and
+stylesheet, both workers' scripts, the engine's `.wasm`, the favicon and the network's chunk of
+bindings). The build fails if the precache exceeds 1.5 MB. Not cached: the manifest, the icons'
+PNGs and sw.js.
+
+- **Caches.** Every name starts with `chain-reaction/` [`cache-prefix` tag](../web/src/sw/offline.ts),
+  and the worker never reads or deletes a cache without it, since the origin is shared:
+  `chain-reaction/shell-<version>` (one build's precache) and `chain-reaction/net` (files stored on
+  first use, by URL).
+- **Install** fetches the precache (the page with `cache: "no-cache"`, the hashed files by
+  default, a failure retried once with `cache: "reload"`), refuses a page whose SHA-256 is not
+  `page` (a stale copy would name files the build lacks; a server that rewrites the page would
+  refuse every install, silently), and stores everything only once all has arrived; on any failure
+  it deletes its cache and rejects. No `skipWaiting`.
+- **Activate** deletes every other `chain-reaction/shell-*` and every file in `chain-reaction/net`
+  not of its own build: only the current build is kept. No `clients.claim()`, so a page loaded
+  without a worker stays without one, and works offline from its next load.
+- **Fetch.** A request that is not a GET, or not under the scope, is left to the network (online
+  play's relays never reach the worker). A navigation to the scope or its `index.html`, with any
+  query, gets the stored page; another navigation is left alone. Any other request is answered
+  from the build's shell, then from `chain-reaction/net`, else fetched; a file on demand that
+  arrives whole is stored, marked with the hit header, while the page reads it (`event.waitUntil`
+  keeps the worker alive), and a body cut off part-way stores nothing. Anything that fails falls
+  back to the network.
+- **Message.** `{ kind: "skipWaiting" }` from the page [`sw-message` tag](../web/src/sw/offline.ts)
+  makes a waiting worker take over.
+- **The kill switch.** `nix build .#web-retired` is the site with sw-retire.js copied over sw.js.
+  Deployed in place of the site, it takes over at once (`skipWaiting`, `clients.claim()`), deletes
+  every `chain-reaction/` cache and answers nothing, so pages are served from the network. Removing
+  sw.js from the site would not do: browsers keep an installed worker whose script has gone.
+
+`npm run check` type-checks the worker against the worker's globals with its own
+[tsconfig](../web/src/sw/tsconfig.json) (`tsc -p src/sw/tsconfig.json`); the page's tsconfig
+excludes `src/sw`. The `web-manifest` check also reads the workers: both sit at the root and
+parse as classic scripts (`vm.Script` in Node, which refuses `import`, `export` and
+`import.meta`), and every file in sw.js's build record exists in the build.
+
 `nix flake check` is the single gate. Its checks: `web` (the build), `rust-tests`
 (`cargo test --workspace`, the algorithm's tests included), `clippy`, `rustfmt`, `web-lint` (exactly
 `npm run check && npm run lint && npm run format:check`), `web-test` (`npm test`), `theory`
@@ -1402,6 +1463,20 @@ or the game's abandonment; `workerConnect` against a fake `Worker`; `moveSeed` i
 each argument;
   [online.test.ts](../web/src/lib/online.test.ts) pushes events from a fake session, in a fixed
   order, over random games, seats and refusals.
+  [offline.test.ts](../web/src/sw/offline.test.ts) drives the service worker's logic against
+  caches in memory and a fake server: install stores exactly the precache, revalidates the page,
+  retries a missing file once and keeps nothing if the page is not the build's or a file stays
+  missing; activate, over random cache names, keeps its own shell and every cache without the
+  prefix and deletes the other shells, and keeps only its own build's files stored on first use;
+  over random requests, it answers exactly the GETs under its scope that are not navigations
+  elsewhere; the page and the precache are served offline; the network's module is stored once
+  fetched, streamed to the page meanwhile, and served again marked; a failed answer, a full cache
+  or a body cut off stores nothing and still answers; failing caches fall back to the network.
+  [precache.test.ts](../web/src/sw/precache.test.ts) classifies random bundles: the two lists
+  split every file but the workers, and an asset is on demand exactly when only chunks no entry
+  reaches import it. [download.test.ts](../web/src/lib/download.test.ts) also checks that
+  `followUnlessCached` leaves a marked response unfollowed. The helpers for streamed responses are
+  in [streams.test-support.ts](../web/src/lib/streams.test-support.ts).
   [network.test.ts](../web/src/lib/network.test.ts) checks `loadOnce` over random sequences of
   failed loads (each failure forgotten, the first value kept, a load in progress shared), and that
   a network whose module cannot be loaded opens and joins nothing, reports `notLoaded`, whose words
@@ -1496,7 +1571,8 @@ each argument;
   undo.test.ts and replay.test.ts load the real WebAssembly module (and qr.test.ts the network's),
   so they need the output of `npm run wasm`. Components have no
   tests and are checked in the browser. The worker modules are not run by any test: only through
-  the browser.
+  the browser; so are sw.ts, retire.ts and the `offline` plugin, whose output the `web-manifest`
+  check reads.
 
 ## Further reading
 

@@ -91,3 +91,30 @@ listed at the end.
   boards have any aspect; `phone-layouts` handles portrait and landscape.
 - Every item needs a final check on a real iPhone and Android phone; none of this can be tested
   in `nix flake check`.
+
+## As built (2026-12-25)
+
+`pwa-shell`, planned by a workflow of readers, competing designs, judges and a critic, with the
+owner's eleven decisions taken one at a time. How it works: [architecture](../architecture.md),
+*Installing* and *Offline*.
+
+- **The manifest's description** is the owner's: "Abelian sandpiles with colours, as a game for
+  two or more players."
+- **Icons:** a committed maskable SVG (the drawing scaled by a further 0.78, within 39.7% of the
+  size from the centre); the PNGs rendered by the flake. No legacy `apple-mobile-web-app-*` metas
+  and no startup images until a phone shows they are needed.
+- **What is precached:** the network's small chunk of bindings (24 KB) as well as the page, both
+  workers' scripts and the engine's module, so a page always finds its build's chunks; the
+  network's `.wasm` (4.5 MB) is stored on first use, as planned.
+- **Only the current build is kept** (the owner's choice over keeping the previous one too).
+  Pressing the update button in one tab while another tab of the app is open on the old build
+  leaves that tab without its old files: a computer game or a review it then starts can fail
+  until it reloads.
+- **No `clients.claim()`:** a first visit works offline from its next load.
+- **A kill switch** (`web-retired`), built and tested before it is needed.
+- **Fail closed on a rewritten page:** install refuses an `index.html` that is not byte-identical
+  to the build, so a server or CDN that rewrites HTML would keep the worker from ever installing,
+  silently. To check on the live site.
+- **After a deploy that changed the network's module**, a page whose build never fetched it cannot
+  load online play until it moves to the new build: a reload alone keeps the old build while the
+  new one waits.

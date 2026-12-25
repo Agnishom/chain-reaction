@@ -203,6 +203,15 @@
             installPhase = "cp -r dist $out";
           };
 
+          # The kill switch: the site with sw-retire.js in place of sw.js, to deploy if the service
+          # worker ever misbehaves. Browsers then drop the app's caches, and the page is served
+          # from the network as if it had no worker (web/src/sw/retire.ts).
+          web-retired = pkgs.runCommand "chain-reaction-web-retired" { } ''
+            cp -r ${web} $out
+            chmod -R u+w $out
+            cp $out/sw-retire.js $out/sw.js
+          '';
+
           # Runs a check over a copy of the repository; the check passes if `script` succeeds.
           checkRepo =
             name: inputs: script:
@@ -218,6 +227,7 @@
               engine-wasm
               devlog-index
               web
+              web-retired
               lean-packages
               ;
             default = web;
@@ -382,24 +392,46 @@
               touch $out
             '';
 
-            # The built site is installable: the manifest sits at the root, beside index.html, which
-            # links it and the Apple touch icon by relative URLs [ref:public-links], and every icon
-            # the manifest names exists.
-            web-manifest = pkgs.runCommand "web-manifest" { nativeBuildInputs = [ pkgs.jq ]; } ''
-              cd ${web}
-              fail() { echo "web-manifest: $*" >&2; exit 1; }
-              [ -f manifest.webmanifest ] || fail "no manifest.webmanifest at the root"
-              for link in 'rel="manifest" href="./manifest.webmanifest"' \
-                'rel="apple-touch-icon" href="./icons/apple-touch-icon.png"'; do
-                grep -qF "$link" index.html || fail "index.html lacks <link $link>"
-              done
-              [ -f icons/apple-touch-icon.png ] || fail "no icons/apple-touch-icon.png"
-              jq -r '.icons[].src' manifest.webmanifest >"$TMPDIR/icons"
-              while read -r icon; do
-                [ -f "$icon" ] || fail "the manifest's icon $icon is missing"
-              done <"$TMPDIR/icons"
-              touch $out
-            '';
+            # The built site is installable and works offline: the manifest sits at the root, beside
+            # index.html, which links it and the Apple touch icon by relative URLs [ref:public-links],
+            # and every icon the manifest names exists; the two service workers sit at the root and
+            # parse as classic scripts (no import, export or import.meta), and every file in sw.js's
+            # build record exists [ref:sw-build-record].
+            web-manifest =
+              pkgs.runCommand "web-manifest"
+                {
+                  nativeBuildInputs = [
+                    pkgs.jq
+                    pkgs.nodejs
+                  ];
+                }
+                ''
+                  cd ${web}
+                  fail() { echo "web-manifest: $*" >&2; exit 1; }
+                  [ -f manifest.webmanifest ] || fail "no manifest.webmanifest at the root"
+                  for worker in sw.js sw-retire.js; do
+                    [ -f "$worker" ] || fail "no $worker at the root"
+                    node -e 'new (require("vm").Script)(require("fs").readFileSync(process.argv[1], "utf8"))' \
+                      "$worker" || fail "$worker is not a classic script"
+                  done
+                  grep -o '/\*build\*/.*/\*build\*/' sw.js | sed 's|/\*build\*/||g' >"$TMPDIR/build.json"
+                  jq -e '.version and .page and (.precache | length > 0) and (.onDemand | type == "array")' \
+                    "$TMPDIR/build.json" >/dev/null || fail "sw.js has no build record"
+                  jq -r '.precache[], .onDemand[]' "$TMPDIR/build.json" >"$TMPDIR/files"
+                  while read -r file; do
+                    [ -f "$file" ] || fail "sw.js names $file, which the build lacks"
+                  done <"$TMPDIR/files"
+                  for link in 'rel="manifest" href="./manifest.webmanifest"' \
+                    'rel="apple-touch-icon" href="./icons/apple-touch-icon.png"'; do
+                    grep -qF "$link" index.html || fail "index.html lacks <link $link>"
+                  done
+                  [ -f icons/apple-touch-icon.png ] || fail "no icons/apple-touch-icon.png"
+                  jq -r '.icons[].src' manifest.webmanifest >"$TMPDIR/icons"
+                  while read -r icon; do
+                    [ -f "$icon" ] || fail "the manifest's icon $icon is missing"
+                  done <"$TMPDIR/icons"
+                  touch $out
+                '';
 
             # Generated files are build outputs, never committed. [ref:wasm-output] [ref:web-icons]
             no-generated-files = checkRepo "no-generated-files" [ ] ''

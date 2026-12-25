@@ -1,37 +1,13 @@
 import * as fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { STALL_MS, createDownloadTracker, shareOf } from "./download.svelte";
-
-/** A response whose body yields `chunks`, then ends. */
-function responseOf(chunks: readonly Uint8Array[]): Response {
-  return new Response(
-    new ReadableStream<Uint8Array>({
-      start(controller) {
-        chunks.forEach((chunk) => {
-          controller.enqueue(chunk);
-        });
-        controller.close();
-      },
-    }),
-  );
-}
-
-/** A response whose body yields what is pushed into it, and fails when told to. */
-function controlledResponse() {
-  let body: ReadableStreamDefaultController<Uint8Array> | undefined;
-  const response = new Response(
-    new ReadableStream<Uint8Array>({
-      start(controller) {
-        body = controller;
-      },
-    }),
-  );
-  return {
-    response,
-    push: (chunk: Uint8Array) => body?.enqueue(chunk),
-    fail: (error: Error) => body?.error(error),
-  };
-}
+import {
+  CACHE_HIT_HEADER,
+  STALL_MS,
+  createDownloadTracker,
+  followUnlessCached,
+  shareOf,
+} from "./download.svelte";
+import { controlledResponse, responseOf } from "./streams.test-support";
 
 const chunksArb = fc.array(fc.uint8Array({ minLength: 1, maxLength: 64 }), { maxLength: 12 });
 
@@ -112,5 +88,24 @@ describe("createDownloadTracker", () => {
     const missing = new Response("not found", { status: 404 });
     expect(tracker.follow(missing, 10)).toBe(missing);
     expect(tracker.current).toEqual({ kind: "idle" });
+  });
+});
+
+describe("followUnlessCached", () => {
+  it("leaves a response the service worker answered from its cache unfollowed", async () => {
+    const tracker = createDownloadTracker();
+    const cached = responseOf([new Uint8Array([1, 2, 3])], {
+      headers: { [CACHE_HIT_HEADER]: "hit" },
+    });
+    const response = followUnlessCached(cached, tracker, 3);
+    expect(response).toBe(cached);
+    expect(tracker.current).toEqual({ kind: "idle" });
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+  });
+
+  it("follows any other response", () => {
+    const tracker = createDownloadTracker();
+    followUnlessCached(responseOf([new Uint8Array(2)]), tracker, 4);
+    expect(tracker.current).toEqual({ kind: "running", received: 0, total: 4, stalled: false });
   });
 });

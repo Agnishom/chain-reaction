@@ -35,6 +35,27 @@ export interface DownloadTracker {
   follow(response: Response, total: number): Response;
 }
 
+/**
+ * The header with which the service worker marks a response it answered from its cache of files
+ * stored on first use (src/sw/offline.ts) [ref:cache-hit-header]. The page and the worker share no
+ * module, so the name is written in both.
+ */
+export const CACHE_HIT_HEADER = "x-chain-reaction-cache";
+
+/**
+ * `response`, followed by `tracker` unless the service worker answered it from its cache: then it
+ * arrives at once, and no progress bar is shown at all.
+ */
+export function followUnlessCached(
+  response: Response,
+  tracker: Pick<DownloadTracker, "follow">,
+  total: number,
+): Response {
+  return response.headers.get(CACHE_HIT_HEADER) === "hit"
+    ? response
+    : tracker.follow(response, total);
+}
+
 /** How long without a byte before a download is stalled, in milliseconds. */
 export const STALL_MS = 5000;
 

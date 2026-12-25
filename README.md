@@ -20,6 +20,7 @@ terminology.
 | `web/`                  | The web UI (Svelte, TypeScript, Vite)                             |
 | `web/icons`             | The app's icon and the drawing it is adapted from                 |
 | `web/public`            | Files served unhashed at the site's root: the web app manifest    |
+| `web/src/sw`            | The service worker: offline play, built as `sw.js`                |
 | `theory/`               | The Lean theory of the game                                       |
 | `tools/devlog`          | Generates `devlog/index.md` from the entries                      |
 | `scripts/`              | Shared build scripts                                              |
