@@ -12,9 +12,10 @@
   SHA-256 `0425af88dc7ce788aebf5b728f3f7409511cd29b2268253521d0dccd77f9ed21`); the drawing was
   first committed there on 2016-05-01.
 
-`icon.svg` is therefore an adaptation of Lorc's work, and is also under CC BY 3.0. Wherever the
-icon is shown with credits (the README, an About page), credit it as: "Icon adapted from Bubbles
-by Lorc, game-icons.net, CC BY 3.0".
+`icon.svg` is therefore an adaptation of Lorc's work, and is also under CC BY 3.0, as the
+repository's [LICENSE](../../LICENSE) says. Wherever the icon is shown with credits (the README,
+the start screen's _Credits_, the credits page), credit it as: "Icon adapted from Bubbles by
+Lorc, game-icons.net, CC BY 3.0".
 
 - `icon-maskable.svg` is the maskable variant, for launchers that crop icons to a circle or a
   rounded square: the same drawing on a full square without rounded corners, scaled by a further

@@ -153,6 +153,38 @@
             meta.mainProgram = "devlog-index";
           };
 
+          # The licences of the crates compiled into each WebAssembly module, by cargo-about, offline,
+          # against tools/licenses/about.toml [ref:accepted-licenses]: one JSON file per module, a
+          # list of licence texts, each with the crates under it (this project's own left out).
+          # A crate's NOTICE file would have to be passed on too, which cargo-about does not do, so
+          # a shipped crate with one fails the build. [tag:wasm-licenses]
+          wasm-licenses = cargoDerivation "chain-reaction-wasm-licenses" {
+            extraInputs = [
+              pkgs.cargo-about
+              pkgs.jq
+            ];
+            buildPhase = ''
+              mkdir $out
+              for crate in wasm wasm-net; do
+                cargo about generate --offline --manifest-path crates/$crate/Cargo.toml \
+                  -c tools/licenses/about.toml --format json -o raw.json
+                jq -r '.crates[].package | select(.name | startswith("chain-reaction") | not)
+                  | .manifest_path' raw.json >manifests
+                while read -r manifest; do
+                  if ls "$(dirname "$manifest")" | grep -qi '^notice'; then
+                    echo "$manifest: a NOTICE file to pass on" >&2
+                    exit 1
+                  fi
+                done <manifests
+                jq '[.licenses[] | {id, name, text, crates: ([.used_by[].crate
+                    | select(.name | startswith("chain-reaction") | not)
+                    | {name, version}] | unique)} | select(.crates | length > 0)]' \
+                  raw.json >$out/$crate.json
+              done
+            '';
+            dontInstall = true;
+          };
+
           # The icons of the web app's manifest, rendered from the committed SVGs (web/icons): the
           # icon at 192 and 512 pixels, its maskable variant at the same sizes, and the Apple touch
           # icon on the dark background (iOS fills transparent corners with black). Never
@@ -199,8 +231,19 @@
               // attrs
             );
 
+          # The site, with its credits: licenses.md and licenses.html, written after the build from
+          # Vite's report of the npm packages bundled, wasm-licenses and the LICENSE file
+          # [ref:licenses-page]; Vite's report itself is not deployed.
           web = webDerivation "chain-reaction-web" {
-            installPhase = "cp -r dist $out";
+            nativeBuildInputs = [
+              pkgs.jq
+              pkgs.cmark-gfm
+            ];
+            installPhase = ''
+              bash ${./scripts/licenses-page} dist ${wasm-licenses} ${./LICENSE} licenses/page.html
+              rm -r dist/.vite
+              cp -r dist $out
+            '';
           };
 
           # The kill switch: the site with sw-retire.js in place of sw.js, to deploy if the service
@@ -225,6 +268,7 @@
           packages = {
             inherit
               engine-wasm
+              wasm-licenses
               devlog-index
               web
               web-retired
@@ -444,6 +488,28 @@
                   done <"$TMPDIR/icons"
                   touch $out
                 '';
+
+            # The site carries its credits [ref:licenses-page]: licenses.md and licenses.html at the
+            # root, naming the game's licence, the icon's and the packages shipped, the page with no
+            # script; the start screen links it; neither is precached, nor Vite's report deployed.
+            web-credits = pkgs.runCommand "web-credits" { } ''
+              cd ${web}
+              fail() { echo "web-credits: $*" >&2; exit 1; }
+              for file in licenses.md licenses.html; do
+                [ -f "$file" ] || fail "no $file at the root"
+              done
+              for name in "MIT License" "Copyright (c) 2026" "by Lorc" "CC BY 3.0" "### svelte" \
+                "iroh " "wasm-bindgen " "## The engine's WebAssembly module" \
+                "## Online play's WebAssembly module"; do
+                grep -qF "$name" licenses.md || fail "licenses.md does not name $name"
+              done
+              ! grep -qi "<script" licenses.html || fail "licenses.html has a script"
+              grep -qF "<h1>Credits</h1>" licenses.html || fail "licenses.html was not rendered"
+              grep -lqF "licenses.html" assets/index-*.js || fail "the start screen does not link the credits"
+              ! grep -qF "licenses" sw.js || fail "sw.js precaches the credits"
+              [ ! -e .vite ] || fail "Vite's report is deployed"
+              touch $out
+            '';
 
             # Generated files are build outputs, never committed. [ref:wasm-output] [ref:web-icons]
             no-generated-files = checkRepo "no-generated-files" [ ] ''

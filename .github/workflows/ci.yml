@@ -51,7 +51,7 @@ jobs:
           extra_nix_config: experimental-features = nix-command flakes
       # The web app's own checks gate the deploy; the rest run in the job above.
       - name: Test and lint the web app
-        run: nix build --print-build-logs --no-link .#checks.x86_64-linux.web-test .#checks.x86_64-linux.web-lint .#checks.x86_64-linux.web-manifest
+        run: nix build --print-build-logs --no-link .#checks.x86_64-linux.web-test .#checks.x86_64-linux.web-lint .#checks.x86_64-linux.web-manifest .#checks.x86_64-linux.web-credits
       - name: Build the web app
         run: |
           nix build --print-build-logs .#web --out-link web-result

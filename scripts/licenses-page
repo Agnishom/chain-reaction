@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Writes the credits into a built site: licenses.md, the source, and licenses.html, rendered from
+# it in a page of the app's look. They hold the game's own licence (LICENSE), the icon's credit,
+# and the licence of every third-party package the site ships: the npm packages Vite bundled
+# (its report, .vite/licenses.json, `build.license` in web/vite.config.ts) and the crates of each
+# WebAssembly module (the flake's `wasm-licenses` [ref:wasm-licenses]). Used by the flake's `web`
+# package after `vite build`; a local `npm run build` has no credits. [tag:licenses-page]
+#
+# Licence texts are fenced code blocks, so they are shown as they are written, and cmark-gfm
+# renders in its safe mode, so no text from a package can put HTML in the page.
+#
+# Usage: licenses-page SITE RUST_LICENSES LICENSE TEMPLATE
+#   SITE           the built site (web/dist)
+#   RUST_LICENSES  the output of `wasm-licenses`: wasm.json and wasm-net.json
+#   LICENSE        the game's licence
+#   TEMPLATE       the page around the rendered Markdown, split at its line `<!-- content -->`
+set -euo pipefail
+
+site=$1
+rust=$2
+license=$3
+template=$4
+
+# Long enough not to occur in any licence text; checked below.
+fence='~~~~~~~~~~'
+
+# A licence text, fenced. Fails if the text holds the fence itself.
+fenced() {
+  jq -r --arg fence "$fence" '
+    if (.text // "" | test("^" + $fence; "m")) then error("a licence text holds the fence")
+    else "\($fence)\n\(.text // "" | rtrimstr("\n"))\n\($fence)\n" end'
+}
+
+{
+  cat <<'MD'
+# Credits
+
+## Chain Reaction
+
+Chain Reaction is under the MIT licence, except its icon (below).
+
+MD
+  echo "$fence"
+  cat "$license"
+  printf '%s\n\n' "$fence"
+  cat <<'MD'
+## The icon
+
+The icon is adapted from [Bubbles](https://game-icons.net/1x1/lorc/bubbles.html) by Lorc,
+game-icons.net, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/): its colours,
+background and scale were changed.
+
+## The software it uses
+
+The page bundles these packages, each under the licence that follows it.
+
+MD
+  jq -c '.[]' "$site/.vite/licenses.json" | while read -r package; do
+    jq -r '"### \(.name) \(.version)\n\n\(.identifier // "No licence stated").\n"' <<<"$package"
+    fenced <<<"$package"
+    echo
+  done
+  for module in wasm wasm-net; do
+    case $module in
+    wasm) printf '## The engine'"'"'s WebAssembly module\n\n' ;;
+    wasm-net) printf '## Online play'"'"'s WebAssembly module\n\n' ;;
+    esac
+    echo "Its crates, grouped by the text of their licence."
+    echo
+    jq -c '.[]' "$rust/$module.json" | while read -r licence; do
+      jq -r '"### \(.name)\n\nUsed by \(.crates | map("\(.name) \(.version)") | join(", ")).\n"' \
+        <<<"$licence"
+      fenced <<<"$licence"
+      echo
+    done
+  done
+} >"$site/licenses.md"
+
+# The template's line of the content, however indented.
+marker='^[[:space:]]*<!-- content -->[[:space:]]*$'
+if [ "$(grep -c "$marker" "$template")" != 1 ]; then
+  echo "licenses-page: $template needs one line <!-- content -->" >&2
+  exit 1
+fi
+{
+  sed "/$marker/,\$d" "$template"
+  cmark-gfm --to html "$site/licenses.md"
+  sed "1,/$marker/d" "$template"
+} >"$site/licenses.html"

@@ -9,10 +9,9 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 In the owner's order of priority, from `queue.toml`.
 
 1. [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials) (feature, open)
-2. [Credits in the app: the icon's licence where players see it](#credits) (feature, open)
-3. [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature, waiting for [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials))
-4. [Online play on phones: surviving the background](#online-mobile) (feature, open)
-5. [Which end rule is most natural?](#compare-end-rules) (question, open)
+2. [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature, waiting for [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials))
+3. [Online play on phones: surviving the background](#online-mobile) (feature, open)
+4. [Which end rule is most natural?](#compare-end-rules) (question, open)
 
 ## Waiting for the owner
 
@@ -33,7 +32,7 @@ flowchart LR
   commit_checklists["Enforce the commit checklists"]:::done
   compare_end_rules["Which end rule is most natural?"]:::open
   counterexamples_rules["Counterexamples to the old loop rule and to the early end"]:::done
-  credits["Credits in the app: the icon's licence where players see it"]:::open
+  credits["Credits in the app: the game's licence, the icon's, and the software it ships"]:::done
   deploy_web["Where is the web UI served from?"]:::open
   docs_algorithm["Keep a document for the algorithm"]:::done
   docs_architecture["Keep an architecture document for the web app"]:::done
@@ -153,7 +152,6 @@ flowchart LR
 
 - [Cite the literature in the theory](#cite-literature) (task)
 - [Which end rule is most natural?](#compare-end-rules) (question)
-- [Credits in the app: the icon's licence where players see it](#credits) (feature)
 - [Where is the web UI served from?](#deploy-web) (question)
 - [Editor setup for Lean](#editor-setup) (task)
 - [Interactive pages explaining what we find](#explainers) (feature)
@@ -253,10 +251,10 @@ flowchart LR
 
 ### credits
 
-**Credits in the app: the icon's licence where players see it**
+**Credits in the app: the game's licence, the icon's, and the software it ships**
 
-- feature · open · [note](items/credits.md)
-- Log: [Installable and offline: manifest, icons, service worker, update button](entries/2026-12-25-pwa-shell.md)
+- feature · done · [note](items/credits.md)
+- Log: [Installable and offline: manifest, icons, service worker, update button](entries/2026-12-25-pwa-shell.md), [Credits: an MIT licence, the icon's credit, and the licences of what the site ships](entries/2026-12-25-credits.md)
 
 ### deploy-web
 

@@ -1226,6 +1226,12 @@ seat kept (the kept value itself stays). The preview option is kept too (`chain-
 is on, the default); the previewer holds it. Storage failures are caught everywhere (in
 kept-setup.ts, by its `keptText` and `keepText`).
 
+At its foot, a quiet *Credits* button opens a popover (`popover="auto"`, a dialog named
+"Credits"): the game is under the MIT licence, the icon is adapted from Bubbles by Lorc,
+game-icons.net, CC BY 3.0 (the licence asks for the credit), and a link to the licences of the
+software it uses. Its links open in a new tab, since an installed app has no Back button to return
+from them; two of them go to `licenses.html`, the page the build writes (below).
+
 ## Boards and end rules
 
 | Concept            | Defined                                                                                       | Checked                                         |
@@ -1286,8 +1292,10 @@ previewer.test.ts, undo.test.ts, replay.test.ts and qr.test.ts import the module
 
 **The flake.** [flake.nix](../flake.nix) is defined for `aarch64-darwin` and `x86_64-linux`.
 
-- Packages: `engine-wasm` (runs build-wasm: both modules), `web` (the default: copies `engine-wasm` into
-  `src/lib/wasm` and the manifest's icons (`web-icons`, below) into `public/icons`, and runs `vite build`; its asset URLs are relative, `base: "./"` in
+- Packages: `engine-wasm` (runs build-wasm: both modules), `wasm-licenses` (the licences of their
+  crates, below), `web` (the default: copies `engine-wasm` into
+  `src/lib/wasm` and the manifest's icons (`web-icons`, below) into `public/icons`, runs `vite build`,
+  then writes the credits (below); its asset URLs are relative, `base: "./"` in
   vite.config.ts, so the site can be served from any path, such as a GitHub Pages project site),
   `devlog-index`, and `lean-packages`, a fixed-output
   derivation of Mathlib and its dependencies, whose `outputHash` must be updated when
@@ -1309,7 +1317,7 @@ previewer.test.ts, undo.test.ts, replay.test.ts and qr.test.ts import the module
 - **CI** ([.github/workflows/ci.yml](../.github/workflows/ci.yml), GitHub Actions on
   `x86_64-linux`): on pushes to `main` and on pull requests, one job builds every check of the flake
 but `theory` (Lean and Mathlib are left out of CI for now); another
-  builds `web-test`, `web-lint`, `web-manifest` and `web`, and on `main` a third deploys the build to GitHub Pages
+  builds `web-test`, `web-lint`, `web-manifest`, `web-credits` and `web`, and on `main` a third deploys the build to GitHub Pages
   (`upload-pages-artifact`, `deploy-pages`), so the deploy waits only for the web app's checks.
   Nothing is cached but nixpkgs' public cache, cache.nixos.org. The actions are pinned to commits,
   and the `actionlint` check of the flake checks the workflow.
@@ -1393,6 +1401,37 @@ PNGs and sw.js.
   every `chain-reaction/` cache and answers nothing, so pages are served from the network. Removing
   sw.js from the site would not do: browsers keep an installed worker whose script has gone.
 
+**Credits.** The site carries the licences of everything it ships
+[`licenses-page` tag](../scripts/licenses-page), as Markdown, `licenses.md`, and that Markdown
+rendered, `licenses.html`, both at the root, neither precached. The `web` package writes them after
+`vite build` with [scripts/licenses-page](../scripts/licenses-page), then deletes Vite's report;
+a local `npm run build` has no credits, so the start screen's links to them go nowhere locally.
+
+- **Sources.** The game's own licence: [LICENSE](../LICENSE) (MIT, with its exceptions: the
+  icon, CC BY 3.0, and the old game's font, GPL). The icon's credit, written in the script. The npm
+  packages Vite bundled, from its report, `.vite/licenses.json` (`build.license` in vite.config.ts;
+  the `offline` plugin leaves it out of the build record). The crates of each WebAssembly module,
+  from the flake's `wasm-licenses` [`wasm-licenses` tag](../flake.nix): cargo-about (from nixpkgs),
+  offline, for `wasm32-unknown-unknown`, without build or dev dependencies, against
+  [tools/licenses/about.toml](../tools/licenses/about.toml), whose list of accepted licences fails
+  the build on any other [`accepted-licenses` tag](../tools/licenses/about.toml); one JSON file per
+  module, each licence text with the crates under it, this project's own left out. A shipped crate
+  with a NOTICE file (which Apache-2.0 asks to be passed on, and cargo-about does not collect) fails
+  the build; today only `cfg_aliases` has one, a build dependency. Proc-macro crates are listed
+  though not compiled into the modules.
+- **The Markdown.** Sections: Chain Reaction (the LICENSE file), the icon, the npm packages (one
+  heading each, with its licence), and each module's crates (one heading per licence text, listing
+  the crates under it). Every licence text is a fenced code block (a fence the script checks no
+  text holds), so it is shown as written.
+- **The page.** cmark-gfm renders the Markdown in its safe mode, so no text from a package can put
+  HTML in the page, inside [web/licenses/page.html](../web/licenses/page.html): a static page with
+  the theme's colours (light and dark) in its own stylesheet, a link back to the game, and no
+  script.
+- **The check.** `web-credits` reads the built site: both files at the root; the Markdown names the
+  game's licence, the icon's credit, Svelte, iroh, wasm-bindgen and both modules; the page was
+  rendered and has no script; the page's script links `licenses.html`; sw.js does not precache the
+  credits; Vite's report is not deployed.
+
 `npm run check` type-checks the worker against the worker's globals with its own
 [tsconfig](../web/src/sw/tsconfig.json) (`tsc -p src/sw/tsconfig.json`); the page's tsconfig
 excludes `src/sw`. The `web-manifest` check also reads the workers: both sit at the root and
@@ -1405,7 +1444,7 @@ parse as classic scripts (`vm.Script` in Node, which refuses `import`, `export` 
 (`lake build --wfail`), `tagref`, `markdown-links` (lychee, offline, anchors included),
 `devlog-index`, `nixfmt`, `shellcheck`, `commit-checklist`, `no-generated-files` (the engine's
 bindings, `web/public/icons`, `web/dist`, `target` and `theory/.lake` are never committed),
-`web-manifest` (below) and `wasm-budget`, which fails if the engine's module (`chain_reaction_wasm_bg.wasm` of `engine-wasm`)
+`web-manifest` (below), `web-credits` (below) and `wasm-budget`, which fails if the engine's module (`chain_reaction_wasm_bg.wasm` of `engine-wasm`)
 is larger than its budget, 640,000 bytes (it measured 508,030 when the budget was set), so that
 the split cannot quietly erode. The generated
 TypeScript types are never stale in a check, because `web-lint` and `web-test` type-check and test

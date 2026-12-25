@@ -8,6 +8,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 - 2026-12-25 [Installable and offline: manifest, icons, service worker, update button](entries/2026-12-25-pwa-shell.md) · [web](#web) [build](#build) [mobile](#mobile)
 - 2026-12-25 [A progress bar while the network's module downloads](entries/2026-12-25-net-load-progress.md) · [web](#web) [build](#build)
+- 2026-12-25 [Credits: an MIT licence, the icon's credit, and the licences of what the site ships](entries/2026-12-25-credits.md) · [web](#web) [build](#build) [legal](#legal)
 - 2026-12-24 [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md) · [decision](#decision) [web](#web) [build](#build)
 - 2026-12-24 [The WebAssembly split in two: online play loaded on demand](entries/2026-12-24-wasm-split-built.md) · [web](#web) [build](#build)
 - 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md) · [decision](#decision) [web](#web)
@@ -65,6 +66,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 - 2026-12-25 [Installable and offline: manifest, icons, service worker, update button](entries/2026-12-25-pwa-shell.md)
 - 2026-12-25 [A progress bar while the network's module downloads](entries/2026-12-25-net-load-progress.md)
+- 2026-12-25 [Credits: an MIT licence, the icon's credit, and the licences of what the site ships](entries/2026-12-25-credits.md)
 - 2026-12-24 [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md)
 - 2026-12-24 [The WebAssembly split in two: online play loaded on demand](entries/2026-12-24-wasm-split-built.md)
 - 2026-12-24 [GitHub Pages, and the remote's older history in old/](entries/2026-12-24-github-pages.md)
@@ -117,6 +119,10 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 ### lean
 
 - 2026-12-23 [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md)
+
+### legal
+
+- 2026-12-25 [Credits: an MIT licence, the icon's credit, and the licences of what the site ships](entries/2026-12-25-credits.md)
 
 ### literature
 
@@ -193,6 +199,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 - 2026-12-25 [Installable and offline: manifest, icons, service worker, update button](entries/2026-12-25-pwa-shell.md)
 - 2026-12-25 [A progress bar while the network's module downloads](entries/2026-12-25-net-load-progress.md)
+- 2026-12-25 [Credits: an MIT licence, the icon's credit, and the licences of what the site ships](entries/2026-12-25-credits.md)
 - 2026-12-24 [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md)
 - 2026-12-24 [The WebAssembly split in two: online play loaded on demand](entries/2026-12-24-wasm-split-built.md)
 - 2026-12-24 [Choosing your seat against the computer](entries/2026-12-24-seat-choice.md)

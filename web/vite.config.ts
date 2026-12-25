@@ -3,6 +3,9 @@ import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { type BundleFile, classify } from "./src/sw/precache.ts";
 
+/** Vite's report of the npm packages bundled, for the credits. */
+const LICENSE_REPORT = ".vite/licenses.json";
+
 /** The most the service worker may precache, in bytes. */
 const PRECACHE_BUDGET = 1_500_000;
 
@@ -40,7 +43,9 @@ function offline(): Plugin {
       if (sw?.type !== "chunk" || page?.type !== "asset") {
         return this.error("the bundle lacks sw.js or index.html");
       }
-      const files = Object.values(bundle).map((file): BundleFile =>
+      // Vite's report is not served (the credits are written from it after the build).
+      const served = Object.values(bundle).filter((file) => !file.fileName.startsWith(".vite/"));
+      const files = served.map((file): BundleFile =>
         file.type === "chunk"
           ? {
               kind: "chunk",
@@ -109,8 +114,10 @@ export default defineConfig({
   // are imported dynamically (network.ts), so they are a chunk of their own, fetched only to play
   // online (docs/design/wasm-split.md).
   assetsInclude: ["**/*.wasm"],
-  // Top-level await is used to initialise the engine's WebAssembly module.
-  build: { target: "es2022" },
+  // Top-level await is used to initialise the engine's WebAssembly module. The report of the npm
+  // packages bundled, with their licences, feeds the credits (scripts/licenses-page
+  // [ref:licenses-page]); it is not deployed, nor precached.
+  build: { target: "es2022", license: { fileName: LICENSE_REPORT } },
   // The computer's worker (computer.worker.ts) is a module, like the page, so that it can import
   // the engine's bindings as they are.
   worker: { format: "es" },

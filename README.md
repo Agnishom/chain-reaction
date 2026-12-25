@@ -20,9 +20,11 @@ terminology.
 | `web/`                  | The web UI (Svelte, TypeScript, Vite)                             |
 | `web/icons`             | The app's icon and the drawing it is adapted from                 |
 | `web/public`            | Files served unhashed at the site's root: the web app manifest    |
+| `web/licenses`          | The page around the credits, which the build writes               |
 | `web/src/sw`            | The service worker: offline play, built as `sw.js`                |
 | `theory/`               | The Lean theory of the game                                       |
 | `tools/devlog`          | Generates `devlog/index.md` from the entries                      |
+| `tools/licenses`        | cargo-about's configuration, for the credits' crate licences      |
 | `scripts/`              | Shared build scripts                                              |
 | `devlog/`               | Decisions and progress, and the plan as a dependency graph        |
 
@@ -44,7 +46,11 @@ cargo run --release -p chain-reaction-ai --bin arena -- --suite quick  # agents 
 (cd theory && lake build)    # check the theory
 ```
 
-## Credits
+## Licence and credits
+
+Chain Reaction is under the MIT licence ([LICENSE](LICENSE)), except its icon and the archived
+game's font, as the licence says. The site's *Credits*, on the start screen, list the licences of
+everything it ships; the build writes them ([scripts/licenses-page](scripts/licenses-page)).
 
 The app's icon is adapted from [Bubbles](https://game-icons.net/1x1/lorc/bubbles.html) by Lorc,
 game-icons.net, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); see

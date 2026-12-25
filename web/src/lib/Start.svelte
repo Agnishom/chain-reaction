@@ -79,6 +79,10 @@
     onupdate: () => void;
   } = $props();
 
+  /** The icon's source, and its licence, as the credits link them. */
+  const BUBBLES = "https://game-icons.net/1x1/lorc/bubbles.html";
+  const CC_BY = "https://creativecommons.org/licenses/by/3.0/";
+
   /** The steppers of the setup. */
   const FIELDS = [
     { key: "players", name: "Players", fewer: "Fewer players", more: "More players" },
@@ -391,7 +395,26 @@
       Hot-seat
     </button>
   </div>
+  <button type="button" class="credits" popovertarget="credits-popover">Credits</button>
 </main>
+
+<!-- The credits: the game's licence, the icon's (CC BY 3.0 asks for it), and the licences of the
+     software it ships, on a page the build writes (scripts/licenses-page [ref:licenses-page]).
+     Links open in a new tab: an installed app has no Back button to return from them. -->
+<div id="credits-popover" class="popover" popover="auto" role="dialog" aria-label="Credits">
+  <h2>Credits</h2>
+  <p>
+    Chain Reaction is under the
+    <a href="./licenses.html" target="_blank" rel="noopener">MIT licence</a>.
+  </p>
+  <p>
+    Icon adapted from <a href={BUBBLES} target="_blank" rel="noopener">Bubbles</a> by Lorc,
+    game-icons.net, <a href={CC_BY} target="_blank" rel="noopener">CC BY 3.0</a>.
+  </p>
+  <p>
+    <a href="./licenses.html" target="_blank" rel="noopener">Licences of the software it uses</a>
+  </p>
+</div>
 
 <style>
   .start {
@@ -410,6 +433,55 @@
     margin: 0;
     font-size: 1.75rem;
     letter-spacing: 0.01em;
+  }
+
+  /* At the foot of the start screen, quiet. */
+  .credits {
+    margin-top: auto;
+    padding: 8px 12px;
+    border: none;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.875rem;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .credits:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .popover {
+    box-sizing: border-box;
+    width: min(22rem, calc(100vw - 32px));
+    margin: 64px auto auto;
+    padding: 16px;
+    border: 1px solid var(--cell-border);
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--fg);
+    box-shadow: 0 8px 24px var(--shadow);
+  }
+
+  .popover h2 {
+    margin: 0 0 8px;
+    font-size: 1.125rem;
+  }
+
+  .popover p {
+    margin: 8px 0 0;
+    line-height: 1.45;
+  }
+
+  .popover a {
+    color: inherit;
+  }
+
+  .popover a:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
   }
 
   /* The title, and beside it the update button when a newer build waits. */

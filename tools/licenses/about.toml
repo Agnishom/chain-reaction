@@ -1,0 +1,23 @@
+# cargo-about's configuration, for the licences of the crates compiled into the two WebAssembly
+# modules (flake.nix, `wasm-licenses`). A crate under a licence not listed here fails the build,
+# so that a new kind of licence is read before it ships. [tag:accepted-licenses]
+accepted = [
+  "MIT",
+  "MIT-0",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "Unicode-3.0",
+  "Unlicense",
+  "CC0-1.0",
+  "BSL-1.0",
+  "CDLA-Permissive-2.0",
+]
+# The browser's target: crates used only on other platforms are left out.
+targets = ["wasm32-unknown-unknown"]
+# Not compiled into the modules.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
