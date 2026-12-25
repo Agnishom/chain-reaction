@@ -1,41 +1,23 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  keepGameText,
   keepPreview,
   keepSetup,
+  keepShownText,
   keepYouPlay,
+  keptGameText,
   keptPreviewText,
   keptSetupText,
+  keptShownText,
   keptYouPlayText,
 } from "./kept-setup";
 import { parsePreview } from "./preview";
+import { parseShown, shownText } from "./saved-game";
 import { parseSetup } from "./setup";
 import { type YouPlay, parseYouPlay } from "./you-play";
 import { BOARDS, DEFAULTS, LIMITS, arbitrarySetup } from "./setup.test-support";
-
-/** A storage in memory, whose operations throw as asked. */
-function memory(options: { readonly reads?: boolean; readonly writes?: boolean } = {}) {
-  const items = new Map<string, string>();
-  const storage = {
-    getItem(key: string): string | null {
-      if (options.reads === false) {
-        throw new Error("no reading");
-      }
-      return items.get(key) ?? null;
-    },
-    setItem(key: string, value: string): void {
-      if (options.writes === false) {
-        throw new Error("no writing");
-      }
-      items.set(key, value);
-    },
-  } as Storage;
-  return { storage, items };
-}
-
-const unreachable = (): Storage => {
-  throw new Error("no storage");
-};
+import { memory, unreachable } from "./storage.test-support";
 
 describe("the kept setup", () => {
   it("reads back the last setup kept", async () => {
@@ -173,5 +155,59 @@ describe("the kept preview option", () => {
     keepPreview(() => storage, false);
     keepPreview(unreachable, false);
     expect(parsePreview(keptPreviewText(() => storage))).toBe(true);
+  });
+});
+
+describe("the kept game", () => {
+  it("reads back the last text kept, which storage took", async () => {
+    await fc.assert(
+      fc.property(fc.array(fc.string(), { minLength: 1 }), (texts) => {
+        const { storage } = memory();
+        expect(keptGameText(() => storage)).toBe("");
+        for (const text of texts) {
+          expect(keepGameText(() => storage, text)).toBe(true);
+        }
+        expect(keptGameText(() => storage)).toBe(texts.at(-1));
+      }),
+    );
+  });
+
+  it("is nothing when storage cannot be read, and is not kept when it cannot be written", () => {
+    const unreadable = memory({ reads: false });
+    const unwritable = memory({ writes: false });
+    expect(keepGameText(() => unreadable.storage, "{}")).toBe(true);
+    expect(keptGameText(() => unreadable.storage)).toBe("");
+    expect(keepGameText(() => unwritable.storage, "{}")).toBe(false);
+    expect(keptGameText(() => unwritable.storage)).toBe("");
+    expect(keepGameText(unreachable, "{}")).toBe(false);
+    expect(keptGameText(unreachable)).toBe("");
+  });
+});
+
+describe("the tab's record of the game it shows", () => {
+  it("reads back the last game recorded, and nothing in a new session or blocked storage", async () => {
+    await fc.assert(
+      fc.property(
+        fc.array(fc.option(fc.stringMatching(/^[0-9a-f]{16}$/), { nil: undefined }), {
+          minLength: 1,
+        }),
+        (games) => {
+          const { storage } = memory();
+          expect(parseShown(keptShownText(() => storage))).toEqual({ kind: "unknown" });
+          for (const game of games) {
+            keepShownText(() => storage, shownText(game));
+          }
+          expect(parseShown(keptShownText(() => storage))).toEqual({
+            kind: "known",
+            game: games.at(-1),
+          });
+        },
+      ),
+    );
+    keepShownText(unreachable, shownText(undefined));
+    expect(parseShown(keptShownText(unreachable))).toEqual({ kind: "unknown" });
+    expect(parseShown(keptShownText(() => memory({ reads: false }).storage))).toEqual({
+      kind: "unknown",
+    });
   });
 });

@@ -8,6 +8,7 @@
   import DownloadBar from "./DownloadBar.svelte";
   import Icon from "./Icon.svelte";
   import type { IconName } from "./icons";
+  import Notices from "./Notices.svelte";
   import { connectionText, joinErrorText, openErrorText, problemText } from "./online-text";
   import type { Connection, Notice } from "./online.svelte";
   import type { Mode } from "./play.svelte";
@@ -16,11 +17,14 @@
     mode,
     download,
     ondismiss,
+    onfocuslost,
   }: {
     mode: Mode;
     /** The download of what online play needs, shown while the game is being joined or opened. */
     download: Download;
     ondismiss: (id: number) => void;
+    /** Gives the focus back to the screen, after a dismiss took it with the last problem. */
+    onfocuslost: () => void;
   } = $props();
 
   function iconOf(connection: Connection): IconName {
@@ -91,27 +95,16 @@
     {#if mode.kind === "opening" || mode.kind === "joining"}
       <DownloadBar {download} label="Downloading online play" />
     {/if}
-    {#if notices.length > 0}
-      <ul class="notices" role="log" aria-live="assertive">
-        {#each notices as notice (notice.id)}
-          <li class="notice">
-            <Icon name="warning" />
-            <span class="text">{problemText(notice.problem)}</span>
-            <button
-              type="button"
-              class="dismiss"
-              title="Dismiss"
-              aria-label="Dismiss"
-              onclick={() => {
-                ondismiss(notice.id);
-              }}
-            >
-              <Icon name="dismiss" />
-            </button>
-          </li>
-        {/each}
-      </ul>
-    {/if}
+    <Notices
+      notices={notices.map((notice) => ({
+        key: String(notice.id),
+        text: problemText(notice.problem),
+        dismiss: () => {
+          ondismiss(notice.id);
+        },
+      }))}
+      {onfocuslost}
+    />
   </section>
 {/if}
 
@@ -127,52 +120,5 @@
     gap: 6px;
     margin: 0;
     color: var(--muted);
-  }
-
-  .notices {
-    display: grid;
-    gap: 4px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .notice {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 4px 4px 10px;
-    border: 1px solid var(--cell-border);
-    border-left: 4px solid var(--fg);
-    border-radius: 8px;
-    background: var(--cell-bg);
-  }
-
-  .text {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .dismiss {
-    display: inline-grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    flex: none;
-    padding: 0;
-    border: none;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--fg);
-    cursor: pointer;
-  }
-
-  .dismiss:hover {
-    background: var(--pill-bg);
-  }
-
-  .dismiss:focus-visible {
-    outline: 3px solid var(--focus);
-    outline-offset: 1px;
   }
 </style>

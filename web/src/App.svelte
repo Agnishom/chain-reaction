@@ -2,7 +2,8 @@
   The page: the start screen, where the mode is chosen, or a match at this device: hot-seat, with
   every player here, against the computer (with the analysis panel beside the board, or not), or
   online, as the host or a guest of a game (see `play`); or the review of a finished game
-  (Review.svelte).
+  (Review.svelte). A local game is saved after every move, and offered back on the start screen
+  (saved-game.ts).
 -->
 <script lang="ts">
   import AnalysisPanel from "./lib/AnalysisPanel.svelte";
@@ -27,14 +28,25 @@
   import Invite from "./lib/Invite.svelte";
   import { type Match, winnerOf } from "./lib/match.svelte";
   import type { LocalSeat, MoveRequest } from "./lib/moves.svelte";
+  import Notices from "./lib/Notices.svelte";
   import OnlineStatus from "./lib/OnlineStatus.svelte";
-  import { type Mode, type Play, screenOf } from "./lib/play.svelte";
+  import { type Mode, type Play, type Screen, screenOf } from "./lib/play.svelte";
   import { playerTitle } from "./lib/players";
+  import type { PresenceTracker } from "./lib/presence.svelte";
   import { previewKey, spokenOf } from "./lib/preview";
   import type { Previewer } from "./lib/previewer.svelte";
   import type { Rater } from "./lib/rater.svelte";
   import Review from "./lib/Review.svelte";
   import { endAnnouncement } from "./lib/rules-text";
+  import {
+    type Restored,
+    type SaveNotice,
+    type SavedGame,
+    gameOf,
+    offerOf,
+    saveNoticeText,
+    savedOf,
+  } from "./lib/saved-game";
   import type { BoardOracle } from "./lib/setup";
   import Scoreboard from "./lib/Scoreboard.svelte";
   import Start from "./lib/Start.svelte";
@@ -62,6 +74,9 @@
     netDownload,
     preloadNet,
     updater,
+    lastGame,
+    keepGame,
+    presence,
   }: {
     match: Match;
     local: LocalSeat;
@@ -91,6 +106,15 @@
     preloadNet: () => void;
     /** The page's update to a newer build of the site, offered on the start screen. */
     updater: Updater;
+    /** The saved game, read afresh. */
+    lastGame: () => Restored;
+    /**
+     * Saves what the page shows: the save of the game shown, if any, its moves made by `movers`
+     * (main.ts); whether storage took what was saved.
+     */
+    keepGame: (shown: SavedGame | undefined, movers: readonly Player[]) => boolean;
+    /** Whether another tab plays the game opened here. */
+    presence: PresenceTracker;
   } = $props();
 
   const mode = $derived(play.mode);
@@ -124,7 +148,7 @@
     switch (mode.kind) {
       case "hotSeat":
         return () => {
-          match.newGame();
+          play.playHere(match.setup);
         };
       case "computer": {
         const { display } = mode;
@@ -417,6 +441,105 @@
       keep(chosen, youPlay, previewer.enabled);
     }
   });
+  // The local game shown is saved after every move (an undo included, back to no move, and a review
+  // from its end), and the game this page saved last is marked left once the page shows another
+  // (the start screen, or the game of New game or Again, saved once a player here moves in it, not
+  // at the computer's first move). Storage that refuses is reported once.
+  /** Whether storage refused a save, already reported. */
+  let refused = false;
+  /** Whether storage refused a save (until dismissed). */
+  let unsaved = $state(false);
+  $effect(() => {
+    const shown = savedOf(mode, match.setup, match.history);
+    const movers = match.movers;
+    untrack(() => {
+      if (!keepGame(shown, movers) && !refused) {
+        refused = true;
+        unsaved = true;
+      }
+    });
+  });
+  // The other tabs ask this one whether it plays the game they open.
+  $effect(() => {
+    const current = gameOf(mode);
+    untrack(() => {
+      presence.send({ kind: "shown", game: current });
+    });
+  });
+
+  /**
+   * The saved game, as the start screen offers it: read afresh each time the screen shows, before
+   * it is drawn, so that the start screen shows with its offer (and gives it the focus).
+   */
+  let restored = $state.raw<Restored>(untrack(() => lastGame()));
+  const offer = $derived(offerOf(restored));
+  $effect.pre(() => {
+    if (screen === "start") {
+      restored = untrack(() => lastGame());
+    }
+  });
+  /** Whether the start screen tells that the saved game could not be restored (until dismissed). */
+  let unrestorable = $state(true);
+
+  /** The problems with saving games shown on the screen `where`, each dismissed on its own. */
+  function noticesOn(
+    where: Screen,
+  ): readonly { key: SaveNotice; text: string; dismiss: () => void }[] {
+    const all: readonly { key: SaveNotice; on: boolean; dismiss: () => void }[] = [
+      {
+        key: "unrestorable",
+        on: where === "start" && unrestorable && restored.kind === "broken",
+        dismiss: () => {
+          unrestorable = false;
+        },
+      },
+      {
+        key: "unsaved",
+        on: unsaved,
+        dismiss: () => {
+          unsaved = false;
+        },
+      },
+      {
+        key: "elsewhere",
+        on: where === "game" && presence.elsewhere,
+        dismiss: () => {
+          presence.send({ kind: "dismissed" });
+        },
+      },
+    ];
+    return all
+      .filter((notice) => notice.on)
+      .map(({ key, dismiss }) => ({ key, text: saveNoticeText(key), dismiss }));
+  }
+
+  /**
+   * Opens the saved game, read afresh: an unfinished one where it was, as it was shown (with the
+   * analysis panel, or not), and a finished one in its review. The other tabs are asked whether
+   * they play it. If there is none any more, the start screen offers what there is.
+   */
+  function resume(): void {
+    restored = lastGame();
+    if (restored.kind !== "saved") {
+      return;
+    }
+    const { game: saved, over } = restored;
+    previewer.act({ kind: "cancel" });
+    edited = undefined;
+    if (!play.reopen(saved.mode, saved.setup, saved.moves)) {
+      return;
+    }
+    // The moves the game opens with are not moves for the analysis panel to follow.
+    followed = match.last;
+    unfollowed = [];
+    if (over) {
+      analyse();
+    } else {
+      presence.send({ kind: "opened", game: saved.mode.game });
+      void focusBoard();
+    }
+  }
+
   // The game in progress is abandoned only when the next one starts; on the start screen, its
   // animation or reaction stops, so that nothing runs unseen.
   $effect(() => {
@@ -461,8 +584,9 @@
 
   // Each move made on the board re-roots the analysis panel's tree at the node it leads to, so that
   // the panel follows the game without starting again: once the board has drawn the move, so that
-  // the panel's work never delays the board's answer to a click.
-  let followed: MoveReport | undefined;
+  // the panel's work never delays the board's answer to a click. A game the page opened with (the
+  // saved one, straight back in) is shown as it is, its moves not followed.
+  let followed: MoveReport | undefined = untrack(() => match.last);
   /** Runs `then` once the browser has drawn the next frame (a hidden page draws none: on return). */
   function afterPaint(then: () => void): void {
     requestAnimationFrame(() => {
@@ -687,7 +811,15 @@
   }
 </script>
 
-<svelte:window {onkeydown} />
+<!-- Another tab may have saved a game: the start screen offers it. -->
+<svelte:window
+  {onkeydown}
+  onstorage={() => {
+    if (screen === "start") {
+      restored = lastGame();
+    }
+  }}
+/>
 
 <!-- Over the board, by the cell previewed: make the move, or not. -->
 {#snippet previewControls()}
@@ -749,6 +881,9 @@
     onupdate={() => {
       updater.send({ kind: "apply" });
     }}
+    {offer}
+    onresume={resume}
+    notices={noticesOn("start")}
   />
 {:else if mode.kind === "review"}
   {#key mode}
@@ -796,6 +931,15 @@
         download={netDownload.current}
         ondismiss={(id: number) => {
           play.online?.dismiss(id);
+        }}
+        onfocuslost={() => {
+          void focusBoard({ ifLost: true });
+        }}
+      />
+      <Notices
+        notices={noticesOn("game")}
+        onfocuslost={() => {
+          void focusBoard({ ifLost: true });
         }}
       />
       {#if fault !== undefined}

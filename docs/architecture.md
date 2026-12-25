@@ -612,7 +612,7 @@ deployed again may not find them once they changed (the service worker keeps the
 of the page's build, but stores the `.wasm` only once fetched), and trying again helps only when
 the page was offline. A reload then helps only without a service worker: with one, the page must
 move to the new build first. The
-exceptions are the tests: `layout.test.ts`, `previewer.test.ts`, `undo.test.ts` and `replay.test.ts` import the engine's generated
+exceptions are the tests: `layout.test.ts`, `previewer.test.ts`, `undo.test.ts`, `replay.test.ts` and `saved-game.test.ts` import the engine's generated
 module itself (`./wasm/chain_reaction_wasm_bg.wasm?inline`, allowed by `assetsInclude` in
 [vite.config.ts](../web/vite.config.ts)) and pass it to `loadEngine` as a `data:` URL, and
 `qr.test.ts` passes the network's (`chain_reaction_wasm_net_bg.wasm?inline`) to `loadNet`. The
@@ -620,9 +620,11 @@ tracker's tests count bodies built in the test.
 
 | Module                                                                              | Responsibility                                                                                                   |
 | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| [main.ts](../web/src/main.ts)                                                       | bootstrap: load the engine with the kept setup (and on a join link, the network's module alongside), create the play and the match, mount `App` |
+| [main.ts](../web/src/main.ts)                                                       | bootstrap: load the engine with the kept setup (and on a join link, the network's module alongside), create the play and the match, open the saved game straight back if the tab was in it, unfinished, when the page went away, mount `App`; the saved game's effects (`lastGame`, `keepGame`, this page's own copy, the tab's record of the game it shows in `sessionStorage`, the confirmation of the game shown as the page goes away) and the tabs' channel of presence |
 | [engine.ts](../web/src/lib/engine.ts)                                               | `loadEngine` (whose game is a `GameHandle` with `preview`), `GameHandle` (the part of `Game` the match uses) and `ReactionHandle` (of `Reaction`), the engine's implementation of `BoardOracle`; `rehearse` and `replay` (the views after each prefix of a game's moves, for the review), each on a game of its own; `loadComputer` and `loadAnalysis`, for the workers |
-| [play.svelte.ts](../web/src/lib/play.svelte.ts)                                     | the modes of play and the switching between them, the review of a finished game included (`review`, `leaveReview`); `screenOf`, `reloadSafe`, `hostChoices`, `computerSeats`                     |
+| [play.svelte.ts](../web/src/lib/play.svelte.ts)                                     | the modes of play and the switching between them, the review of a finished game included (`review`, `leaveReview`), and the saved game opened again (`reopen`); a local game's id (`GameId`, in `LocalMode`); `screenOf`, `reloadSafe`, `hostChoices`, `computerSeats`                     |
+| [saved-game.ts](../web/src/lib/saved-game.ts) | the saved local game, pure: `SavedGame`, the local game a mode shows (`localOf`, `gameOf`) and its save (`savedOf`), whether a player here moved in it (`movedHere`), its text (`savedText`, `SAVED_VERSION`) and its strict parse (`restoreGame`, to `Restored`), what becomes of the save (`keeping`, to a `Keeping` of `Save`s; `markedShown`), the newer of two (`latest`), the tab's record of the game it shows (`Shown`, `shownText`, `parseShown`), the game a page opens straight back into (`reopened`), the start screen's offer (`offerOf`), the notices' words (`saveNoticeText`); `drawGameId`, `isGameId` |
+| [presence.svelte.ts](../web/src/lib/presence.svelte.ts) | whether another tab plays the game opened here: the pure `step` of a tab (its `TabId`) over `PresenceEvent`s, `parsePresenceMessage`, `createPresence` (`elsewhere`, `send`), with the channel injected |
 | [update.svelte.ts](../web/src/lib/update.svelte.ts) | the page's update to a newer build: `Update`, the pure `step` over `UpdateEvent`s, `offersUpdate`, `createUpdater` (`current`, `send`), with its effects injected |
 | [you-play.ts](../web/src/lib/you-play.ts)                                           | the seat you take against the computer or when hosting: `YouPlay`, `seatOf`, `offered`, `parseYouPlay`                           |
 | [match.svelte.ts](../web/src/lib/match.svelte.ts)                                   | the match loop: ask the seat to move, play, animate, repeat; the reaction after an endless move                  |
@@ -646,7 +648,7 @@ tracker's tests count bodies built in the test.
 | [net.ts](../web/src/lib/net.ts)                                                     | the network's module: `loadNet` (the bindings `NetHost`, `NetGuest`, `PeerKey` and `qrMatrix`, once loaded from a response or a URL), `NET_MODULE` (its URL and size as built) and the types of online play; its values imported only by network.ts, dynamically (and by the tests) |
 | [network.ts](../web/src/lib/network.ts)                                             | `Session`s over `NetHost` and `NetGuest`; peer keys; `netNetwork`, online play over a loader of the network's module, which reports a failed load as `notLoaded`; that module loaded at the first host or join (`loadNetOnce`; `preloadNet` to start sooner), its download followed (`netDownload`); the join link's QR code (`Hosted.qr`) |
 | [setup.ts](../web/src/lib/setup.ts)                                                 | start-screen setups: `choose`, `adjust`, `ruleOfKind`, `unavailability`, `parseSetup`, `setupText`; `BoardOracle` |
-| [kept-setup.ts](../web/src/lib/kept-setup.ts), [kept-key.ts](../web/src/lib/kept-key.ts) | the setup, the seat and the preview option kept in `localStorage`; a key kept in storage, with a `KeyCodec`  |
+| [kept-setup.ts](../web/src/lib/kept-setup.ts), [kept-key.ts](../web/src/lib/kept-key.ts) | the setup, the seat, the preview option and the saved game's text kept in `localStorage`, and the tab's record of the game it shows in `sessionStorage`; a key kept in storage, with a `KeyCodec`  |
 | [link.ts](../web/src/lib/link.ts)                                                   | join links: `joinFragment`, `joinLink`, `joinTicket`                                                             |
 | [layout.ts](../web/src/lib/layout.ts), [navigation.ts](../web/src/lib/navigation.ts) | cell geometry (square and hexagonal), `floatOver` (controls over a board); keyboard navigation (WAI-ARIA grid)  |
 | [timeline.ts](../web/src/lib/timeline.ts), [frame.ts](../web/src/lib/frame.ts)      | a `MoveReport` as timed frames, a reaction's wave as one (`reactionStep`); `restingFrame`                        |
@@ -670,6 +672,14 @@ the Scoreboard; the code is the hosting mode's `qr`, computed once by `qrMatrix`
 is opened, or none if the link fits in no code; [QrCode](../web/src/lib/QrCode.svelte) draws it
 as one SVG path with [qr.ts](../web/src/lib/qr.ts): dark modules on white with a 4-module quiet
 zone in both themes, named "QR code of the join link"), [OnlineStatus](../web/src/lib/OnlineStatus.svelte),
+[Notices](../web/src/lib/Notices.svelte) (problems in a line each, each with a Dismiss button:
+online play's, in OnlineStatus, and the saved game's, on the start screen and the game screen; its
+live region, a `log`, comes with its screen, out of the flow while empty, and shows its lines only
+once it has been in the page for `SETTLE_MS` (100 ms), so that every line, even one reported
+before the screen showed, is added to a region already there and announced (a line still open is
+announced again on the next screen); a Dismiss that takes the focus with its line moves it to the
+next line's Dismiss (the last line's, if it was the last), or, with no line left, calls
+`onfocuslost`: the start screen focuses its likeliest choice, the game screen its board),
 [DownloadBar](../web/src/lib/DownloadBar.svelte) (a native `<progress>`, indeterminate without a
 share, named "Downloading online play"),
 [Glyph](../web/src/lib/Glyph.svelte) and [Icon](../web/src/lib/Icon.svelte) (with
@@ -679,14 +689,17 @@ a stable vertex holds), shows an unstable vertex's count in a burst, and a ghost
 focus.
 
 **Wiring.** [main.ts](../web/src/main.ts) wires the play and the match in a circle: `createPlay`'s
-`restart` callback calls `match.newGame`, and `createMatch`'s `seat` calls `play.source(player)`,
+`restart` callback calls `match.newGame` and returns whether the engine started the game (a
+rejected setup sends a local mode back to the start screen, so that no mode is left over a game it
+did not start), and `createMatch`'s `seat` calls `play.source(player)`,
 which is `online.source(player)` in an online mode, the computer's source for every player but your
 seat against the computer, and `local.source` otherwise. That is how a mode picks the move source;
 the match loop is the same for every mode. main.ts also creates the computer (`createComputer`)
-and passes it to `play`, with `drawGameSeed`, the previewer (`createPreviewer`), with
+and passes it to `play`, with `drawGameSeed` and `drawGameId`, the previewer (`createPreviewer`), with
 `game.preview`, `local.pick` and `local.request`, and the analyst (`createAnalyst`, with its own
 worker's `workerConnect`), which it passes to `App`, with the review's `reviewer` (an analyst and a
-rater, `createRater`, each with a worker of its own, also analysis.worker.ts) and `replay`. Each game against the
+rater, `createRater`, each with a worker of its own, also analysis.worker.ts) and `replay`, and
+the saved game's `lastGame`, `keepGame` and `presence` (see [saved games](#saved-games)). Each game against the
 computer has its own worker, started at the computer's first move; `play` stops it
 (`computer.stop()`) whenever it leaves a game for another mode, a new game or the start screen.
 
@@ -1150,19 +1163,24 @@ fresh key, so that each game has its own link; a guest keeps its tab's key in `s
 
 ## Modes and the start screen
 
-`Mode` ([play.svelte.ts](../web/src/lib/play.svelte.ts)) is `start`, `hotSeat`, `computer { seed, you, display }`,
+`Mode` ([play.svelte.ts](../web/src/lib/play.svelte.ts)) is `start`, `hotSeat { game }`, `computer { game, seed, you, display }`,
 `opening`, `hosting { online, link, qr }`, `joining { ticket }`, `guest { online, ticket }`,
-`failed { failure }` or `review { game, you, back }`.
+`failed { failure }` or `review { game, you, back }`. The two local modes (`LocalMode`) carry
+their game's id (`GameId`, 64 random bits in hex from `drawGameId`), drawn afresh for each game
+and kept by `rewind`, a review's `back` and the save, so that the save and the tabs can tell games
+apart.
 `screenOf(mode)` shows the start screen for `start`, `opening` and a failed open, and the game
 screen for everything else, a failed join and a review included (App.svelte shows a review with
 Review.svelte). `hostChoices(players, you)` gives the lobby's seats.
 
-- **Hot-seat**: `hotSeat`, then `newGame(setup, [])`. The toolbar has a New game button, which
-  restarts the same setup, in hot-seat play and against the computer. In the online modes the
+- **Hot-seat**: `play.playHere(setup)` enters `hotSeat` with a fresh id, then `newGame(setup, [])`.
+  The toolbar has a New game button, which starts a game of the same setup (`playHere` again, a
+  game of its own), in hot-seat play and against the computer. In the online modes the
   toolbar's first button is "Leave game", and only the game-over banner has a New game, which goes
   back to the start screen.
-- **Against the computer**: `play.againstComputer(setup, youPlay)` enters `computer { seed, you, display: "game" }`
-  with a seed from `drawSeed` (in the page, `drawGameSeed`: `crypto.getRandomValues`), then
+- **Against the computer**: `play.againstComputer(setup, youPlay)` enters
+  `computer { game, seed, you, display: "game" }`, with a fresh id from `drawGameId` and a seed
+  from `drawSeed` (in the page, `drawGameSeed`: `crypto.getRandomValues`), then
   `newGame(setup, [])`. The setup's board, players and end rule apply as chosen. `youPlay` is a
   `YouPlay` ([you-play.ts](../web/src/lib/you-play.ts)): a seat or `"random"`. `seatOf` takes the
   seat as chosen (the first if the setup has too few players for it), or, for `"random"`, draws
@@ -1175,6 +1193,9 @@ Review.svelte). `hostChoices(players, you)` gives the lobby's seats.
   random); Home goes back to the
   start screen, and the game is abandoned when the next one starts. Either stops the computer
   (see [the life of a move](#the-life-of-a-move)). There is one strength.
+- **Saved game**: `play.reopen(mode, setup, moves)` enters the saved mode (its id, seed, seat and
+  display), then `newGame(setup, moves)`, the board shown at once without animation; against the
+  computer, the computer then moves if it is its turn. See [saved games](#saved-games).
 - **Analyse against the computer**: `play.againstComputer(setup, youPlay, "analysis")`, the same
   game with `display: "analysis"`, which App.svelte shows with the analysis panel (see
   [the analysis panel](#web-ui)), and with Undo, which takes your last move back with
@@ -1201,7 +1222,9 @@ Review.svelte). `hostChoices(players, you)` gives the lobby's seats.
 Each change of mode closes the current session and aborts the attempt in progress; a session that
 arrives after its attempt was abandoned is closed. On `pagehide` the session is left but the mode
 kept; on `pageshow` from the back-forward cache a guest re-joins and a host returns to the start
-screen. A failed open stays on the start screen; a failed join shows the game screen with the error.
+screen. `pagehide` saves no move (a local game is saved at every move); it only confirms that the
+player is in the game shown (see [saved games](#saved-games)). A failed open stays on the
+start screen; a failed join shows the game screen with the error.
 
 The start screen ([Start.svelte](../web/src/lib/Start.svelte)) shows a preview of the board (drawn
 from the setup alone by `layout.ts cellsOf` and `outline`), the board kind (Classic, Random,
@@ -1209,13 +1232,18 @@ Hexagon), steppers for players, rows and columns, the end rule and a *Preview re
 under "Advanced", and the four
 ways to play, one per row: Against the computer, Analyse against the computer, Host online and,
 set apart at the end, Hot-seat, with one *You play* select above the first three (one option per
-seat, then Random), which all use. Every change
+seat, then Random), which all use. Above them, set apart, the saved game, if there is one: "Resume
+game" or "Last game" (see [saved games](#saved-games)). Every change
 goes through `setup.ts choose`, which keeps the setup _offered_: its rule is available for its
 players, its board is accepted by the engine, and a fixed horizon is within the board's bounds. The
 seed of a random board is drawn in Start.svelte with `crypto.getRandomValues` (`drawSeed`); a "New
 random board" button draws another, and a change of size draws one again, since holes belong to
-their size. A note says when a change of players made the end rule fall back. Against the computer has
-the focus by default (and the primary style), and Host online is `aria-disabled` rather than `disabled` while a game is being
+their size. A note says when a change of players made the end rule fall back. The saved game's
+button, when it is offered, has the focus and the primary style; otherwise Against the computer has
+them. The focus is given when the screen shows (App reads the saved game in an `$effect.pre`, so
+the offer is there first); an offer that appears later, because another tab saved, does not take
+it, unless the focus was lost. The button's name adds its mode's name to its words ("Resume game,
+Against the computer"), since its icon is decorative. Host online is `aria-disabled` rather than `disabled` while a game is being
 opened, so as not to drop the focus. The setup is kept in `localStorage` (`chain-reaction.setup`,
 by [kept-setup.ts](../web/src/lib/kept-setup.ts)), never in the URL; the only URL state is a
 guest's join fragment. The *You play* choice (shared by both) is kept beside it (`chain-reaction.you-play`,
@@ -1224,13 +1252,85 @@ seat). `App` holds the choice, and `offered` shows the first seat when the playe
 seat kept (the kept value itself stays). The preview option is kept too (`chain-reaction.preview`,
 `on` or `off`, by `keepPreview` and `keptPreviewText`, parsed by `parsePreview`: anything but `off`
 is on, the default); the previewer holds it. Storage failures are caught everywhere (in
-kept-setup.ts, by its `keptText` and `keepText`).
+kept-setup.ts, by its `keptText` and `keepText`, which reports whether it kept the text).
 
 At its foot, a quiet *Credits* button opens a popover (`popover="auto"`, a dialog named
 "Credits"): the game is under the MIT licence, the icon is adapted from Bubbles by Lorc,
 game-icons.net, CC BY 3.0 (the licence asks for the credit), and a link to the licences of the
 software it uses. Its links open in a new tab, since an installed app has no Back button to return
 from them; two of them go to `licenses.html`, the page the build writes (below).
+
+### Saved games
+
+A hot-seat game or a game against the computer is saved in `localStorage`
+(`chain-reaction.game`, by `keepGameText` and `keptGameText` in kept-setup.ts) after every move,
+so that a reload, pull-to-refresh, the back gesture or a killed app loses nothing
+([saved-game.ts](../web/src/lib/saved-game.ts); the owner's decisions are in
+[mobile-pwa.md](design/mobile-pwa.md#phone-essentials-decided-2026-12-25), the format in
+[online-resume.md](design/online-resume.md#as-built-local-games)). `chain-reaction.online-game` is
+reserved for the online game of `online-mobile`.
+
+- **What is saved.** `localOf(mode)` is the local game a mode shows: a local mode itself, or the
+  one a review was opened from (the match keeps that game); none otherwise. `gameOf(mode)` is its
+  id. App.svelte's saver effect computes `savedOf(mode, match.setup, match.history)`, a `SavedGame
+  { mode, setup, moves, left }` of that game, and passes it with `match.movers` to main.ts's
+  `keepGame(shown, movers)`, which records the id of the game shown in the tab's session (below)
+  and applies `keeping`, a pure function of storage's save (read only if needed), this page's own
+  `Save` (a game and its `savedAt`), the game shown, its movers and the time, which gives the
+  page's next copy and what to write. The game shown is saved if a player here made one of its
+  moves (`movedHere`: any move of a hot-seat game; against the computer, one of yours), or if it is
+  the game saved (in the page or in storage): so a move and an undo, back to no move, are saved, and
+  so is a review. A new game (New game or Again) replaces nothing until a player here moves in it,
+  not even when the computer moves first, so that a mistaken New game or Again loses nothing: once
+  the page shows another game, or none, the game of its last save is marked `left`, from the newer
+  copy of it, the page's or storage's (whose moves another tab may have saved since), keeping the
+  time it was saved, so that a later save by another tab stays the latest; storage is marked only
+  if it still holds that game. Hosts and guests never write the save. The history is set before the
+  animation, so a kill during one loses nothing.
+- **The text** is JSON with its keys in a fixed order, the setup as `setupText` writes it, and a
+  version, `SAVED_VERSION` [`saved-game-format` tag](../web/src/lib/saved-game.ts). `restoreGame`
+  is total and strict: it checks each field's type (moves and the seed 32-bit words, `you` below
+  the players, the display `game` or `analysis`, the id 16 hex digits), then that `savedText` of
+  what it read is exactly the text (no field defaulted, clamped or added), then that it is not
+  older than 7 days (`SAVED_TTL_MS`; expired is silent), then that the engine replays the moves
+  (`replay`; none is a game whose moves were all undone). It gives `none`, `expired`, `broken` or
+  `saved { game, savedAt, over }`. No version of the rules is recorded: a save would replay under
+  changed rules (the owner's choice).
+- **This page's copy.** main.ts keeps its last save in the page too; `lastGame()` is the newer
+  (`latest`) of storage's save and that copy, so Home, then Resume works where storage is blocked,
+  and of two tabs the last to save wins.
+- **Straight back in.** Each tab records in `sessionStorage` (`chain-reaction.shown`, by
+  `keepShownText` and `keptShownText`) the local game it shows, or `none` (`shownText`,
+  `parseShown`); a reload keeps the record, a new tab or a killed app has none. On a page opened
+  without a join link, main.ts opens the saved game at once with `play.reopen`, before mounting App,
+  if it is unfinished and (`reopened`) the tab's record names it, or, without a record, it is not
+  marked `left`. So a tab that was on the start screen, having gone Home or never having shown the
+  game (a guest's page, or a tab opened beside another), reloads onto the start screen: the update
+  button, which reloads only from there, does not throw the player into a game. Since another tab
+  that leaves the same game marks it `left`, a page that shows the saved game confirms it as it
+  goes away (`visibilitychange` to hidden, and `pagehide`): `markedShown` gives storage's save
+  marked not left, its moves and time kept, which main.ts writes, so that a killed app still goes
+  back in. App's `followed` starts at `match.last`, so that the analysis panel does not follow the
+  last move again. A join link goes straight to joining, as before, and leaves the save alone.
+- **The offer.** App reads `lastGame()` whenever the start screen shows, and on the `storage`
+  event (another tab saved). Start.svelte offers `offerOf` of it, first among the choices: "Resume
+  game" for an unfinished game, "Last game" for a finished one, with its mode's icon (`here`,
+  `computer` or `tree`). App's `resume` reads the save afresh, cancels a preview, forgets the setup
+  edited on the start screen, calls `play.reopen` and resets the panel's moves to follow (as
+  `undo` does); a finished game then opens in its review (`analyse`, as the game-over banner's
+  Analyse), whose Back leads to its game-over screen.
+- **Notices** (`SaveNotice`, `saveNoticeText`, shown by [Notices](../web/src/lib/Notices.svelte)
+  in a live region that is in the page, empty, before its lines, each dismissible): a save that cannot be restored ("The saved game could not be restored.", not
+  an expired one) on the start screen; storage that refuses a save ("The game could not be saved
+  in this browser."), once per page; and "This game is open in another tab." on the game screen.
+- **Two tabs.** The tabs share a `BroadcastChannel` (`chain-reaction.presence`, created in main.ts
+  if the browser has one; without it, nothing is told), each with an id drawn by `drawGameId`.
+  [presence.svelte.ts](../web/src/lib/presence.svelte.ts) is a pure `step` of a tab over `shown`
+  (the local game shown, from `gameOf`, sent by an App effect), `opened` (straight back in, or
+  Resume), `heard` and `dismissed`: a tab that opens a game asks `asking` with its id, every tab
+  that shows that game answers `playing` to that id, and only the tab that asked shows the notice,
+  until it is dismissed or the tab shows another game; an answer to another tab tells it nothing. Messages are parsed (`parsePresenceMessage`), since another page of the same
+  site may use the same name. The game still opens; the last tab to save wins.
 
 ## Boards and end rules
 
@@ -1527,8 +1627,12 @@ Each layer is tested through its public interface, with property tests first.
   against a `controlledNetwork` whose answers arrive in an order fast-check generates, and the seats
   and seeds of games against the computer, that leaving such a game stops the computer, that a
   new game starts without the last one's fault, that `rewind` cancels the computer's move and
-  rebuilds the game in the same mode, only against the computer, and that a review leaves an
-  online game (its session closed), stops the computer and goes back to a local game as it was;
+  rebuilds the game in the same mode, only against the computer, that a review leaves an
+  online game (its session closed), stops the computer and goes back to a local game as it was,
+  that each new local game has an id never seen, which taking moves back, a review and its return
+  keep, that `reopen` enters the saved mode (id, seed, seat, display) with the saved moves and the
+  computer plays with the saved seed, and that a setup the engine rejects leaves a local mode for
+  the start screen;
   [match.test.ts](../web/src/lib/match.test.ts) tests the match against a scripted fake game,
 including the setup and history each request carries, and the reaction of an endless move against
 a fake cursor on Vitest's fake timers (its pace, skip, replay with a fresh cursor, a new game,
@@ -1625,6 +1729,34 @@ each argument;
   [replay.test.ts](../web/src/lib/replay.test.ts) plays random games on the real engine: `replay`
   gives the board before each move and at the end, and refuses a move not allowed; and a real study
   of every position, for its mover, ranks the move played, its best move rated best.
+  [saved-game.test.ts](../web/src/lib/saved-game.test.ts) plays random games on the real engine,
+  of every setup the start screen offers (holes, hexagons and fixed horizons included): a save
+  reads back as the game it saves while it is not expired, and expires after its time; whatever the
+  text (any string, any JSON, a save with a field changed, added or removed), the parse never
+  throws, and what it takes is exactly a save (`savedText` gives the text back) whose moves the
+  engine replays; a list of changes the format does not allow, whitespace and indentation are
+  rejected; every setup the engine accepts reads back as the engine reports it, no field falling
+  back to a default (otherwise its games would never be offered); a match restored with `newGame`
+  from a game's moves is the match that played them (view, history, movers, phase, last move and
+  the request to the player to move); every change the format does not allow is rejected, on every
+  save tried (one past the last seat, seed and cell first); `savedOf` is of a local game only. Two
+  tabs sharing one storage, which may refuse writes for a while, do what App and main.ts do over
+  random sequences of new games (hot-seat, or against the computer in either seat), moves (the
+  computer's included), undos, Home, Resume and hiding: a game shown is saved exactly if a player
+  here has made a move in it (an undo back to none included), so not at the computer's first move,
+  and a mark keeps the time of the save it marks; each page's copy is a save made, no older than its own last, marked left exactly
+  while the page shows no game of its id; with storage taking every write, every tab's last game is
+  the last save made in any tab, and otherwise never older than the tab's own last save; a reload
+  goes back into the game the tab showed, if storage holds it, and no other; and a killed app goes
+  back into the game a tab showed as it was hidden. `reopened` takes only an unfinished game, as
+  the tab's record says, or, without one, if it was not left; the record reads back; `markedShown`
+  confirms only the save of the game shown; `latest` takes the newer save.
+  [presence.test.ts](../web/src/lib/presence.test.ts) runs random actions of three tabs over a
+  channel that delivers in any order: a tab is told that its game is played elsewhere only if it
+  asked (it opened the game, and has neither dismissed the notice nor shown another) and another
+  tab has shown it; with messages delivered at once, a tab that opens a game is told exactly when
+  another tab shows it, until it dismisses the notice, and the tabs that answer are told nothing;
+  and only well-formed messages are read from the channel.
   [analysis-server.test.ts](../web/src/lib/analysis-server.test.ts) drives the worker's logic
   against a fake engine, clock and scheduler (steps with the time left until it is spent, an exact
   step ending the study, an expansion answered between two steps, a new study or a stop ending
@@ -1650,12 +1782,15 @@ each argument;
   once and holds it, with the game unchanged, until Explode. Others test setups, layout, navigation,
   timelines, texts, links, storage, and the contrast of player colours (players.test.ts reads
   app.css, which `test.css.include` in vite.config.ts allows). The shared generators are in
-  [arbitraries.test-support.ts](../web/src/lib/arbitraries.test-support.ts) and
-  [setup.test-support.ts](../web/src/lib/setup.test-support.ts). `.svelte.ts` modules (runes,
+  [arbitraries.test-support.ts](../web/src/lib/arbitraries.test-support.ts),
+  [setup.test-support.ts](../web/src/lib/setup.test-support.ts) and
+  [games.test-support.ts](../web/src/lib/games.test-support.ts) (`arbitraryGame`: random legal
+  games played on the engine given, of the setups given), and the fake storages (in memory, failing
+  as asked, or unreachable) in [storage.test-support.ts](../web/src/lib/storage.test-support.ts). `.svelte.ts` modules (runes,
   `$state.raw`) are tested directly, with the Svelte plugin. Only
   [layout.test.ts](../web/src/lib/layout.test.ts) (which also checks `floatOver`: inside the board's
   edges, and off the cell whenever there is room around it, beside it too), previewer.test.ts,
-  undo.test.ts and replay.test.ts load the real WebAssembly module (and qr.test.ts the network's),
+  undo.test.ts, replay.test.ts and saved-game.test.ts load the real WebAssembly module (and qr.test.ts the network's),
   so they need the output of `npm run wasm`. Components have no
   tests and are checked in the browser. The worker modules are not run by any test: only through
   the browser; so are sw.ts, retire.ts and the `offline` plugin, whose output the `web-manifest`

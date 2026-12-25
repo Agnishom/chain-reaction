@@ -1,6 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { type KeyCodec, keptKey } from "./kept-key";
+import { memory, unreachable } from "./storage.test-support";
 
 const ITEM = "item";
 
@@ -16,26 +17,6 @@ function numbers() {
     toText: (key) => String(key),
   };
   return codec;
-}
-
-/** A storage in memory, whose operations throw as asked. */
-function memory(options: { readonly reads?: boolean; readonly writes?: boolean } = {}) {
-  const items = new Map<string, string>();
-  const storage = {
-    getItem(key: string): string | null {
-      if (options.reads === false) {
-        throw new Error("no reading");
-      }
-      return items.get(key) ?? null;
-    },
-    setItem(key: string, value: string): void {
-      if (options.writes === false) {
-        throw new Error("no writing");
-      }
-      items.set(key, value);
-    },
-  } as Storage;
-  return { storage, items };
 }
 
 describe("a kept key", () => {
@@ -60,9 +41,6 @@ describe("a kept key", () => {
   });
 
   it("is still made when the storage cannot be reached, read or written", () => {
-    const unreachable = (): Storage => {
-      throw new Error("blocked");
-    };
     expect(keptKey(unreachable, ITEM, numbers())).toBe(1001);
     expect(keptKey(() => memory({ reads: false }).storage, ITEM, numbers())).toBe(1001);
     const { storage, items } = memory({ writes: false });

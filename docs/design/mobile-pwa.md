@@ -125,3 +125,35 @@ owner's eleven decisions taken one at a time. How it works: [architecture](../ar
 - **After a deploy that changed the network's module**, a page whose build never fetched it cannot
   load online play until it moves to the new build: a reload alone keeps the old build while the
   new one waits.
+
+## Phone essentials: decided (2026-12-25)
+
+`phone-essentials` was planned by a workflow of four readers, three competing designs, two judges
+and a critic; the owner took its decisions on 2026-12-25.
+
+- **Hot-seat and computer games are saved** in `localStorage` after every move, with the mode,
+  the seed, the seat and the display (game or analysis). The save is replaced at the first move
+  of the next local game, so a mistaken Home, New game or Again loses nothing.
+- **Reopening goes straight back into the game**, whatever closed it: a reload, pull-to-refresh,
+  the back gesture, a killed app. It does so only for an unfinished game the player was in when
+  the page went away: a player who went Home finds the start screen, so that the update button,
+  which reloads from the start screen only, does not throw them back into the game. A join link
+  still goes straight to joining.
+- **The start screen offers the saved game:** "Resume game" for an unfinished one, "Last game"
+  for a finished one, which opens its review. A bare primary button with the mode's icon.
+- **A save that cannot be restored is reported** in one line, and so is storage that cannot be
+  written.
+- **Two tabs:** a tab that opens while another tab plays the saved game says so in one line, and
+  still opens the game; the last tab to save wins.
+- **The Android back gesture** is left as it is: it closes the app, and reopening restores the
+  game.
+- **Updates** still apply only from the idle start screen.
+- **A change to the rules or the vertex numbering** is not guarded: an old save would replay
+  under the new rules. The owner accepts the risk.
+- **Analysis cards on touch:** a strip under the tree for the selected card, with its exact score
+  and range, a run's cells, and Play and Focus buttons of 44 px.
+- **Icon-only controls** keep their icons; three facts that only tooltips told become text: the
+  word "Update" on the update button, the horizon range, and "for you" in the analysis header.
+- **Toolbar buttons** keep their 40 px look, with a 44 px area that takes the tap.
+- **Share** takes the existing `share` glyph and sends a title and the link; the toolbar's Invite
+  gets an icon of its own.

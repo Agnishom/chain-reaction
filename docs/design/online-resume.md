@@ -67,3 +67,43 @@ locally, with a protocol for restoring a game. The plan for phones is in
 - **Order:** saving local games (hot-seat, computer) comes first, in `phone-essentials`; saving
   and resuming online games, the `pagehide` change, the handshake and the wake lock are
   `online-mobile`, after `pwa-shell`.
+
+## As built: local games
+
+Built in `phone-essentials` (2026-12-25), with the owner's decisions of
+[mobile-pwa.md](mobile-pwa.md#phone-essentials-decided-2026-12-25); how it works is in
+[architecture](../architecture.md#saved-games).
+
+- **One saved game**, in `localStorage` under `chain-reaction.game`: the last hot-seat game or
+  game against the computer in which a player here made a move. `chain-reaction.online-game`
+  stays reserved for the online game of `online-mobile`, so that a local save and an online one
+  never replace each other.
+- **The format** [ref:saved-game-format] is JSON with its keys in a fixed order: `version` (1),
+  `game` (the game's id, 64 random bits in hex), `kind` (`hotSeat` or `computer`), against the
+  computer `seed`, `you` and `display` (`game` or `analysis`), then `setup` (the start screen's
+  text of the setup), `moves`, `left` and `savedAt`. It has the `{setup, moves}` of the network's
+  game record, so the online save can share its parse.
+- **The parse is strict**: a text is taken whole or not at all. Each field's type is checked, the
+  record written again must be exactly the text (so nothing was defaulted, clamped or added), the
+  save must be younger than 7 days (§5; an expired save is passed over in silence), and the engine
+  must replay the moves. A save that fails otherwise is reported in one line on the start screen.
+  No version of the rules is recorded: the owner accepts that an old save replays under new rules.
+- **Replaced only at a first move made here**: a new game never writes until a player here moves
+  in it (against the computer, until you move, so not when the computer moves first), so Home, New
+  game or Again by mistake loses nothing; the save is never cleared, only replaced or expired. The
+  game saved is saved after every move and every undo, back to no move (the owner's decision: an
+  undo is saved too).
+- **Left or not**: the save records whether the player left the game (for the start screen or
+  another game), and each tab records in `sessionStorage` (`chain-reaction.shown`) the local game it
+  shows, or none. A reload keeps that record, so a reloaded tab goes straight back into the saved
+  game only if it showed it; a new session (a new tab, a killed app) has none, and goes back in if
+  the player had not left the game. A tab showing the game confirms it, not left, as it is hidden
+  or unloaded, in case another tab that left it marked it. Otherwise the start screen offers it
+  (§3's *Resume game*, or *Last game*, its review, once it is over). So an update, which reloads
+  only from the start screen, never throws the player into a game, even one another tab plays.
+- **Last writer wins** between tabs: each tab writes at its own moves, and the start screen reads
+  the save afresh, also when another tab writes it. Marking a game left keeps the time of its last
+  save, so it never outranks a later save by another tab. A tab that opens the saved game while
+  another plays it says so in one line, over a `BroadcastChannel` asked by the game's id, the
+  answers addressed to the tab that asked. A page also keeps its last save in memory, so Home, then
+  Resume works where storage is blocked; storage that refuses a save is reported once.

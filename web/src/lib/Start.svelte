@@ -2,19 +2,24 @@
   The start screen, where the mode is chosen: the setup of the game (the board, previewed as it
   will be played, its size, the players and, under Advanced, the end rule and whether reactions
   are previewed), at the defaults or as last chosen in this browser, and one button per way to
-  play: here, against the computer (with the analysis panel, or not), or online. While a game is
-  being opened online, it stays here, and so does why it could not be opened.
+  play: here, against the computer (with the analysis panel, or not), or online; and first, the
+  saved game, if there is one (saved-game.ts): "Resume game" if it is unfinished, "Last game" (its
+  review) if it is over. While a game is being opened online, it stays here, and so does why it
+  could not be opened.
 -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { Download } from "./download.svelte";
   import DownloadBar from "./DownloadBar.svelte";
   import type { Board, EndRule, Setup, SetupLimits } from "./engine";
   import Glyph from "./Glyph.svelte";
   import Icon from "./Icon.svelte";
   import { cellsOf, extent, outline, tilingOf } from "./layout";
+  import Notices from "./Notices.svelte";
   import { openErrorText } from "./online-text";
   import { type Mode, reloadSafe } from "./play.svelte";
   import { ruleName, ruleSummary, unavailabilityText } from "./rules-text";
+  import type { Offer } from "./saved-game";
   import { type Update, offersUpdate } from "./update.svelte";
   import { type YouPlay, offered, youPlayChoices, youPlayName } from "./you-play";
   import {
@@ -46,6 +51,9 @@
     onnearhost,
     update,
     onupdate,
+    offer,
+    onresume,
+    notices,
   }: {
     setup: Setup;
     limits: SetupLimits;
@@ -77,6 +85,16 @@
     update: Update;
     /** Moves the page to the newer build: the only way it reloads for one. */
     onupdate: () => void;
+    /** What is offered of the saved game, if anything. */
+    offer: Offer | undefined;
+    /** Opens the saved game: where it was, or its review if it is over. */
+    onresume: () => void;
+    /** Problems with saving games, each in a line until dismissed. */
+    notices: readonly {
+      readonly key: string;
+      readonly text: string;
+      readonly dismiss: () => void;
+    }[];
   } = $props();
 
   /** The icon's source, and its licence, as the credits link them. */
@@ -162,11 +180,34 @@
   const seat = $derived(offered(youPlay, setup.players));
   const seatChoices = $derived(youPlayChoices(setup.players));
 
+  /** The saved game's button, if it is offered, and the first way to play. */
+  let saved = $state<HTMLButtonElement>();
   let first = $state<HTMLButtonElement>();
 
-  // The likeliest choice has the focus, so that a key starts a game.
+  /** The words on the saved game's button. */
+  function offerWords(saved: Offer): string {
+    switch (saved.kind) {
+      case "resume":
+        return "Resume game";
+      case "last":
+        return "Last game";
+    }
+  }
+
+  /** Whether the start screen gave the focus to its likeliest choice. */
+  let focused = false;
+  // The likeliest choice has the focus when the screen shows, so that a key starts a game: the
+  // saved game, if offered. An offer that comes later (another tab saved) does not take the focus
+  // from what the player is using; it moves only if the focus was lost (its button went away).
   $effect(() => {
-    first?.focus({ preventScroll: true });
+    const likeliest = saved ?? first;
+    untrack(() => {
+      const active = document.activeElement;
+      if (likeliest !== undefined && (!focused || active === null || active === document.body)) {
+        focused = true;
+        likeliest.focus({ preventScroll: true });
+      }
+    });
   });
 
   /** Sets the moves of a fixed horizon to what `input` holds, within the board's bounds. */
@@ -345,8 +386,27 @@
     <p class="message error" role="alert">
       {#if failure !== undefined}<Icon name="warning" />{openErrorText(failure)}{/if}
     </p>
+    <Notices
+      {notices}
+      onfocuslost={() => {
+        (saved ?? first)?.focus({ preventScroll: true });
+      }}
+    />
   </div>
   <div class="choices">
+    {#if offer !== undefined}
+      <!-- Its name says the mode its icon shows, after the words on it. -->
+      <button
+        bind:this={saved}
+        type="button"
+        class="choice primary saved"
+        aria-label={`${offerWords(offer)}, ${offer.name}`}
+        onclick={onresume}
+      >
+        <Icon name={offer.icon} />
+        {offerWords(offer)}
+      </button>
+    {/if}
     <label
       class="seat"
       title="The seat you take against the computer (with or without analysis), or when hosting online"
@@ -364,7 +424,12 @@
         {/each}
       </select>
     </label>
-    <button bind:this={first} type="button" class="choice primary" onclick={oncomputer}>
+    <button
+      bind:this={first}
+      type="button"
+      class={["choice", { primary: offer === undefined }]}
+      onclick={oncomputer}
+    >
       <Icon name="computer" />
       Against the computer
     </button>
@@ -786,6 +851,11 @@
     gap: 8px;
     color: var(--muted);
     font-size: 0.85rem;
+  }
+
+  /* The saved game comes first, set apart from the ways to play a new one. */
+  .saved {
+    margin-bottom: 14px;
   }
 
   /* Hot-seat comes last, set apart from the three ways to play that use the seat. */

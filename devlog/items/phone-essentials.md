@@ -1,7 +1,7 @@
 +++
 title = "Phone essentials: no lost games, tap targets, safe areas, Share"
 kind = "feature"
-status = "open"
+status = "active"
 depends_on = ["pwa-shell"]
 +++
 

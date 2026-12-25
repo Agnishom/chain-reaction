@@ -34,3 +34,11 @@ For the owner, once `pwa-shell` is deployed: what only a device or the live site
 - The maskable icon under the launcher's mask, the splash screen, and the name not truncated.
 - Join links open the installed app.
 - Offline play, and the update button, as on the iPhone.
+
+**Saved games** (`phone-essentials`), on both phones, in the installed app:
+
+- Kill the app from the switcher mid-game; reopening goes straight back into the game.
+- Go Home, kill the app; reopening shows the start screen with Resume.
+- The Android back gesture mid-game, then reopen: straight back in.
+- Whether iOS fires `visibilitychange` before a kill often enough for the second case to hold
+  when another tab of the app was on the start screen.

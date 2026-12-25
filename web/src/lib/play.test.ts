@@ -13,6 +13,8 @@ import type { Session, SessionEvent } from "./online.svelte";
 import {
   type ComputerPlayer,
   type Display,
+  type GameId,
+  type LocalMode,
   type Mode,
   type Screen,
   computerSeats,
@@ -168,12 +170,28 @@ const REQUEST: MoveRequest = {
   legal: [],
 };
 
+/** The `n`th game id drawn in these tests. */
+function idOf(n: number): GameId {
+  return n.toString(16).padStart(16, "0");
+}
+
+/** Game ids drawn in turn, from the first. */
+function gameIds(): () => GameId {
+  let drawn = 0;
+  return () => {
+    drawn += 1;
+    return idOf(drawn);
+  };
+}
+
 /**
- * Play over `network`, recording the games it starts, with a computer that plays its game's seed
- * (`seedPlayer`) and counts the times it was stopped, and seeds drawn in turn from 1.
+ * Play over `network`, recording the games it starts (or not, while `engine.rejects`), with a
+ * computer that plays its game's seed (`seedPlayer`) and counts the times it was stopped, and
+ * seeds and game ids drawn in turn from 1.
  */
 function playOver(network: Network) {
   const restarts: (readonly [Setup, readonly Vertex[]])[] = [];
+  const engine = { rejects: false };
   const local = localSeat();
   let seeds = 0;
   let stops = 0;
@@ -182,7 +200,11 @@ function playOver(network: Network) {
     local,
     network,
     restart: (setup, history) => {
+      if (engine.rejects) {
+        return "rejected";
+      }
       restarts.push([setup, history]);
+      return "started";
     },
     link: (ticket) => `https://example.org/#join=${ticket}`,
     computer: {
@@ -198,10 +220,12 @@ function playOver(network: Network) {
       seeds += 1;
       return seeds;
     },
+    drawGameId: gameIds(),
   });
   return {
     play,
     restarts,
+    engine,
     local,
     /** How many times the computer was stopped. */
     get stops(): number {
@@ -456,7 +480,13 @@ describe("play", () => {
           const display: Display = game % 2 === 0 ? "game" : "analysis";
           play.againstComputer(setup, you, display);
           game += 1;
-          expect(play.mode).toEqual({ kind: "computer", seed: game, you, display });
+          expect(play.mode).toEqual({
+            kind: "computer",
+            game: idOf(game),
+            seed: game,
+            you,
+            display,
+          });
           expect(screenOf(play.mode)).toBe("game");
           expect(play.fragment).toBe("");
           expect(restarts.at(-1)).toEqual([setup, []]);
@@ -485,6 +515,7 @@ describe("play", () => {
       const seed = 2 * game + 1;
       expect(play.mode).toEqual({
         kind: "computer",
+        game: idOf(game + 1),
         seed,
         you: (seed + 1) % SETUP.players,
         display: "game",
@@ -563,15 +594,14 @@ describe("play", () => {
         },
       },
       network: net.network,
-      restart: (next, history) => {
-        match.newGame(next, history);
-      },
+      restart: (next, history) => match.newGame(next, history).kind,
       link: (ticket) => ticket,
       computer,
       drawSeed: () => {
         draws += 1;
         return draws;
       },
+      drawGameId: gameIds(),
     });
     const match = createMatch({
       game,
@@ -616,10 +646,12 @@ describe("play", () => {
         // As the match does, a new game abandons the last one.
         signal.abort(new Error("abandoned"));
         signal = new AbortController();
+        return "started";
       },
       link: (ticket) => ticket,
       computer,
       drawSeed: () => 1,
+      drawGameId: gameIds(),
     });
     for (const leave of [
       () => {
@@ -727,6 +759,123 @@ describe("play", () => {
       expect(play.mode.kind).toBe("start");
     },
   );
+
+  it(
+    "makes each local game a game of its own, which taking moves back, a review and leaving it " +
+      "keep",
+    async () => {
+      await fc.assert(
+        fc.property(
+          fc.array(fc.constantFrom("hotSeat", "computer", "rewind", "review", "home"), {
+            maxLength: 12,
+          }),
+          (steps) => {
+            const { play } = playOver(controlledNetwork().network);
+            const seen = new Set<GameId>();
+            for (const step of steps) {
+              const before = play.mode;
+              switch (step) {
+                case "hotSeat":
+                  play.playHere(SETUP);
+                  break;
+                case "computer":
+                  play.againstComputer(SETUP, 0);
+                  break;
+                case "rewind":
+                  play.rewind(SETUP, [4]);
+                  break;
+                case "review":
+                  play.review(
+                    {
+                      setup: SETUP,
+                      moves: [4],
+                      movers: [0],
+                      end: { kind: "noOneCanPlace", outcome: { kind: "drawn" } },
+                    },
+                    undefined,
+                  );
+                  play.leaveReview();
+                  break;
+                case "home":
+                  play.home();
+                  break;
+              }
+              const after = play.mode;
+              const started = step === "hotSeat" || step === "computer";
+              if (after.kind === "hotSeat" || after.kind === "computer") {
+                // A new game has an id never seen; any other step keeps the mode, its id with it.
+                expect(seen.has(after.game)).toBe(!started);
+                seen.add(after.game);
+                if (!started) {
+                  expect(after).toBe(before);
+                }
+              }
+            }
+          },
+        ),
+      );
+    },
+  );
+
+  it(
+    "reopens a saved game in its mode, with its id, seed, seat and display, from its moves, " +
+      "the computer playing with the saved seed",
+    async () => {
+      await fc.assert(
+        fc.property(
+          fc.oneof(
+            fc.constant<LocalMode>({ kind: "hotSeat", game: idOf(99) }),
+            fc.record({
+              kind: fc.constant("computer" as const),
+              game: fc.constant(idOf(98)),
+              seed: fc.nat(),
+              you: fc.nat({ max: SETUP.players - 1 }),
+              display: fc.constantFrom<Display>("game", "analysis"),
+            }),
+          ),
+          fc.array(fc.nat({ max: 19 }), { minLength: 1, maxLength: 6 }),
+          async (saved, moves) => {
+            const { play, restarts, local } = playOver(controlledNetwork().network);
+            play.againstComputer(SETUP, 0);
+            expect(play.reopen(saved, SETUP, moves)).toBe(true);
+            expect(play.mode).toBe(saved);
+            expect(restarts.at(-1)).toEqual([SETUP, moves]);
+            if (saved.kind === "computer") {
+              const other = (saved.you + 1) % SETUP.players;
+              expect(play.source(saved.you)).toBe(local.source);
+              expect(await play.source(other)(REQUEST, new AbortController().signal)).toBe(
+                saved.seed,
+              );
+            }
+          },
+        ),
+      );
+    },
+  );
+
+  it("goes back to the start screen when the engine rejects the setup of a local game", () => {
+    const { play, engine, restarts } = playOver(controlledNetwork().network);
+    const saved: LocalMode = { kind: "hotSeat", game: idOf(99) };
+    for (const start of [
+      () => {
+        play.playHere(SETUP);
+      },
+      () => {
+        play.againstComputer(SETUP, 0, "analysis");
+      },
+      () => {
+        expect(play.reopen(saved, SETUP, [4])).toBe(false);
+      },
+    ]) {
+      play.playHere(SETUP);
+      engine.rejects = true;
+      start();
+      engine.rejects = false;
+      // No mode is left over a game the engine did not start (the match still holds the last).
+      expect(play.mode).toEqual({ kind: "start" });
+    }
+    expect(restarts).toHaveLength(3);
+  });
 
   it("seats you in the seat chosen against the computer, which plays every other seat", () => {
     expect(computerSeats(3, 0)).toEqual([

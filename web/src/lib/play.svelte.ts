@@ -2,11 +2,13 @@
 // without the analysis panel), or online as the host or a guest of a game, one player per device.
 // It decides where each seat's moves come from (the board, the computer, or the session), and
 // starts the match's games: a fresh one when hot-seat play or a game against the computer begins
-// or a game is opened, the host's game, replayed without animation, when a guest joins, and a game
-// against the computer rebuilt from the moves left when moves are taken back (`rewind`). See
-// docs/design/online.md, docs/design/play-vs-computer.md and docs/design/analysis-mode.md.
+// or a game is opened, the host's game, replayed without animation, when a guest joins, a game
+// against the computer rebuilt from the moves left when moves are taken back (`rewind`), and the
+// saved game, replayed without animation, when it is opened again (`reopen`). See
+// docs/design/online.md, docs/design/play-vs-computer.md, docs/design/analysis-mode.md and
+// docs/design/mobile-pwa.md.
 
-import type { Player, Setup, Vertex } from "./engine";
+import type { Player, RestartResult, Setup, Vertex } from "./engine";
 import { joinFragment } from "./link";
 import type { LocalSeat, MoveSource } from "./moves.svelte";
 import type { JoinError, OpenError, QrMatrix, SeatChoice } from "./net";
@@ -21,19 +23,26 @@ import { type YouPlay, seatOf } from "./you-play";
  */
 export type Display = "game" | "analysis";
 
+/**
+ * Which game a local game is, drawn afresh when it starts: kept when it is saved and opened again,
+ * and when its moves are taken back, so that tabs can tell whether they play the same game.
+ */
+export type GameId = string;
+
 /** What this device is doing. */
 export type Mode =
   /** The start screen: the mode is yet to be chosen. */
   | { readonly kind: "start" }
-  /** Every player is at this device. */
-  | { readonly kind: "hotSeat" }
+  /** Every player is at this device, in the game `game`. */
+  | { readonly kind: "hotSeat"; readonly game: GameId }
   /**
-   * The player `you` is at this device, and the computer plays every other, with the seeds of
-   * its moves derived from the game's `seed`; with `display` "analysis", the game tree is shown
-   * beside the board (docs/design/analysis-mode.md).
+   * The player `you` is at this device, and the computer plays every other, in the game `game`,
+   * with the seeds of its moves derived from the game's `seed`; with `display` "analysis", the
+   * game tree is shown beside the board (docs/design/analysis-mode.md).
    */
   | {
       readonly kind: "computer";
+      readonly game: GameId;
       readonly seed: number;
       readonly you: Player;
       readonly display: Display;
@@ -66,8 +75,11 @@ export type Mode =
       readonly kind: "review";
       readonly game: Finished;
       readonly you: Player | undefined;
-      readonly back: Extract<Mode, { kind: "hotSeat" | "computer" }> | undefined;
+      readonly back: LocalMode | undefined;
     };
+
+/** A game whose players are all at this device: hot-seat, or against the computer. */
+export type LocalMode = Extract<Mode, { kind: "hotSeat" | "computer" }>;
 
 /** A failure of the bindings themselves, with their message. */
 export interface Fault {
@@ -126,14 +138,19 @@ export interface PlayOptions {
   readonly local: LocalSeat;
   /** How games are opened and joined. */
   readonly network: Network;
-  /** Starts a game with `setup`, with the moves of `history` already made. */
-  readonly restart: (setup: Setup, history: readonly Vertex[]) => void;
+  /**
+   * Starts a game with `setup`, with the moves of `history` already made, if the engine accepts
+   * the setup; otherwise the game in progress goes on.
+   */
+  readonly restart: (setup: Setup, history: readonly Vertex[]) => RestartResult["kind"];
   /** The link that joins with `ticket`. */
   readonly link: (ticket: string) => string;
   /** The computer, which plays every seat but the player's in a game against it. */
   readonly computer: ComputerPlayer;
   /** A fresh seed for a game against the computer. */
   readonly drawSeed: () => number;
+  /** A fresh id for a local game. */
+  readonly drawGameId: () => GameId;
 }
 
 /** The ticket of the game a guest is joining, or failed to join, in `mode`. */
@@ -223,7 +240,7 @@ export function computerSeats(players: number, you: Player): ShownSeat[] {
 
 /** Play at this device, on the start screen until a mode is chosen or a game is joined. */
 export function createPlay(options: PlayOptions) {
-  const { local, network, restart, link, computer, drawSeed } = options;
+  const { local, network, restart, link, computer, drawSeed, drawGameId } = options;
   let mode = $state.raw<Mode>({ kind: "start" });
   /** Aborted when this device leaves the game in progress, or the attempt to reach one. */
   let leaving = new AbortController();
@@ -256,6 +273,22 @@ export function createPlay(options: PlayOptions) {
     leaving = new AbortController();
     mode = next;
     return leaving.signal;
+  }
+
+  /**
+   * Enters the local mode `next` with a game of `setup` and `history`; back to the start screen
+   * if the engine rejects the setup, so that no mode is left over a game it did not start.
+   * Whether the game started.
+   */
+  function enter(next: LocalMode, setup: Setup, history: readonly Vertex[]): boolean {
+    attempt(next);
+    switch (restart(setup, history)) {
+      case "started":
+        return true;
+      case "rejected":
+        mode = { kind: "start" };
+        return false;
+    }
   }
 
   /** Joins the game of `ticket`; once the host reports it, plays it from where it is. */
@@ -339,10 +372,12 @@ export function createPlay(options: PlayOptions) {
       }
     },
 
-    /** Starts a hot-seat game of `setup`, leaving the online game or the attempt, if any. */
+    /**
+     * Starts a hot-seat game of `setup`, leaving the online game or the attempt, if any. Also how
+     * a hot-seat game is played again: each game is a game of its own.
+     */
     playHere(setup: Setup): void {
-      attempt({ kind: "hotSeat" });
-      restart(setup, []);
+      enter({ kind: "hotSeat", game: drawGameId() }, setup, []);
     },
 
     /**
@@ -354,8 +389,17 @@ export function createPlay(options: PlayOptions) {
     againstComputer(setup: Setup, youPlay: YouPlay, display: Display = "game"): void {
       const seed = drawSeed();
       const you = seatOf(youPlay, setup.players, drawSeed);
-      attempt({ kind: "computer", seed, you, display });
-      restart(setup, []);
+      enter({ kind: "computer", game: drawGameId(), seed, you, display }, setup, []);
+    },
+
+    /**
+     * Opens a saved game again (saved-game.ts): its mode, its id and seed with it, and the game of
+     * `setup` with `moves` already made, shown at once, without animation; the computer then moves
+     * if it is its turn. Leaves the game in progress, as any change of mode does. Whether the game
+     * opened: if the engine rejects the setup, the start screen.
+     */
+    reopen(saved: LocalMode, setup: Setup, moves: readonly Vertex[]): boolean {
+      return enter(saved, setup, moves);
     },
 
     /**
