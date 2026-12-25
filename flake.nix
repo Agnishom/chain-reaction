@@ -249,10 +249,22 @@
                           path = web;
                         }
                       ];
+                      # Every file of the store is dated 1970, so a plain server answers a browser's
+                      # revalidation of a later build with 304, and the service worker would never
+                      # see the new build. Nothing is stored, so nothing is revalidated.
+                      serve = pkgs.writeText "serve.py" ''
+                        import functools, http.server, sys
+                        class Handler(http.server.SimpleHTTPRequestHandler):
+                            def end_headers(self):
+                                self.send_header("Cache-Control", "no-store")
+                                super().end_headers()
+                        server = http.server.ThreadingHTTPServer(("127.0.0.1", 8080), functools.partial(Handler, directory=sys.argv[1]))
+                        server.serve_forever()
+                      '';
                     in
                     ''
                       echo "Serving http://localhost:8080/chain-reaction/"
-                      exec ${lib.getExe pkgs.python3} -m http.server --bind 127.0.0.1 --directory ${root} 8080
+                      exec ${lib.getExe pkgs.python3} ${serve} ${root}
                     '';
                 }
               );

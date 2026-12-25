@@ -18,6 +18,7 @@ import {
   computerSeats,
   createPlay,
   hostChoices,
+  reloadSafe,
   screenOf,
 } from "./play.svelte";
 import type { Finished } from "./review";
@@ -342,26 +343,32 @@ describe("play", () => {
               case "playHere":
                 play.playHere(step.setup);
                 expect(play.mode.kind).toBe("hotSeat");
+                expect(reloadSafe(play.mode)).toBe(false);
                 break;
               case "computer":
                 play.againstComputer(step.setup, step.youPlay, step.display);
                 expect(play.mode.kind).toBe("computer");
+                expect(reloadSafe(play.mode)).toBe(false);
                 break;
               case "home":
                 play.home();
                 expect(play.mode.kind).toBe("start");
+                expect(reloadSafe(play.mode)).toBe(true);
                 break;
               case "host":
                 net.control.upcoming = step.outcome;
                 void play.host(step.setup, step.youPlay);
                 expect(play.mode.kind).toBe("opening");
                 expect(screenOf(play.mode)).toBe("start");
+                // The start screen, but a game is being opened: an update must not reload it.
+                expect(reloadSafe(play.mode)).toBe(false);
                 break;
               case "join":
                 net.control.upcoming = step.outcome;
                 void play.join(step.ticket);
                 expect(play.mode.kind).toBe("joining");
                 expect(screenOf(play.mode)).toBe("game");
+                expect(reloadSafe(play.mode)).toBe(false);
                 break;
             }
             if (step.kind !== "answer") {
@@ -388,6 +395,11 @@ describe("play", () => {
             const expected = settledMode(last);
             expect(play.mode.kind).toBe(expected.kind);
             expect(screenOf(play.mode)).toBe(expected.screen);
+            // Safe exactly on the idle start screen: never in a game, nor after a failed join.
+            expect(reloadSafe(play.mode)).toBe(
+              play.mode.kind === "start" ||
+                (play.mode.kind === "failed" && play.mode.failure.kind === "open"),
+            );
             // Only the last choice starts games: the attempts it abandoned do not.
             expect(restarts.slice(restartsBefore)).toEqual(settledRestarts(last));
             expect(play.fragment).toBe(last.kind === "join" ? joinFragment(last.ticket) : "");
@@ -681,6 +693,7 @@ describe("play", () => {
       play.review(finished, 1);
       expect(play.mode).toEqual({ kind: "review", game: finished, you: 1, back: game });
       expect(screenOf(play.mode)).toBe("game");
+      expect(reloadSafe(play.mode)).toBe(false);
       expect(play.fragment).toBe("");
       expect(play.seats(2)).toBeUndefined();
       expect(played.stops).toBe(stops + 1);

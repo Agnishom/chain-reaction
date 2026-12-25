@@ -18,10 +18,11 @@ import { joinLink, joinTicket } from "./lib/link";
 import { createMatch } from "./lib/match.svelte";
 import { localSeat } from "./lib/moves.svelte";
 import { browserNetwork, netDownload, preloadNet } from "./lib/network";
-import { createPlay } from "./lib/play.svelte";
+import { createPlay, reloadSafe } from "./lib/play.svelte";
 import { parsePreview } from "./lib/preview";
 import { createPreviewer } from "./lib/previewer.svelte";
 import type { Motion } from "./lib/timeline";
+import { createUpdater } from "./lib/update.svelte";
 import { type YouPlay, parseYouPlay } from "./lib/you-play";
 
 const target = document.getElementById("app");
@@ -100,6 +101,29 @@ if (ticket !== undefined) {
   void play.join(ticket);
 }
 
+// A newer build of the site is offered on the start screen, and only the player's press moves the
+// page to it (update.svelte.ts). The service worker is registered below.
+const serviceWorker = window.navigator.serviceWorker as ServiceWorkerContainer | undefined;
+const updater = createUpdater({
+  // The worker waiting now, never one kept from before: a newer one may have replaced it. The
+  // message is the worker's [ref:sw-message].
+  skipWaiting: () => {
+    void serviceWorker?.getRegistration().then((registration) => {
+      try {
+        registration?.waiting?.postMessage({ kind: "skipWaiting" });
+      } catch {
+        // The worker went away: the update times out and is offered again.
+      }
+    });
+  },
+  reload: () => {
+    window.location.reload();
+  },
+  schedule: (ms, run) => {
+    setTimeout(run, ms);
+  },
+});
+
 mount(App, {
   target,
   props: {
@@ -123,6 +147,7 @@ mount(App, {
     motion,
     netDownload,
     preloadNet,
+    updater,
   },
 });
 
@@ -137,3 +162,57 @@ window.addEventListener("pageshow", (event) => {
     play.resume();
   }
 });
+
+// The service worker, which keeps the site's files for offline play (src/sw/sw.ts). Only in a
+// build, and only at the deployed path [ref:sw-scope]: `vite preview` serves the build at the root
+// of a port other projects share, where the worker's scope would be theirs too (`nix run` serves at
+// /chain-reaction/). A failure to register leaves the page as it would be without one.
+if (
+  import.meta.env.PROD &&
+  serviceWorker !== undefined &&
+  window.location.pathname.startsWith("/chain-reaction/")
+) {
+  const controlled = (): boolean => serviceWorker.controller !== null;
+  // A newer worker that finished installing waits; a page without a worker gets its first one,
+  // which waits for nothing.
+  const watch = (worker: ServiceWorker): void => {
+    worker.addEventListener("statechange", () => {
+      if (worker.state === "installed") {
+        updater.send({ kind: "installed", controlled: controlled() });
+      }
+    });
+  };
+  serviceWorker.addEventListener("controllerchange", () => {
+    updater.send({ kind: "controllerChanged", safe: reloadSafe(play.mode) });
+  });
+  serviceWorker
+    .register("./sw.js")
+    .then((registration) => {
+      if (registration.waiting !== null) {
+        updater.send({ kind: "installed", controlled: controlled() });
+      }
+      if (registration.installing !== null) {
+        watch(registration.installing);
+      }
+      registration.addEventListener("updatefound", () => {
+        if (registration.installing !== null) {
+          watch(registration.installing);
+        }
+      });
+      // An app left open for days looks for a newer build when it is shown again.
+      const check = (): void => {
+        registration.update().catch(() => undefined);
+      };
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+          check();
+        }
+      });
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) {
+          check();
+        }
+      });
+    })
+    .catch(() => undefined);
+}

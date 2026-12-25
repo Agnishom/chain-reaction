@@ -8,7 +8,9 @@
     <meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)" />
     <!-- Files of public/, served unhashed at the site's root, so that the manifest's relative
          URLs resolve to the app. Vite rewrites these links to ./… when the files exist at build
-         time: in the flake's build, which generates the PNGs. [tag:public-links] -->
+         time: in the flake's build, which generates the PNGs. [tag:public-links] The manifest's scope
+         is the app's directory, which main.ts checks before it registers the service worker.
+         [tag:sw-scope] -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <!-- A source file, so it is hashed into assets/. -->

@@ -622,7 +622,8 @@ tracker's tests count bodies built in the test.
 | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | [main.ts](../web/src/main.ts)                                                       | bootstrap: load the engine with the kept setup (and on a join link, the network's module alongside), create the play and the match, mount `App` |
 | [engine.ts](../web/src/lib/engine.ts)                                               | `loadEngine` (whose game is a `GameHandle` with `preview`), `GameHandle` (the part of `Game` the match uses) and `ReactionHandle` (of `Reaction`), the engine's implementation of `BoardOracle`; `rehearse` and `replay` (the views after each prefix of a game's moves, for the review), each on a game of its own; `loadComputer` and `loadAnalysis`, for the workers |
-| [play.svelte.ts](../web/src/lib/play.svelte.ts)                                     | the modes of play and the switching between them, the review of a finished game included (`review`, `leaveReview`); `screenOf`, `hostChoices`, `computerSeats`                     |
+| [play.svelte.ts](../web/src/lib/play.svelte.ts)                                     | the modes of play and the switching between them, the review of a finished game included (`review`, `leaveReview`); `screenOf`, `reloadSafe`, `hostChoices`, `computerSeats`                     |
+| [update.svelte.ts](../web/src/lib/update.svelte.ts) | the page's update to a newer build: `Update`, the pure `step` over `UpdateEvent`s, `offersUpdate`, `createUpdater` (`current`, `send`), with its effects injected |
 | [you-play.ts](../web/src/lib/you-play.ts)                                           | the seat you take against the computer or when hosting: `YouPlay`, `seatOf`, `offered`, `parseYouPlay`                           |
 | [match.svelte.ts](../web/src/lib/match.svelte.ts)                                   | the match loop: ask the seat to move, play, animate, repeat; the reaction after an endless move                  |
 | [moves.svelte.ts](../web/src/lib/moves.svelte.ts)                                   | `MoveSource = (request, signal) => Promise<Vertex>`; `localSeat` (picks on the board)                            |
@@ -688,6 +689,43 @@ worker's `workerConnect`), which it passes to `App`, with the review's `reviewer
 rater, `createRater`, each with a worker of its own, also analysis.worker.ts) and `replay`. Each game against the
 computer has its own worker, started at the computer's first move; `play` stops it
 (`computer.stop()`) whenever it leaves a game for another mode, a new game or the start screen.
+
+**Updates.** main.ts registers the service worker (`./sw.js`) after mounting the page, only in
+a build, only if the browser has service workers and only if the page's path starts with
+`/chain-reaction/` [`sw-scope` tag](../web/index.html): `vite preview` serves the build at the root
+of port 4173, shared with other projects, where the worker's scope would be theirs too, so a local
+check of the worker goes through `nix run`. A failed registration leaves the page as it would be
+without one. A newer build installs and waits: nothing reloads the page by itself, and otherwise
+the browser moves to it once every tab of the app has closed. The updater (`createUpdater`,
+[update.svelte.ts](../web/src/lib/update.svelte.ts)) is fed `installed` when a worker finishes
+installing (`controlled` if the page has a worker; a first worker, on an uncontrolled page, offers
+nothing), `controllerChanged` on `controllerchange`, with `safe` = `reloadSafe(play.mode)`
+(play.svelte.ts: true only on the idle start screen, `start` or a failed open, and false while a
+game is being opened), and `apply` when the player presses the update button. Its `step` is total:
+
+| state \ event | `installed(false)` | `installed(true)` | `apply` | `controllerChanged(true)` | `controllerChanged(false)` | `timedOut` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `current` | `current` | `waiting` | `current` | `superseded` | `superseded` | `current` |
+| `waiting` | `waiting` | `waiting` | `applying`, skipWaiting | `superseded` | `superseded` | `waiting` |
+| `waiting`, asked | `waiting` | `waiting` | `applying`, skipWaiting | `reloading`, reload | `superseded` | `waiting`, asked |
+| `superseded` | `superseded` | `superseded` | `reloading`, reload | `superseded` | `superseded` | `superseded` |
+| `applying` | `applying` | `applying` | `applying` | `reloading`, reload | `superseded` | `waiting`, asked |
+| `reloading` | `reloading` | `reloading` | `reloading` | `reloading` | `reloading` | `reloading` |
+
+skipWaiting posts `{ kind: "skipWaiting" }` to the registration's worker waiting at that moment,
+never one kept from before, and gives it 3 s (`APPLY_MS`) before `timedOut`, which offers the
+button again but remembers the press (`waiting` with `asked`): the old worker may hold the new one
+back past 3 s while it finishes storing the network's module, and when the new one takes over, the
+press still counts if a reload is still safe. A newer build installing meanwhile forgets it (that
+one was never asked). `superseded` is a page
+another worker took over (another tab updated, or the kill switch): its build's files may be gone,
+so the update is offered again, and pressing it reloads. The start screen shows the update button
+(the `update` icon, named "Update to the new version", disabled and `aria-busy` while `applying`)
+beside the title while `offersUpdate` (`waiting`, `superseded`, `applying`) and `reloadSafe` hold;
+so a reload happens only after the player's press, and never in a game, a review, an online
+session or while a game is being opened. When the page is shown again (`visibilitychange`, or
+`pageshow` from the back/forward cache), main.ts asks the registration to look for a newer build
+(`registration.update()`).
 
 `loadEngine` (engine.ts) awaits the module's initialisation (top-level await, hence
 `build.target: es2022` in vite.config.ts). It throws if `setupLimits().players.max` exceeds the 6
@@ -1255,7 +1293,9 @@ previewer.test.ts, undo.test.ts, replay.test.ts and qr.test.ts import the module
   derivation of Mathlib and its dependencies, whose `outputHash` must be updated when
   `theory/lake-manifest.json` or the toolchain changes. Apps: `default` (`nix run` serves the web
   build on 127.0.0.1:8080 at `/chain-reaction/`, the path of the deployed site, through a
-  `linkFarm` whose one entry is the build) and `devlog-index`.
+  `linkFarm` whose one entry is the build, with `Cache-Control: no-store`: every file of the Nix
+  store is dated 1970, so a plain server would answer the browser's revalidation of a later build
+  with 304, and the service worker would never see it) and `devlog-index`.
 - Each derivation sees a fileset-filtered source (`rustSrc` is Cargo.toml, Cargo.lock, .cargo,
   clippy.toml, crates, tools and scripts), so editing the devlog rebuilds nothing. Cargo runs
   offline against crates vendored from Cargo.lock (`importCargoLock`), and npm against
@@ -1317,7 +1357,9 @@ tags. The plugin then writes the build record (`Build` in [offline.ts](../web/sr
 in place of the string `"__BUILD__"` in sw.js, between `/*build*/` markers
 [`sw-build-record` tag](../web/vite.config.ts): `page`, the SHA-256 of `index.html`; `version`, 12
 hex digits of the SHA-256 of `index.html` and sw.js's code, so sw.js changes with every build that
-changes anything, which is how browsers notice an update; and the files, classified by
+changes a file the worker caches (every hashed file's name is in `index.html`, or in a script it
+names), which is how browsers notice an update; a build that changes only `public/` (the manifest,
+the icons' PNGs) leaves sw.js as it was, and browsers fetch those files anew on their own; and the files, classified by
 [precache.ts](../web/src/sw/precache.ts) [`precache-rule` tag](../web/src/sw/precache.ts): an
 asset that only chunks no entry reaches by static imports import is on demand (today the
 network's `.wasm` alone), every other file is precached (about 795 KB: the page, its script and
@@ -1472,6 +1514,12 @@ each argument;
   elsewhere; the page and the precache are served offline; the network's module is stored once
   fetched, streamed to the page meanwhile, and served again marked; a failed answer, a full cache
   or a body cut off stores nothing and still answers; failing caches fall back to the network.
+  [update.test.ts](../web/src/lib/update.test.ts) checks `step` against the table, cell by cell;
+  over random sequences of events, a reload comes only after a press, at most once, and only on
+  `apply` or a safe `controllerChanged`; and the updater against fake effects (the waiting worker
+  asked and given its time, offered again when it does not take over, no reload of a game started
+  meanwhile, nothing offered on a first visit). play.test.ts checks `reloadSafe` in every mode its
+  random sequences reach.
   [precache.test.ts](../web/src/sw/precache.test.ts) classifies random bundles: the two lists
   split every file but the workers, and an asset is on demand exactly when only chunks no entry
   reaches import it. [download.test.ts](../web/src/lib/download.test.ts) also checks that
@@ -1583,6 +1631,7 @@ each argument;
   [play against the computer](design/play-vs-computer.md) and of
   [the analysis mode](design/analysis-mode.md).
 - [Online play](design/online.md): the protocol, the state machines, connections and failures.
+- [Phones and the installed app](design/mobile-pwa.md) and [the split of the WebAssembly](design/wasm-split.md).
 - [Boards](design/boards.md): hexagonal boards and random boards.
 - [End rules](design/end-rules.md): the five end rules and their constraints.
 - [Hot-seat design studies](design/hotseat/engine.md): early studies of the engine,

@@ -111,6 +111,13 @@ owner's eleven decisions taken one at a time. How it works: [architecture](../ar
   leaves that tab without its old files: a computer game or a review it then starts can fail
   until it reloads.
 - **No `clients.claim()`:** a first visit works offline from its next load.
+- **Updates only by the player's press** (the owner's choice over taking over before start or when
+  an idle start screen is hidden): an update button beside the start screen's title, shown while
+  a newer build waits and only on the idle start screen. Otherwise the browser moves to the new
+  build once every tab of the app has closed. A page another tab moved to a new build is offered
+  the update again, since its files may be gone.
+- **Registration only at `/chain-reaction/`**, so that `vite preview`, at the root of a port other
+  projects share, registers nothing; `nix run` serves at `/chain-reaction/` for local checks.
 - **A kill switch** (`web-retired`), built and tested before it is needed.
 - **Fail closed on a rewritten page:** install refuses an `index.html` that is not byte-identical
   to the build, so a server or CDN that rewrites HTML would keep the worker from ever installing,

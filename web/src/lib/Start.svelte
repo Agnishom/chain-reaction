@@ -13,8 +13,9 @@
   import Icon from "./Icon.svelte";
   import { cellsOf, extent, outline, tilingOf } from "./layout";
   import { openErrorText } from "./online-text";
-  import type { Mode } from "./play.svelte";
+  import { type Mode, reloadSafe } from "./play.svelte";
   import { ruleName, ruleSummary, unavailabilityText } from "./rules-text";
+  import { type Update, offersUpdate } from "./update.svelte";
   import { type YouPlay, offered, youPlayChoices, youPlayName } from "./you-play";
   import {
     BOARD_KINDS,
@@ -43,6 +44,8 @@
     onhost,
     download,
     onnearhost,
+    update,
+    onupdate,
   }: {
     setup: Setup;
     limits: SetupLimits;
@@ -70,6 +73,10 @@
     download: Download;
     /** The player is near *Host online* (pointer or focus on it): what it needs can be fetched. */
     onnearhost: () => void;
+    /** Where the page stands with respect to a newer build of the site. */
+    update: Update;
+    /** Moves the page to the newer build: the only way it reloads for one. */
+    onupdate: () => void;
   } = $props();
 
   /** The steppers of the setup. */
@@ -168,7 +175,22 @@
 </script>
 
 <main class="start">
-  <h1>Chain Reaction</h1>
+  <div class="title">
+    <h1>Chain Reaction</h1>
+    {#if offersUpdate(update) && reloadSafe(mode)}
+      <button
+        type="button"
+        class="step update"
+        title="Update to the new version"
+        aria-label="Update to the new version"
+        disabled={update.kind === "applying"}
+        aria-busy={update.kind === "applying"}
+        onclick={onupdate}
+      >
+        <Icon name="update" />
+      </button>
+    {/if}
+  </div>
   <div class="preview">
     <svg
       class="board"
@@ -388,6 +410,13 @@
     margin: 0;
     font-size: 1.75rem;
     letter-spacing: 0.01em;
+  }
+
+  /* The title, and beside it the update button when a newer build waits. */
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
   }
 
   .preview {

@@ -41,6 +41,7 @@
   import Toolbar from "./lib/Toolbar.svelte";
   import type { Motion } from "./lib/timeline";
   import { isUndoKey, undoneAnnouncement, undoneLength } from "./lib/undo";
+  import type { Updater } from "./lib/update.svelte";
   import type { YouPlay } from "./lib/you-play";
 
   let {
@@ -60,6 +61,7 @@
     motion,
     netDownload,
     preloadNet,
+    updater,
   }: {
     match: Match;
     local: LocalSeat;
@@ -87,6 +89,8 @@
     netDownload: Pick<DownloadTracker, "current">;
     /** Starts fetching the module of online play, before it is needed. */
     preloadNet: () => void;
+    /** The page's update to a newer build of the site, offered on the start screen. */
+    updater: Updater;
   } = $props();
 
   const mode = $derived(play.mode);
@@ -741,6 +745,10 @@
     }}
     download={netDownload.current}
     onnearhost={preloadNet}
+    update={updater.current}
+    onupdate={() => {
+      updater.send({ kind: "apply" });
+    }}
   />
 {:else if mode.kind === "review"}
   {#key mode}

@@ -8,19 +8,19 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 
 In the owner's order of priority, from `queue.toml`.
 
-1. [Installable and offline: manifest, icons, service worker](#pwa-shell) (feature, active)
-2. [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
-3. [Credits in the app: the icon's licence where players see it](#credits) (feature, open)
-4. [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature, waiting for [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials))
-5. [Online play on phones: surviving the background](#online-mobile) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
-6. [Which end rule is most natural?](#compare-end-rules) (question, open)
+1. [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials) (feature, open)
+2. [Credits in the app: the icon's licence where players see it](#credits) (feature, open)
+3. [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature, waiting for [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials))
+4. [Online play on phones: surviving the background](#online-mobile) (feature, open)
+5. [Which end rule is most natural?](#compare-end-rules) (question, open)
 
 ## Waiting for the owner
 
-1. [Does online play look and feel right?](#online-review) (question, open)
-2. [Does hot-seat play look and feel right?](#hotseat-review) (question, open)
-3. [Where is the web UI served from?](#deploy-web) (question, open)
-4. [Let the host free a seat](#online-seat-control) (question, open)
+1. [Does the installed app work on a real iPhone and Android phone?](#pwa-device-check) (question, open)
+2. [Does online play look and feel right?](#online-review) (question, open)
+3. [Does hot-seat play look and feel right?](#hotseat-review) (question, open)
+4. [Where is the web UI served from?](#deploy-web) (question, open)
+5. [Let the host free a seat](#online-seat-control) (question, open)
 
 ```mermaid
 flowchart LR
@@ -65,7 +65,8 @@ flowchart LR
   play_hotseat["Play with others on one computer"]:::done
   play_online["Play with others over the network"]:::done
   play_vs_algorithm["Play against the algorithm"]:::done
-  pwa_shell["Installable and offline: manifest, icons, service worker"]:::active
+  pwa_device_check["Does the installed app work on a real iPhone and Android phone?"]:::open
+  pwa_shell["Installable and offline: manifest, icons, service worker"]:::done
   random_boards["Play on random and hexagonal boards"]:::done
   reaction_preview["Preview a long reaction before making the move"]:::done
   seat_choice["Choose your seat against the computer"]:::done
@@ -120,6 +121,7 @@ flowchart LR
   iroh_relays --> play_online
   play_hotseat --> play_vs_algorithm
   algorithm_baselines --> play_vs_algorithm
+  pwa_shell --> pwa_device_check
   wasm_split --> pwa_shell
   start_screen --> random_boards
   endless_animation --> reaction_preview
@@ -146,7 +148,6 @@ flowchart LR
 ## Active
 
 - [Continuous integration](#ci) (task)
-- [Installable and offline: manifest, icons, service worker](#pwa-shell) (feature)
 
 ## Ready to start
 
@@ -160,8 +161,11 @@ flowchart LR
 - [How many firings before a stabilization ends?](#firing-bound) (question)
 - [Does hot-seat play look and feel right?](#hotseat-review) (question)
 - [The end rules in Lean](#lean-end-rules) (task)
+- [Online play on phones: surviving the background](#online-mobile) (feature)
 - [Does online play look and feel right?](#online-review) (question)
 - [Let the host free a seat](#online-seat-control) (question)
+- [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials) (feature)
+- [Does the installed app work on a real iPhone and Android phone?](#pwa-device-check) (question)
 - [How to test the Lean rules against the engine?](#theory-vs-engine) (question)
 - [Some player can always place](#thm-someone-can-place) (theorem)
 - [A TypeScript section in the preamble?](#typescript-guidelines) (question)
@@ -169,8 +173,6 @@ flowchart LR
 
 ## Blocked
 
-- [Online play on phones: surviving the background](#online-mobile) (feature), waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell)
-- [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials) (feature), waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell)
 - [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature), waiting for [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials)
 - [There are no draws](#thm-no-draws) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
 - [On a tree, every game lasts n − 1 moves](#thm-trees) (theorem), waiting for [Some player can always place](#thm-someone-can-place)
@@ -254,6 +256,7 @@ flowchart LR
 **Credits in the app: the icon's licence where players see it**
 
 - feature · open · [note](items/credits.md)
+- Log: [Installable and offline: manifest, icons, service worker, update button](entries/2026-12-25-pwa-shell.md)
 
 ### deploy-web
 
@@ -520,14 +523,22 @@ flowchart LR
 - Needed by: [Analysis mode: play the computer with the game tree beside the board](#analysis-mode), [Choose your seat against the computer](#seat-choice)
 - Log: [Playing against the computer](entries/2026-12-24-computer-opponent.md)
 
+### pwa-device-check
+
+**Does the installed app work on a real iPhone and Android phone?**
+
+- question · open · [note](items/pwa-device-check.md)
+- Depends on: [Installable and offline: manifest, icons, service worker](#pwa-shell)
+- Log: [Installable and offline: manifest, icons, service worker, update button](entries/2026-12-25-pwa-shell.md)
+
 ### pwa-shell
 
 **Installable and offline: manifest, icons, service worker**
 
-- feature · active · [note](items/pwa-shell.md)
+- feature · done · [note](items/pwa-shell.md)
 - Depends on: [Split the WebAssembly: load networking only for online play](#wasm-split)
-- Needed by: [Online play on phones: surviving the background](#online-mobile), [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials)
-- Log: [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md), [Decided: the app's icon (Bubbles with a warm gradient), and orientation left unlocked](entries/2026-12-24-app-icon.md)
+- Needed by: [Online play on phones: surviving the background](#online-mobile), [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials), [Does the installed app work on a real iPhone and Android phone?](#pwa-device-check)
+- Log: [Installable and offline: manifest, icons, service worker, update button](entries/2026-12-25-pwa-shell.md), [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md), [Decided: the app's icon (Bubbles with a warm gradient), and orientation left unlocked](entries/2026-12-24-app-icon.md)
 
 ### random-boards
 

@@ -180,6 +180,28 @@ export function screenOf(mode: Mode): Screen {
 }
 
 /**
+ * Whether reloading the page in `mode` loses nothing: only on the start screen, idle (a game being
+ * opened is not, though the start screen shows it). Guards the update of the page to a new build
+ * (update.svelte.ts).
+ */
+export function reloadSafe(mode: Mode): boolean {
+  switch (mode.kind) {
+    case "start":
+      return true;
+    case "failed":
+      return mode.failure.kind === "open";
+    case "opening":
+    case "hotSeat":
+    case "computer":
+    case "hosting":
+    case "joining":
+    case "guest":
+    case "review":
+      return false;
+  }
+}
+
+/**
  * The seats of a game opened online: one player per device, so the host's is `you` and the rest
  * are open, for guests to take in the order they join.
  */

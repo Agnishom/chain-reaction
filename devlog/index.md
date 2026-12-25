@@ -6,6 +6,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ## Entries
 
+- 2026-12-25 [Installable and offline: manifest, icons, service worker, update button](entries/2026-12-25-pwa-shell.md) · [web](#web) [build](#build) [mobile](#mobile)
 - 2026-12-25 [A progress bar while the network's module downloads](entries/2026-12-25-net-load-progress.md) · [web](#web) [build](#build)
 - 2026-12-24 [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md) · [decision](#decision) [web](#web) [build](#build)
 - 2026-12-24 [The WebAssembly split in two: online play loaded on demand](entries/2026-12-24-wasm-split-built.md) · [web](#web) [build](#build)
@@ -62,6 +63,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### build
 
+- 2026-12-25 [Installable and offline: manifest, icons, service worker, update button](entries/2026-12-25-pwa-shell.md)
 - 2026-12-25 [A progress bar while the network's module downloads](entries/2026-12-25-net-load-progress.md)
 - 2026-12-24 [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md)
 - 2026-12-24 [The WebAssembly split in two: online play loaded on demand](entries/2026-12-24-wasm-split-built.md)
@@ -122,6 +124,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### mobile
 
+- 2026-12-25 [Installable and offline: manifest, icons, service worker, update button](entries/2026-12-25-pwa-shell.md)
 - 2026-12-24 [Decided: save games in progress on every device, and resume online games](entries/2026-12-24-online-resume.md)
 - 2026-12-24 [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md)
 - 2026-12-24 [Decided: the app's icon (Bubbles with a warm gradient), and orientation left unlocked](entries/2026-12-24-app-icon.md)
@@ -188,6 +191,7 @@ The plan (features, slices, tasks, questions and theorems, and their dependencie
 
 ### web
 
+- 2026-12-25 [Installable and offline: manifest, icons, service worker, update button](entries/2026-12-25-pwa-shell.md)
 - 2026-12-25 [A progress bar while the network's module downloads](entries/2026-12-25-net-load-progress.md)
 - 2026-12-24 [The app's size, and splitting the WebAssembly](entries/2026-12-24-wasm-split.md)
 - 2026-12-24 [The WebAssembly split in two: online play loaded on demand](entries/2026-12-24-wasm-split-built.md)

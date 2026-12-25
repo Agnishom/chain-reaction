@@ -38,7 +38,8 @@ export type IconName =
   | "first"
   | "previous"
   | "next"
-  | "last";
+  | "last"
+  | "update";
 
 /** The outline of an icon, as an SVG path in a 24 × 24 box. */
 export function iconPath(name: IconName): string {
@@ -113,6 +114,8 @@ export function iconPath(name: IconName): string {
       return "M9 5l7 7-7 7";
     case "last":
       return "M18 5v14M6 5l8 7-8 7";
+    case "update":
+      return "M12 3v12M7 10l5 5 5-5M5 20h14";
     case "zoom":
       return "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13M15.5 15.5L20 20M10.5 8v5M8 10.5h5";
     case "chevron":
