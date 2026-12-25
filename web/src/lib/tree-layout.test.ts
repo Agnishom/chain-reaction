@@ -147,13 +147,15 @@ describe("the view of the analysis tree", () => {
         const shown = onScreen(box, next);
         expect(next.scale).toBe(view.scale);
         const fits = (size: number, room: number) => size + 24 <= room;
+        // Within the pad, but for a move of less than half a pixel, which is not made.
+        const slack = 0.5 + 1e-9;
         if (fits(shown.width, panel.x)) {
-          expect(shown.x).toBeGreaterThanOrEqual(12 - 1e-9);
-          expect(shown.x + shown.width).toBeLessThanOrEqual(panel.x - 12 + 1e-9);
+          expect(shown.x).toBeGreaterThanOrEqual(12 - slack);
+          expect(shown.x + shown.width).toBeLessThanOrEqual(panel.x - 12 + slack);
         }
         if (fits(shown.height, panel.y)) {
-          expect(shown.y).toBeGreaterThanOrEqual(12 - 1e-9);
-          expect(shown.y + shown.height).toBeLessThanOrEqual(panel.y - 12 + 1e-9);
+          expect(shown.y).toBeGreaterThanOrEqual(12 - slack);
+          expect(shown.y + shown.height).toBeLessThanOrEqual(panel.y - 12 + slack);
         }
         expect(revealing(next, box, panel)).toBe(next);
         expect(inView(box, next, panel, 0)).toBe(true);

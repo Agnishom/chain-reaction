@@ -274,7 +274,8 @@ export function centredOn(box: Box, panel: Point, scale: number, anchor: Point):
 /**
  * The least move of `view` that brings `box` wholly into the panel of size `panel`, `pad` pixels
  * inside its edges if it fits (its top-left corner first if it does not): `view` itself if it is
- * already in, so that nothing moves needlessly.
+ * already in, or would move by less than half a pixel on each axis, so that nothing moves
+ * needlessly (a box may then sit up to half a pixel inside the pad).
  */
 export function revealing(view: View, box: Box, panel: Point, pad = 12): View {
   const shown = onScreen(box, view);
