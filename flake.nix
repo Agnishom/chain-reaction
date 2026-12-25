@@ -153,6 +153,29 @@
             meta.mainProgram = "devlog-index";
           };
 
+          # The icons of the web app's manifest, rendered from the committed SVGs (web/icons): the
+          # icon at 192 and 512 pixels, its maskable variant at the same sizes, and the Apple touch
+          # icon on the dark background (iOS fills transparent corners with black). Never
+          # committed: the build copies them into public/icons. [tag:web-icons]
+          web-icons =
+            pkgs.runCommand "chain-reaction-icons"
+              {
+                nativeBuildInputs = [
+                  pkgs.resvg
+                  pkgs.oxipng
+                ];
+              }
+              ''
+                mkdir $out
+                cp ${./web/icons/icon.svg} $out/icon.svg
+                for size in 192 512; do
+                  resvg -w $size -h $size ${./web/icons/icon.svg} $out/icon-$size.png
+                  resvg -w $size -h $size ${./web/icons/icon-maskable.svg} $out/maskable-$size.png
+                done
+                resvg -w 180 -h 180 --background '#161618' ${./web/icons/icon.svg} $out/apple-touch-icon.png
+                oxipng -o max --strip safe $out/*.png
+              '';
+
           # An npm project in web/, with dependencies from its lockfile and the engine in place.
           webDerivation =
             name: attrs:
@@ -162,11 +185,15 @@
                 src = ./web;
                 npmDeps = pkgs.importNpmLock { npmRoot = ./web; };
                 inherit (pkgs.importNpmLock) npmConfigHook;
-                # The generated engine bindings [ref:wasm-output]
+                # The generated engine bindings [ref:wasm-output] and the manifest's icons
+                # [ref:web-icons]. Shared by every web derivation: `// attrs` below is shallow.
                 preBuild = ''
                   mkdir -p src/lib
                   cp -r ${engine-wasm} src/lib/wasm
                   chmod -R u+w src/lib/wasm
+                  mkdir -p public/icons
+                  cp ${web-icons}/* public/icons/
+                  chmod -R u+w public/icons
                 '';
               }
               // attrs
@@ -199,11 +226,24 @@
           apps = {
             default = {
               type = "app";
-              meta.description = "Serve the built web UI on http://localhost:8080";
+              # At the deployed path, so that the service worker registers as it does on the site.
+              meta.description = "Serve the built web UI on http://localhost:8080/chain-reaction/";
               program = lib.getExe (
                 pkgs.writeShellApplication {
                   name = "serve-chain-reaction";
-                  text = "exec ${lib.getExe pkgs.python3} -m http.server --bind 127.0.0.1 --directory ${web} 8080";
+                  text =
+                    let
+                      root = pkgs.linkFarm "chain-reaction-root" [
+                        {
+                          name = "chain-reaction";
+                          path = web;
+                        }
+                      ];
+                    in
+                    ''
+                      echo "Serving http://localhost:8080/chain-reaction/"
+                      exec ${lib.getExe pkgs.python3} -m http.server --bind 127.0.0.1 --directory ${root} 8080
+                    '';
                 }
               );
             };
@@ -342,9 +382,28 @@
               touch $out
             '';
 
-            # Generated files are build outputs, never committed. [ref:wasm-output]
+            # The built site is installable: the manifest sits at the root, beside index.html, which
+            # links it and the Apple touch icon by relative URLs [ref:public-links], and every icon
+            # the manifest names exists.
+            web-manifest = pkgs.runCommand "web-manifest" { nativeBuildInputs = [ pkgs.jq ]; } ''
+              cd ${web}
+              fail() { echo "web-manifest: $*" >&2; exit 1; }
+              [ -f manifest.webmanifest ] || fail "no manifest.webmanifest at the root"
+              for link in 'rel="manifest" href="./manifest.webmanifest"' \
+                'rel="apple-touch-icon" href="./icons/apple-touch-icon.png"'; do
+                grep -qF "$link" index.html || fail "index.html lacks <link $link>"
+              done
+              [ -f icons/apple-touch-icon.png ] || fail "no icons/apple-touch-icon.png"
+              jq -r '.icons[].src' manifest.webmanifest >"$TMPDIR/icons"
+              while read -r icon; do
+                [ -f "$icon" ] || fail "the manifest's icon $icon is missing"
+              done <"$TMPDIR/icons"
+              touch $out
+            '';
+
+            # Generated files are build outputs, never committed. [ref:wasm-output] [ref:web-icons]
             no-generated-files = checkRepo "no-generated-files" [ ] ''
-              for generated in web/src/lib/wasm web/dist target theory/.lake; do
+              for generated in web/src/lib/wasm web/public/icons web/dist target theory/.lake; do
                 if [ -e "$generated" ]; then
                   echo "generated output is committed: $generated" >&2
                   exit 1

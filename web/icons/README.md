@@ -16,6 +16,13 @@
 icon is shown with credits (the README, an About page), credit it as: "Icon adapted from Bubbles
 by Lorc, game-icons.net, CC BY 3.0".
 
-The PNG sizes a web app manifest needs (192 and 512, `any` and `maskable`, and an
-`apple-touch-icon`) are to be generated from `icon.svg` in the flake, not committed
-([pwa-shell](../../devlog/items/pwa-shell.md)).
+- `icon-maskable.svg` is the maskable variant, for launchers that crop icons to a circle or a
+  rounded square: the same drawing on a full square without rounded corners, scaled by a further
+  0.78 about the centre, so that it lies within 39.7% of the size from the centre, inside the
+  safe circle of 40%. Both SVGs carry the credit in a comment.
+
+The PNGs the web app manifest needs are rendered from these two files by the flake's `web-icons`
+(resvg, then oxipng) and copied into `web/public/icons` at build time, never committed:
+`icon-192.png` and `icon-512.png` from `icon.svg`, `maskable-192.png` and `maskable-512.png` from
+`icon-maskable.svg`, and `apple-touch-icon.png` (180 pixels) from `icon.svg` on `#161618`, since
+iOS fills transparent corners with black. The manifest also lists `icon.svg` itself.

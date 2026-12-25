@@ -1,7 +1,7 @@
 +++
 title = "Installable and offline: manifest, icons, service worker"
 kind = "feature"
-status = "open"
+status = "active"
 depends_on = ["wasm-split"]
 +++
 

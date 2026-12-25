@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Icon adapted from Bubbles by Lorc, game-icons.net, CC BY 3.0 (web/icons/README.md). -->
   <defs>
     <radialGradient id="reaction" gradientUnits="userSpaceOnUse" cx="256" cy="280" r="290">
       <stop offset="0" stop-color="#ffe27a"/>

@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Chain Reaction</title>
+    <meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)" />
+    <!-- Files of public/, served unhashed at the site's root, so that the manifest's relative
+         URLs resolve to the app. Vite rewrites these links to ./… when the files exist at build
+         time: in the flake's build, which generates the PNGs. [tag:public-links] -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <!-- A source file, so it is hashed into assets/. -->
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
   </head>
   <body>
     <div id="app"></div>

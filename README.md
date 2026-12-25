@@ -19,6 +19,7 @@ terminology.
 | `crates/wasm-interface` | The data types the two WebAssembly modules share                  |
 | `web/`                  | The web UI (Svelte, TypeScript, Vite)                             |
 | `web/icons`             | The app's icon and the drawing it is adapted from                 |
+| `web/public`            | Files served unhashed at the site's root: the web app manifest    |
 | `theory/`               | The Lean theory of the game                                       |
 | `tools/devlog`          | Generates `devlog/index.md` from the entries                      |
 | `scripts/`              | Shared build scripts                                              |
@@ -30,7 +31,7 @@ Everything runs in the Nix dev shell (`nix develop`, or direnv with `.envrc`).
 
 ```sh
 nix flake check              # every check: tests, lints, formatting, builds, theory, links
-nix run                      # serve the built web UI on http://localhost:8080
+nix run                      # serve the built web UI on http://localhost:8080/chain-reaction/
 nix run .#devlog-index       # regenerate devlog/index.md and plan.md after editing notes
 
 cargo test --workspace       # Rust tests

@@ -8,11 +8,12 @@ Each item is a note in `items/`. An arrow goes from an item to the items that de
 
 In the owner's order of priority, from `queue.toml`.
 
-1. [Installable and offline: manifest, icons, service worker](#pwa-shell) (feature, open)
+1. [Installable and offline: manifest, icons, service worker](#pwa-shell) (feature, active)
 2. [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
-3. [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature, waiting for [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials))
-4. [Online play on phones: surviving the background](#online-mobile) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
-5. [Which end rule is most natural?](#compare-end-rules) (question, open)
+3. [Credits in the app: the icon's licence where players see it](#credits) (feature, open)
+4. [Layouts for phones: analysis in portrait, landscape](#phone-layouts) (feature, waiting for [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials))
+5. [Online play on phones: surviving the background](#online-mobile) (feature, waiting for [Installable and offline: manifest, icons, service worker](#pwa-shell))
+6. [Which end rule is most natural?](#compare-end-rules) (question, open)
 
 ## Waiting for the owner
 
@@ -32,6 +33,7 @@ flowchart LR
   commit_checklists["Enforce the commit checklists"]:::done
   compare_end_rules["Which end rule is most natural?"]:::open
   counterexamples_rules["Counterexamples to the old loop rule and to the early end"]:::done
+  credits["Credits in the app: the icon's licence where players see it"]:::open
   deploy_web["Where is the web UI served from?"]:::open
   docs_algorithm["Keep a document for the algorithm"]:::done
   docs_architecture["Keep an architecture document for the web app"]:::done
@@ -63,7 +65,7 @@ flowchart LR
   play_hotseat["Play with others on one computer"]:::done
   play_online["Play with others over the network"]:::done
   play_vs_algorithm["Play against the algorithm"]:::done
-  pwa_shell["Installable and offline: manifest, icons, service worker"]:::open
+  pwa_shell["Installable and offline: manifest, icons, service worker"]:::active
   random_boards["Play on random and hexagonal boards"]:::done
   reaction_preview["Preview a long reaction before making the move"]:::done
   seat_choice["Choose your seat against the computer"]:::done
@@ -144,11 +146,13 @@ flowchart LR
 ## Active
 
 - [Continuous integration](#ci) (task)
+- [Installable and offline: manifest, icons, service worker](#pwa-shell) (feature)
 
 ## Ready to start
 
 - [Cite the literature in the theory](#cite-literature) (task)
 - [Which end rule is most natural?](#compare-end-rules) (question)
+- [Credits in the app: the icon's licence where players see it](#credits) (feature)
 - [Where is the web UI served from?](#deploy-web) (question)
 - [Editor setup for Lean](#editor-setup) (task)
 - [Interactive pages explaining what we find](#explainers) (feature)
@@ -158,7 +162,6 @@ flowchart LR
 - [The end rules in Lean](#lean-end-rules) (task)
 - [Does online play look and feel right?](#online-review) (question)
 - [Let the host free a seat](#online-seat-control) (question)
-- [Installable and offline: manifest, icons, service worker](#pwa-shell) (feature)
 - [How to test the Lean rules against the engine?](#theory-vs-engine) (question)
 - [Some player can always place](#thm-someone-can-place) (theorem)
 - [A TypeScript section in the preamble?](#typescript-guidelines) (question)
@@ -245,6 +248,12 @@ flowchart LR
 - theorem · done · [note](items/counterexamples-rules.md)
 - Depends on: [Define the rules in Lean](#lean-rules)
 - Log: [The Lean theory of firing, moves and owners](entries/2026-12-23-lean-theory-of-firing.md)
+
+### credits
+
+**Credits in the app: the icon's licence where players see it**
+
+- feature · open · [note](items/credits.md)
 
 ### deploy-web
 
@@ -515,7 +524,7 @@ flowchart LR
 
 **Installable and offline: manifest, icons, service worker**
 
-- feature · open · [note](items/pwa-shell.md)
+- feature · active · [note](items/pwa-shell.md)
 - Depends on: [Split the WebAssembly: load networking only for online play](#wasm-split)
 - Needed by: [Online play on phones: surviving the background](#online-mobile), [Phone essentials: no lost games, tap targets, safe areas, Share](#phone-essentials)
 - Log: [The web app on phones: what a PWA would take](entries/2026-12-24-mobile-pwa.md), [Decided: the app's icon (Bubbles with a warm gradient), and orientation left unlocked](entries/2026-12-24-app-icon.md)

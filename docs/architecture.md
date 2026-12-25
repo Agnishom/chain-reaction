@@ -1240,12 +1240,13 @@ previewer.test.ts, undo.test.ts, replay.test.ts and qr.test.ts import the module
 **The flake.** [flake.nix](../flake.nix) is defined for `aarch64-darwin` and `x86_64-linux`.
 
 - Packages: `engine-wasm` (runs build-wasm: both modules), `web` (the default: copies `engine-wasm` into
-  `src/lib/wasm` and runs `vite build`; its asset URLs are relative, `base: "./"` in
+  `src/lib/wasm` and the manifest's icons (`web-icons`, below) into `public/icons`, and runs `vite build`; its asset URLs are relative, `base: "./"` in
   vite.config.ts, so the site can be served from any path, such as a GitHub Pages project site),
   `devlog-index`, and `lean-packages`, a fixed-output
   derivation of Mathlib and its dependencies, whose `outputHash` must be updated when
   `theory/lake-manifest.json` or the toolchain changes. Apps: `default` (`nix run` serves the web
-  build on 127.0.0.1:8080) and `devlog-index`.
+  build on 127.0.0.1:8080 at `/chain-reaction/`, the path of the deployed site, through a
+  `linkFarm` whose one entry is the build) and `devlog-index`.
 - Each derivation sees a fileset-filtered source (`rustSrc` is Cargo.toml, Cargo.lock, .cargo,
   clippy.toml, crates, tools and scripts), so editing the devlog rebuilds nothing. Cargo runs
   offline against crates vendored from Cargo.lock (`importCargoLock`), and npm against
@@ -1259,7 +1260,7 @@ previewer.test.ts, undo.test.ts, replay.test.ts and qr.test.ts import the module
 - **CI** ([.github/workflows/ci.yml](../.github/workflows/ci.yml), GitHub Actions on
   `x86_64-linux`): on pushes to `main` and on pull requests, one job builds every check of the flake
 but `theory` (Lean and Mathlib are left out of CI for now); another
-  builds `web-test`, `web-lint` and `web`, and on `main` a third deploys the build to GitHub Pages
+  builds `web-test`, `web-lint`, `web-manifest` and `web`, and on `main` a third deploys the build to GitHub Pages
   (`upload-pages-artifact`, `deploy-pages`), so the deploy waits only for the web app's checks.
   Nothing is cached but nixpkgs' public cache, cache.nixos.org. The actions are pinned to commits,
   and the `actionlint` check of the flake checks the workflow.
@@ -1274,12 +1275,34 @@ import.meta.url), { type: "module" })` in main.ts, as an ES module (`worker.form
 engine's module (it imports engine.ts, never net.ts). The analysis worker
 (`./lib/analysis.worker.ts`) is bundled the same way.
 
+**Installing.** The site is an installable web app. [web/public](../web/public) holds the web app
+manifest, `manifest.webmanifest`, which Vite copies unhashed to the site's root, beside
+`index.html`; `start_url` and `scope` are `./` and resolve against the manifest's own URL, so the
+app is the directory it is served from (`/chain-reaction/` on GitHub Pages). Its `id` is written
+out, `/chain-reaction/`, because it resolves against the origin. It names the app "Chain
+Reaction", opens it `standalone`, with `#161618` (the dark theme's background) as background and
+theme colour, and sets no orientation. [index.html](../web/index.html) links the manifest and the
+Apple touch icon by root-absolute URLs, which Vite rewrites to `./…` when the files exist in
+`public/` at build time [`public-links` tag](../web/index.html): in the flake's build, which puts
+the PNGs there. A local `npm run build` has no PNGs and keeps `/icons/apple-touch-icon.png`, a link
+outside the app, harmless locally. The favicon is linked relatively, to the source file
+`web/icons/icon.svg`, which Vite hashes into `assets/`. Two `theme-color` metas give the theme's
+backgrounds, `#f7f7f5` in light and `#161618` in dark (app.css). The icons are rendered by the
+flake's `web-icons` from [web/icons](../web/icons/README.md)' two SVGs (resvg, then oxipng):
+`icon-192.png`, `icon-512.png`, the maskable `maskable-192.png` and `maskable-512.png`, and
+`apple-touch-icon.png`, 180 pixels on `#161618` [`web-icons` tag](../flake.nix); the shared
+`preBuild` of every web derivation copies them in, since `// attrs` in `webDerivation` is shallow.
+The `web-manifest` check reads the built site: the manifest sits at the root, `index.html` links it
+and the touch icon as `./manifest.webmanifest` and `./icons/apple-touch-icon.png`, and every icon
+the manifest names exists.
+
 `nix flake check` is the single gate. Its checks: `web` (the build), `rust-tests`
 (`cargo test --workspace`, the algorithm's tests included), `clippy`, `rustfmt`, `web-lint` (exactly
 `npm run check && npm run lint && npm run format:check`), `web-test` (`npm test`), `theory`
 (`lake build --wfail`), `tagref`, `markdown-links` (lychee, offline, anchors included),
-`devlog-index`, `nixfmt`, `shellcheck`, `commit-checklist`, `no-generated-files` and
-`wasm-budget`, which fails if the engine's module (`chain_reaction_wasm_bg.wasm` of `engine-wasm`)
+`devlog-index`, `nixfmt`, `shellcheck`, `commit-checklist`, `no-generated-files` (the engine's
+bindings, `web/public/icons`, `web/dist`, `target` and `theory/.lake` are never committed),
+`web-manifest` (below) and `wasm-budget`, which fails if the engine's module (`chain_reaction_wasm_bg.wasm` of `engine-wasm`)
 is larger than its budget, 640,000 bytes (it measured 508,030 when the budget was set), so that
 the split cannot quietly erode. The generated
 TypeScript types are never stale in a check, because `web-lint` and `web-test` type-check and test
