@@ -240,7 +240,8 @@
   .popover {
     box-sizing: border-box;
     width: min(26rem, calc(100vw - 32px));
-    margin: 64px auto auto;
+    /* Below the notch and the status bar, if they reach that far [ref:safe-areas]. */
+    margin: max(64px, calc(env(safe-area-inset-top) + 16px)) auto auto;
     padding: 16px;
     border: 1px solid var(--cell-border);
     border-radius: 12px;

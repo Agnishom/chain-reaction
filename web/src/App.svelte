@@ -1041,7 +1041,10 @@
     height: 100dvh;
     max-width: 60rem;
     margin: 0 auto;
-    padding: 12px 16px 16px;
+    /* Clear of the notch, the status bar and the home indicator in the installed app
+       (viewport-fit=cover) [ref:safe-areas]; where there are none, the insets are 0. */
+    padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
 
   .play {

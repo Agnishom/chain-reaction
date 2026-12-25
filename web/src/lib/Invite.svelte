@@ -150,7 +150,8 @@
     color: var(--fg);
     font: inherit;
     font-family: ui-monospace, monospace;
-    font-size: 0.85rem;
+    /* At least 16px, or iOS zooms in when it is focused [ref:no-focus-zoom]. */
+    font-size: 1rem;
   }
 
   .copy {

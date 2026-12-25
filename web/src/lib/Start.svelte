@@ -491,7 +491,9 @@
     min-height: 100dvh;
     max-width: 28rem;
     margin: 0 auto;
-    padding: 32px 16px;
+    /* Clear of the notch and the home indicator [ref:safe-areas]. */
+    padding: max(32px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+      max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
 
   h1 {
@@ -521,7 +523,8 @@
   .popover {
     box-sizing: border-box;
     width: min(22rem, calc(100vw - 32px));
-    margin: 64px auto auto;
+    /* Below the notch and the status bar, if they reach that far [ref:safe-areas]. */
+    margin: max(64px, calc(env(safe-area-inset-top) + 16px)) auto auto;
     padding: 16px;
     border: 1px solid var(--cell-border);
     border-radius: 12px;
@@ -763,6 +766,8 @@
     background: var(--cell-bg);
     color: var(--fg);
     font: inherit;
+    /* At least 16px, or iOS zooms in when it is focused [ref:no-focus-zoom]. */
+    font-size: 1rem;
     font-variant-numeric: tabular-nums;
   }
 
@@ -870,7 +875,8 @@
     background: var(--cell-bg);
     color: var(--fg);
     font: inherit;
-    font-size: 0.95rem;
+    /* At least 16px, or iOS zooms in when it is focused [ref:no-focus-zoom]. */
+    font-size: 1rem;
     cursor: pointer;
   }
 

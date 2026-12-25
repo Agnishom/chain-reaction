@@ -42,3 +42,10 @@ For the owner, once `pwa-shell` is deployed: what only a device or the live site
 - The Android back gesture mid-game, then reopen: straight back in.
 - Whether iOS fires `visibilitychange` before a kill often enough for the second case to hold
   when another tab of the app was on the start screen.
+
+**The phone frame** (`phone-essentials`), in the installed app on both phones, in portrait and
+landscape:
+
+- Nothing under the notch, the status bar or the home indicator; Android edge-to-edge too.
+- No pull-to-refresh in Chrome on Android; how Safari bounces at the top.
+- No zoom when the seat menu, the horizon's moves or the join link is focused.

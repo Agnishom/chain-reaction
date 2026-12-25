@@ -1453,6 +1453,19 @@ The `web-manifest` check reads the built site: the manifest sits at the root, `i
 and the touch icon as `./manifest.webmanifest` and `./icons/apple-touch-icon.png`, and every icon
 the manifest names exists.
 
+**On phones.** The viewport meta of [index.html](../web/index.html) sets `viewport-fit=cover`,
+so that the page reaches under the notch, the status bar and the home indicator of an installed
+app; each screen's `main` (the game in App.svelte, the review, the start screen) pads itself by
+the larger of its own padding and `env(safe-area-inset-*)` on each side, and the toolbar's and
+the start screen's popovers sit at least 16px below the top inset [`safe-areas`
+tag](../web/index.html). Where there is no inset, as in a desktop browser, the insets are 0 and
+the paddings are as before. `overscroll-behavior-y: none` on the root (app.css) keeps a pull at
+the top of the page from reloading it (pull-to-refresh, in Chrome on Android; Safari's support is
+partial); panels that scroll inside keep their own behaviour. Every field's text is at least 16px
+(the seat menu, the horizon's moves, the join link), since iOS zooms the page in, and does not
+zoom out, when a field with smaller text is focused [`no-focus-zoom` tag](../web/src/app.css);
+the viewport sets no `maximum-scale`, so the player can still zoom.
+
 **Offline.** A hand-written service worker makes the site work offline (design:
 [mobile-pwa](design/mobile-pwa.md)). The `offline` plugin in [vite.config.ts](../web/vite.config.ts)
 (builds only) emits [src/sw/sw.ts](../web/src/sw/sw.ts) as `sw.js` and

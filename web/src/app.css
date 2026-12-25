@@ -61,11 +61,20 @@
   }
 }
 
+/* The page itself never scrolls past its ends, so that a pull at the top does not reload it by
+   accident (the browser's pull-to-refresh). Inner panels still scroll. */
+html {
+  overscroll-behavior-y: none;
+}
+
 body {
   margin: 0;
   background: var(--bg);
   color: var(--fg);
 }
+
+/* Fields: iOS zooms the page in when a field whose text is smaller than 16px is focused, and
+   does not zoom back out, so every field's text is at least 16px (1rem). [tag:no-focus-zoom] */
 
 .visually-hidden {
   position: absolute;

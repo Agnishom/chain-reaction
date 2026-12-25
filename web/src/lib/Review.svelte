@@ -483,7 +483,9 @@
     height: 100dvh;
     max-width: 60rem;
     margin: 0 auto;
-    padding: 12px 16px 16px;
+    /* Clear of the notch and the home indicator [ref:safe-areas]. */
+    padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
 
   /* On a narrow screen the review has the moves' card above the board as well: the card is
